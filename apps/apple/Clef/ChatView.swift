@@ -4,6 +4,8 @@ struct ChatView: View {
     let connection: Connection
     let connected: (Connection) -> Void
     @Environment(\.scenePhase) private var phase
+    @ScaledMetric(relativeTo: .body) private var readingWidth = 720
+    @State private var composerHeight: CGFloat = 0
     @State private var settings = false
     @State private var messages: [Snapshot.Message] = []
     @State private var api: ChatAPI?
@@ -16,12 +18,11 @@ struct ChatView: View {
 
     var body: some View {
         NavigationStack {
-            transcript
-                .safeAreaInset(edge: .bottom) { composer }
+            conversation
                 .navigationTitle("Clef")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
+                    ToolbarItem(placement: .primaryAction) {
                         Button("Connection", systemImage: "gearshape") { settings = true }
                     }
                 }
@@ -32,6 +33,26 @@ struct ChatView: View {
         .task(id: phase == .active) {
             guard phase == .active else { return }
             await listen()
+        }
+    }
+
+    @ViewBuilder
+    private var conversation: some View {
+        if #available(iOS 27.1, *) {
+            GeometryReader { geometry in
+                let stacked = geometry.reservedRegions(kind: .division).isEmpty
+
+                ArrangementView {
+                    composer
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerHeight = $0 }
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                } secondary: {
+                    transcript.safeAreaPadding(.bottom, stacked ? composerHeight : 0)
+                }
+                .arrangementViewStyle(.overlay)
+            }
+        } else {
+            transcript.safeAreaInset(edge: .bottom, spacing: 0) { composer }
         }
     }
 
@@ -55,8 +76,10 @@ struct ChatView: View {
 
                     Color.clear.frame(height: 1).id("bottom")
                 }
+                .frame(maxWidth: readingWidth)
+                .frame(maxWidth: .infinity)
                 .padding(.horizontal)
-                .padding(.top, 8)
+                .padding(.vertical, 8)
             }
             .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
@@ -89,12 +112,15 @@ struct ChatView: View {
                         .frame(width: 44, height: 44)
                 }
                 .accessibilityLabel("Send")
+                .keyboardShortcut(.return, modifiers: .command)
                 .disabled(api == nil || sending || responding || text.isEmpty)
             }
             .padding(.leading, 16)
             .background(.background, in: RoundedRectangle(cornerRadius: 23))
             .overlay(RoundedRectangle(cornerRadius: 23).strokeBorder(.quaternary))
         }
+        .frame(maxWidth: readingWidth)
+        .frame(maxWidth: .infinity)
         .padding(.horizontal)
         .padding(.vertical, 6)
         .background(.bar)

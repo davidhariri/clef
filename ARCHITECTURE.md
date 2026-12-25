@@ -6,7 +6,7 @@ Clef is a personal agent that runs on a computer you control. The server owns th
 
 ```mermaid
 flowchart LR
-    subgraph phone["User's iPhone"]
+    subgraph phone["User's iPhone or iPad"]
         app["Clef app"]
     end
 
@@ -90,7 +90,7 @@ The server does not depend on Clef-operated hosting. It loads only the selected 
 
 The Apple app is a thin client. It owns no agent loop and no canonical conversation database.
 
-The iPhone app accepts a server address and a client token. The user can enter the values or scan a QR code. The app saves both values in Keychain on the device.
+One SwiftUI target supports iPhone, iPhone Duo, and iPad. The system places the message field and the conversation on separate sides of an active fold. The app accepts a server address and a client token. The user can enter the values or scan a QR code. The app saves both values in Keychain on the device.
 
 The app opens one conversation. It sends text and receives snapshots while the app is active. It shows a typing indicator during a reply. It does not show partial text.
 
@@ -168,4 +168,4 @@ A small local command remains for install, start, stop, status, recovery, and cl
 
 Do not rewrite working code merely because the folders change. Move the current server into `apps/server`, keep behavior that matches this document, and delete behavior that does not. Reuse Counsel's good SwiftUI views, but replace its SwiftData, CloudKit, model-provider, and tool-execution architecture with the Clef protocol.
 
-The architecture is complete when an iPhone can start work on a home Clef server, leave the app, receive `Reply ready`, reopen the exact conversation, and continue without the relay ever seeing the conversation.
+The architecture is complete when an iPhone or iPad can start work on a home Clef server, leave the app, receive `Reply ready`, reopen the exact conversation, and continue without the relay ever seeing the conversation.

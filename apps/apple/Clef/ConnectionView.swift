@@ -22,7 +22,7 @@ struct ConnectionView: View {
                             scanning = true
                         }
                     } footer: {
-                        Text("Scan the code from your Clef server. If you use Tailscale, connect to it first.")
+                        Text("Scan the code on your server computer to fill in both fields. If you use Tailscale, connect to it first.")
                     }
                 }
 
@@ -43,7 +43,7 @@ struct ConnectionView: View {
                 } header: {
                     Text("Server")
                 } footer: {
-                    Text("Only connect to a server you trust. Clef saves the access token in Keychain on this iPhone.")
+                    Text("Only connect to a server you trust. Clef saves the access token in Keychain on this device.")
                 }
 
                 Section {
@@ -59,6 +59,7 @@ struct ConnectionView: View {
             }
             .disabled(checking)
             .navigationTitle(current == nil ? "Connect to Clef" : "Connection")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if current != nil {
                     ToolbarItem(placement: .cancellationAction) {
