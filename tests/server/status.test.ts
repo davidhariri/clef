@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { parseStatusResponse } from "@clef/protocol";
-import { startServer } from "./server.ts";
+import { startServer } from "../../apps/server/src/index.ts";
 
 const token = "test-token-with-at-least-thirty-two-characters";
 

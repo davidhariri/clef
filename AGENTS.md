@@ -13,7 +13,7 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing system boundaries.
 - Use TypeScript for the server, push relay, and shared protocol.
 - Keep the repository as npm workspaces without a monorepo framework.
 - Put the server in `apps/server`, the Apple app in `apps/apple`, the push relay in `apps/push-relay`, and shared API contracts in `packages/protocol`.
-- Keep the server as a feature-based modular monolith. A feature owns its routes, operations, persistence, and tests.
+- Keep the server as a feature-based modular monolith. A feature owns its routes, operations, and persistence.
 - Import another server feature only through its `index.ts` public interface.
 - Keep `app.ts` as HTTP composition and `main.ts` as process startup. Do not put business rules or persistence in either file.
 - Keep shared protocol contracts client-safe. Protocol code may depend on Zod but not on server code or Pi packages.
@@ -38,8 +38,11 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing system boundaries.
 - Keep dependencies to the minimum needed for the product. Prefer Node and platform APIs before third-party packages.
 - Add a dependency only when it removes meaningful complexity that the project would otherwise need to own. Record the reason in the change that adds it.
 - Do not add a package for behavior that is small, stable, and easy to implement and test locally.
+- Make the repository tree the primary explanation of the system. Use precise names, cohesive directories, and small public interfaces so a reader can discover the design by walking the code.
+- Keep one concept in one place. Do not add forwarding layers, generic shared folders, or duplicate paths for the same operation.
 - Delete obsolete code, tests, dependencies, and documentation when behavior is removed.
-- Add behavior through a public interface and test the behavior, not private implementation details.
+- Keep all tests under the root `tests/` directory. Mirror the source tree where that improves discovery.
+- Test behavior through public interfaces. Do not import private module files into tests.
 - Use strict TypeScript and Biome. Do not add competing formatters or linters.
 - Do not add comments to project-owned code. Use clear names, strong types, and simple control flow.
 - Keep functions at cognitive complexity 15 or less.
@@ -48,9 +51,11 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing system boundaries.
 
 ## Documentation
 
-- Write documentation in ASD-STE100 Simplified Technical English.
+- `README.md` and `ARCHITECTURE.md` are the only project documentation files. Do not add a contribution guide, installation guide, feature guide, or generated documentation.
+- Keep basic usage in `README.md` and system design in `ARCHITECTURE.md`.
+- `AGENTS.md` is agent policy and `LICENSE` is legal metadata. They are not project documentation.
+- Express implementation details through the code tree, names, types, and public interfaces instead of prose or code comments.
+- Write `ARCHITECTURE.md` in ASD-STE100 Simplified Technical English.
 - Use short sentences, direct instructions, and consistent terms.
-- Keep usage in `README.md` and system design in `ARCHITECTURE.md`.
-- Use Mermaid when a diagram explains a system or process more clearly than text.
-- Document each fact once and link to its owner.
+- Use Mermaid when a diagram explains the system more clearly than text.
 - Describe current behavior as current and planned behavior as planned.
