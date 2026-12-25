@@ -41,7 +41,7 @@ struct ChatView: View {
             if paused { disconnected }
         }
         .sheet(isPresented: $settings) {
-            SettingsView(connection: connection, status: status, notice: connectionError,
+            SettingsView(connection: connection, agent: current, status: status, notice: connectionError,
                          paused: paused, reconnecting: reconnecting, toggleConnection: toggleConnection,
                          connected: connected)
         }
@@ -146,25 +146,25 @@ struct ChatView: View {
         return messages.last(where: \.isChat)?.id
     }
 
-    private var chats: some View {
-        let title = current?.name ?? "Clef"
+    private var agentName: String { current?.name ?? "Clef" }
 
-        return NavigationSplitView(columnVisibility: $columns, preferredCompactColumn: $compactColumn) {
+    private var chats: some View {
+        NavigationSplitView(columnVisibility: $columns, preferredCompactColumn: $compactColumn) {
             if !paused {
-                ChatsView(
+                AgentsView(
                     connection: connection, current: current, lastMessageID: lastMessageID,
-                    chats: Binding(get: { summaries }, set: updateChats), select: select
+                    agents: Binding(get: { summaries }, set: updateChats), select: select
                 )
                 .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 400)
             }
         } detail: {
             conversation
                 .accessibilityHidden(paused)
-                .navigationTitle(title)
+                .navigationTitle(agentName)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .principal) {
-                        Text(verbatim: title)
+                        Text(verbatim: agentName)
                             .font(.headline)
                             .lineLimit(1)
                             .accessibilityAddTraits(.isHeader)
@@ -230,7 +230,7 @@ struct ChatView: View {
             LazyVStack(spacing: 10) {
                 ForEach(messages) { message in
                     if message.isChat {
-                        Bubble(message: message, tint: tint)
+                        Bubble(message: message, agentName: agentName, tint: tint)
                             .transition(entrance(outgoing: message.role == "user"))
                     } else {
                         ActivityRow(message: message) { activityDetail = $0 }
@@ -240,7 +240,7 @@ struct ChatView: View {
                 if responding, messages.last(where: \.isChat)?.role != "assistant" {
                     Color.clear.frame(height: minimumReplyHeight)
                         .overlay(alignment: .leading) {
-                            if api != nil { TypingIndicator() }
+                            if api != nil { TypingIndicator(agentName: agentName) }
                         }
                         .transition(.opacity)
                 }
@@ -295,7 +295,9 @@ struct ChatView: View {
             return
         }
 
-        if !ids.contains(current.id), let replacement = summaries.first {
+        if let selected = chats.first(where: { $0.id == current.id }) {
+            if selected.title != current.title { self.current?.title = selected.title }
+        } else if let replacement = summaries.first {
             open(replacement, created: false)
         }
     }
@@ -430,6 +432,7 @@ private struct TranscriptLift: ViewModifier {
 }
 
 private struct TypingIndicator: View {
+    let agentName: String
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pulse = false
 
@@ -451,12 +454,13 @@ private struct TypingIndicator: View {
         .frame(maxHeight: .infinity)
         .background(Color(.systemGray6), in: Capsule())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Clef is typing")
+        .accessibilityLabel("\(agentName) is typing")
     }
 }
 
 private struct Bubble: View {
     let message: Snapshot.Message
+    let agentName: String
     let tint: ChatTint
 
     var body: some View {
@@ -470,7 +474,7 @@ private struct Bubble: View {
             }
 
             if message.state == "error" {
-                Text("Clef couldn’t finish this reply.").font(.footnote)
+                Text("\(agentName) couldn’t finish this reply.").font(.footnote)
             }
         }
         .padding(.horizontal, 14)
@@ -482,7 +486,7 @@ private struct Bubble: View {
             in: RoundedRectangle(cornerRadius: 20, style: .continuous)
         )
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(outgoing ? "You" : "Clef")
+        .accessibilityLabel(outgoing ? "You" : agentName)
         .accessibilityValue(Text((message.state == "error" ? "Incomplete reply. " : "") + String(content.characters)))
         .frame(maxWidth: .infinity, alignment: outgoing ? .trailing : .leading)
         .padding(outgoing ? .leading : .trailing, 48)

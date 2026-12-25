@@ -199,7 +199,7 @@ struct NotificationSettings: View {
             if notifications.failed {
                 Text("iOS allows notifications, but Clef couldn’t finish setup. Open Clef again to retry.")
             } else {
-                Text("Alerts can show the chat title and part of the reply. Choose when to show previews in Settings → Notifications → Clef → Show Previews.")
+                Text("Alerts can show the agent’s name and part of the reply. Choose when to show previews in Settings → Notifications → Clef → Show Previews.")
             }
         }
         .task { await notifications.refresh() }

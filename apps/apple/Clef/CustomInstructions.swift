@@ -1,7 +1,8 @@
 import SwiftUI
 
 struct CustomInstructions: View {
-    let connection: Connection
+    let api: ChatAPI
+    let agentName: String
     @Environment(\.dismiss) private var dismiss
     @State private var saved: String?
     @State private var draft = ""
@@ -15,7 +16,7 @@ struct CustomInstructions: View {
                 if saved != nil {
                     TextEditor(text: $draft)
                         .frame(minHeight: 180, maxHeight: 240)
-                        .accessibilityLabel("Custom instructions")
+                        .accessibilityLabel("Custom instructions for \(agentName)")
                         .privacySensitive()
                     Button("Clear", role: .destructive) { draft = "" }
                         .disabled(draft.isEmpty)
@@ -24,8 +25,10 @@ struct CustomInstructions: View {
                 } else {
                     ProgressView("Loading custom instructions")
                 }
+            } header: {
+                Text(verbatim: agentName).textCase(nil)
             } footer: {
-                Text("Applies to every chat. Saved in AGENTS.md in the Clef config directory on your server.")
+                Text("Saved in AGENTS.md in this agent’s folder on your server.")
             }
         }
         .disabled(saving)
@@ -35,7 +38,7 @@ struct CustomInstructions: View {
         .interactiveDismissDisabled(saving || (saved != nil && draft != saved))
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button(saving ? "Saving…" : "Save") { Task { await save() } }
+                Button(saving ? "Saving…" : "Save") { saving = true }
                     .disabled(saving || saved == nil || draft == saved)
             }
         }
@@ -48,6 +51,9 @@ struct CustomInstructions: View {
             Text(saveError ?? "")
         }
         .task { await load() }
+        .task(id: saving) {
+            if saving { await save() }
+        }
     }
 
     private func load() async {
@@ -55,7 +61,8 @@ struct CustomInstructions: View {
         loadFailed = false
 
         do {
-            let text = try await ChatAPI.customInstructions(connection)
+            let text = try await api.customInstructions()
+            guard !Task.isCancelled else { return }
             saved = text
             draft = text
         } catch {
@@ -64,13 +71,13 @@ struct CustomInstructions: View {
     }
 
     private func save() async {
-        guard !saving else { return }
-        saving = true
         defer { saving = false }
 
         do {
-            saved = try await ChatAPI.customInstructions(connection, change: draft)
-            dismiss()
+            saved = try await api.customInstructions(change: draft)
+            if !Task.isCancelled { dismiss() }
+        } catch ChatError.missingChat {
+            saveError = ChatError.missingChat.localizedDescription
         } catch ChatError.tooLong {
             saveError = "Shorten your instructions and try again."
         } catch {

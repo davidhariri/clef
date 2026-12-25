@@ -7,7 +7,7 @@ struct Conversation: Decodable, Identifiable, Sendable {
     let lastMessage: String?
     let activity: Double?
 
-    var name: String { title ?? "Clef" }
+    var name: String { title ?? "Agent" }
     var validID: Bool { !id.isEmpty && id.allSatisfy { $0.isASCII && $0.isNumber } }
 }
 
@@ -46,8 +46,8 @@ enum ChatError: LocalizedError {
         case .unavailable: "Can’t reach Clef. Check your connection."
         case .keychain: "Couldn’t save the connection in Keychain."
         case .tooLong: "This message is too long. Try a shorter one."
-        case .missingChat: "This chat is no longer available."
-        case .responding: "Wait for Clef to finish replying before deleting this chat."
+        case .missingChat: "This agent is no longer available."
+        case .responding: "Wait for this agent to finish replying before deleting it."
         }
     }
 }
@@ -114,20 +114,21 @@ struct ChatAPI: Sendable {
         return try JSONDecoder().decode(Permissions.self, from: data).internet
     }
 
-    static func customInstructions(_ connection: Connection, change: String? = nil) async throws -> String {
+    func customInstructions(change: String? = nil) async throws -> String {
         struct Instructions: Codable {
             let text: String
         }
 
-        var request = request(connection, path: "v1/custom-instructions")
+        var request = Self.request(connection, id: id, action: "custom-instructions")
         if let change {
             request.httpMethod = "PUT"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONEncoder().encode(Instructions(text: change))
         }
 
-        let (data, response) = try await session.data(for: request)
-        try check(response, expected: 200)
+        let (data, response) = try await Self.session.data(for: request)
+        if (response as? HTTPURLResponse)?.statusCode == 404 { throw ChatError.missingChat }
+        try Self.check(response, expected: 200)
         return try JSONDecoder().decode(Instructions.self, from: data).text
     }
 
@@ -162,11 +163,11 @@ struct ChatAPI: Sendable {
         return chats
     }
 
-    static func create(_ connection: Connection) async throws -> Conversation {
+    static func create(_ connection: Connection, title: String) async throws -> Conversation {
         var request = request(connection)
         request.httpMethod = "POST"
         request.setValue(UUID().uuidString, forHTTPHeaderField: "Idempotency-Key")
-        request.httpBody = Data("{}".utf8)
+        request.httpBody = try JSONEncoder().encode(["title": title])
 
         return try await summary(for: request, expected: 201)
     }

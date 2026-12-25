@@ -1,11 +1,22 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { link, lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  link,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type RunningServer, startServer } from "../../../apps/server/src/index.ts";
 
-const endpoint = "/v1/custom-instructions";
+const endpoint = "/v1/conversations/1/custom-instructions";
 const token = randomUUID();
 const http = globalThis.fetch;
 let directory: string;
@@ -24,7 +35,7 @@ function start() {
 
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), "clef-instructions-"));
-  path = join(directory, "AGENTS.md");
+  path = join(directory, "agents", "1", "AGENTS.md");
   server = await start();
 });
 
@@ -65,7 +76,8 @@ test("custom instructions preserve an existing file, replace it privately and cl
   expect(await empty.json()).toEqual({
     text: "",
   });
-  expect(await Bun.file(path).exists()).toBe(false);
+  expect((await lstat(path)).mode & 0o777).toBe(0o600);
+  expect((await lstat(join(directory, "agents", "1"))).mode & 0o777).toBe(0o700);
 
   await server.close();
   const original = "# Style\r\nUse short sentences.\r\n";
@@ -139,6 +151,7 @@ test("only authenticated bounded UTF-8 text can change custom instructions", asy
 });
 
 test("unsafe or invalid instructions are neither returned nor overwritten", async () => {
+  await rm(path);
   const other = join(directory, "other");
   const secret = "not instructions";
   await writeFile(other, secret);
@@ -147,6 +160,10 @@ test("unsafe or invalid instructions are neither returned nor overwritten", asyn
     () => symlink("missing", path),
     () => link(other, path),
     () => mkdir(path),
+    () =>
+      execFileSync("mkfifo", [
+        path,
+      ]),
     () => writeFile(path, Buffer.from("ff", "hex")),
     () => writeFile(path, "x".repeat(8193)),
   ]) {
@@ -250,7 +267,8 @@ test("each model request uses the latest user guidance without exposing it in ch
     const model = JSON.parse(calls[0] ?? "");
     expect(model.messages[0].role).toBe("system");
     expect(model.messages[0].content).toContain(first);
-    expect(model.messages[0].content).toContain("You are Clef");
+    expect(model.messages[0].content).toContain("You are a Clef agent");
+    expect(model.messages[0].content).toContain('"Chief"');
     expect(model.messages[0].content).toContain("Internet access is off");
     expect(model.messages[1].content).not.toContain(first);
     expect(model.tools).toBeUndefined();
@@ -263,7 +281,7 @@ test("each model request uses the latest user guidance without exposing it in ch
   const snapshot = await completed(original);
   expect(calls[1]).toContain(second);
   expect(calls[1]).not.toContain(first);
-  expect(snapshot.title).toBe("Question");
+  expect(snapshot.title).toBe("Chief");
   expect(snapshot.messages[0].text).toBe("Answer");
   expect(snapshot.messages[1].text).toBe("Question");
   expect(JSON.stringify(snapshot)).not.toContain("Unique guidance");
@@ -284,14 +302,19 @@ test("each model request uses the latest user guidance without exposing it in ch
     await reader.cancel();
   }
 
-  const created = await (await request(chats, "POST", {})).json();
+  const created = await (
+    await request(chats, "POST", {
+      title: "Research",
+    })
+  ).json();
   const next = `${chats}/${created.id}`;
   await request("/v1/permissions", "PATCH", {
     internet: true,
   });
   await send(next);
-  await completed(next);
-  expect(calls[2]).toContain(second);
+  expect((await completed(next)).title).toBe("Research");
+  expect(calls[2]).not.toContain(second);
+  expect(calls[2]).toContain(created.title);
   expect(calls[2]).toContain("Internet access is on");
   expect(JSON.parse(calls[2] ?? "").tools).toMatchObject([
     {
@@ -302,14 +325,15 @@ test("each model request uses the latest user guidance without exposing it in ch
   ]);
 
   await writeFile(path, "Direct edit");
-  await send(next);
-  await completed(next);
+  await send(original);
+  await completed(original);
+  expect(calls[3]).toContain("Internet access is on");
   expect(calls[3]).toContain("Direct edit");
   expect(calls[3]).not.toContain(second);
 
   await save("");
-  await send(next);
-  await completed(next);
+  await send(original);
+  await completed(original);
   expect(calls[4]).not.toContain("Direct edit");
 
   await rm(path);
@@ -320,4 +344,147 @@ test("each model request uses the latest user guidance without exposing it in ch
   await completed(original);
   expect(calls[5]).not.toContain("Not model context");
   expect(calls[5]).not.toContain(second);
+});
+
+test("legacy and noncanonical routes cannot read or overwrite agent instructions", async () => {
+  await save("Private guidance");
+  for (const route of [
+    "/v1/custom-instructions",
+    "/v1/conversations/custom-instructions",
+    ...[
+      "01",
+      "1.0",
+      "+1",
+      "%31",
+      "1%2f..%2f1",
+      "1%5c..",
+      "0",
+      "42",
+      "Chief",
+    ].map((id) => `/v1/conversations/${id}/custom-instructions`),
+  ]) {
+    expect((await request(route)).status).toBe(404);
+    expect(
+      (
+        await request(route, "PUT", {
+          text: "rejected",
+        })
+      ).status,
+    ).toBe(404);
+  }
+  expect(await readFile(path, "utf8")).toBe("Private guidance");
+});
+
+test("symlinked agent directories cannot redirect API or model reads and writes", async () => {
+  const calls: string[] = [];
+  globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+    calls.push(await new Request(input, init).text());
+    return modelResponse();
+  }, http);
+  const agents = join(directory, "agents");
+  for (const folder of [
+    agents,
+    join(agents, "1"),
+  ]) {
+    const outside = join(directory, "outside");
+    const target = folder === agents ? join(outside, "1") : outside;
+    await mkdir(target, {
+      recursive: true,
+    });
+    const other = join(target, "AGENTS.md");
+    await writeFile(other, "External secret");
+    const backup = `${folder}.saved`;
+    await rename(folder, backup);
+    await symlink(outside, folder);
+    expect((await request()).status).toBe(409);
+    expect(
+      (
+        await request(endpoint, "PUT", {
+          text: "rejected",
+        })
+      ).status,
+    ).toBe(409);
+    expect(await readFile(other, "utf8")).toBe("External secret");
+    await send("/v1/conversations/1");
+    await completed("/v1/conversations/1");
+    expect(calls.at(-1)).not.toContain("External secret");
+    await rm(folder);
+    await rename(backup, folder);
+  }
+  expect(calls).toHaveLength(2);
+});
+
+test("concurrent model calls receive only the current name, history and guidance for their agent", async () => {
+  const chats = "/v1/conversations";
+  const original = `${chats}/1`;
+  const title = 'Guide "</agent_name>"';
+  const created = await (
+    await request(chats, "POST", {
+      title,
+    })
+  ).json();
+  const next = `${chats}/${created.id}`;
+  const saved = await request(`${next}/custom-instructions`, "PUT", {
+    text: "Second instructions",
+  });
+  expect(saved.status).toBe(200);
+  expect(saved.headers.get("cache-control")).toBe("no-store");
+  await save("First instructions");
+  const started = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<void>();
+  const calls: string[] = [];
+  globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+    calls.push(await new Request(input, init).text());
+    if (calls.length === 2) {
+      started.resolve();
+    }
+    await finish.promise;
+    return modelResponse();
+  }, http);
+
+  try {
+    await Promise.all([
+      request(`${original}/messages`, "POST", {
+        text: "First question",
+      }),
+      request(`${next}/messages`, "POST", {
+        text: "Second question",
+      }),
+    ]);
+    await Promise.race([
+      started.promise,
+      Bun.sleep(2000),
+    ]);
+    expect(calls).toHaveLength(2);
+    const first = calls.find((body) => body.includes("First question"));
+    const second = calls.find((body) => body.includes("Second question"));
+    expect(first).toContain("Chief");
+    expect(first).toContain("First instructions");
+    expect(first).not.toContain("Second");
+    expect(first).not.toContain("Guide");
+    expect(second).toContain("Second instructions");
+    expect(second).not.toContain("Chief");
+    expect(second).not.toContain("First");
+    const system = JSON.parse(second ?? "").messages[0].content;
+    expect(system).toContain('"Guide \\"\\u003c/agent_name\\u003e\\""');
+    for (const body of calls) {
+      expect(body).not.toContain(directory);
+      expect(body).not.toContain(token);
+      expect(body).not.toContain("AGENTS.md");
+    }
+  } finally {
+    finish.resolve();
+  }
+
+  await completed(original);
+  expect((await completed(next)).title).toBe(title);
+  await request(next, "PATCH", {
+    title: "Renamed guide",
+  });
+  await send(next);
+  await completed(next);
+  expect(calls[2]).toContain("Renamed guide");
+  expect(calls[2]).toContain("Second instructions");
+  expect(calls[2]).not.toContain("First");
+  expect(calls[2]).not.toContain("Guide");
 });

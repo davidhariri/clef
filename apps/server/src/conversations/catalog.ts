@@ -1,7 +1,6 @@
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import {
   type AgentChange,
-  type Conversation,
   type ConversationId,
   configure,
   defineDoc,
@@ -10,7 +9,8 @@ import {
   LiveDoc,
   type Tx,
 } from "@earendil-works/pi-durable";
-import { automaticTitle, isChatMessage, messageText } from "./snapshot.ts";
+import type { InstructionFiles } from "../custom-instructions/index.ts";
+import { isChatMessage, messageText } from "./snapshot.ts";
 
 export type Chat = {
   id: number;
@@ -38,40 +38,31 @@ export type ConversationSummary = {
   status: "idle" | "responding";
 };
 
-async function initialChat(conversation: Conversation): Promise<Chat> {
-  const state = await conversation.viewState(context);
-
-  try {
-    const first = state.value.entries.find((entry) => {
-      const message = entry.model?.[0];
-      return message?.role === "user" && isChatMessage(message);
-    })?.model?.[0];
-
-    return {
-      id: conversation.id,
-      key: "",
-      title: first ? automaticTitle(messageText(first)) : "",
-    };
-  } finally {
-    state.dispose();
-  }
-}
-
-async function initializeCatalog(harness: Harness, agent: AgentChange) {
+async function initializeCatalog(harness: Harness, agent: AgentChange, files: InstructionFiles) {
   const current = await harness.snapshot(catalog, context);
-  if (!current) {
-    const root = await harness.root(context, {
-      agent,
-    });
-    const chat = await initialChat(root);
-    await root.commit(async (tx) => {
-      (await tx.doc(catalog)).chats.push(chat);
-    }, context);
+  if (current) {
+    for (const chat of current.chats) {
+      files.prepare(chat.id, "existing");
+    }
+    return;
   }
+
+  const root = await harness.root(context, {
+    agent,
+  });
+  files.prepare(root.id, "new");
+
+  await root.commit(async (tx) => {
+    (await tx.doc(catalog)).chats.push({
+      id: root.id,
+      key: "",
+      title: "Chief",
+    });
+  }, context);
 }
 
-export async function openCatalog(harness: Harness, agent: AgentChange) {
-  await initializeCatalog(harness, agent);
+export async function openCatalog(harness: Harness, agent: AgentChange, files: InstructionFiles) {
+  await initializeCatalog(harness, agent, files);
   const state = await harness.documentState(catalog, context);
   if (!state?.value) {
     throw new Error("Conversation catalog is unavailable");
@@ -85,30 +76,32 @@ export async function openCatalog(harness: Harness, agent: AgentChange) {
     return chat && harness.conversation(chat.id as ConversationId, context);
   };
 
-  function setTitle(id: string, title: string, automatic = false) {
+  function setTitle(id: string, title: string) {
     return harness.commit(async (tx) => {
       const chat = (await tx.doc(catalog)).chats.find((item) => String(item.id) === id);
-      if (chat && (!automatic || !chat.title)) {
+      if (chat) {
         chat.title = title;
       }
     }, context);
   }
 
-  async function newChat(tx: Tx, key: string): Promise<Chat> {
+  async function newChat(tx: Tx, key: string, title: string): Promise<Chat> {
     const chat = await tx.createConversation({
       ownership: {
         kind: "ownerless",
       },
     });
     await configure(tx, chat.id, agent);
+    files.prepare(chat.id, "new");
+
     return {
       id: chat.id,
       key,
-      title: "",
+      title,
     };
   }
 
-  async function create(key: string) {
+  async function create(key: string, title: string) {
     const id = await harness.commit(async (tx) => {
       const index = await tx.doc(catalog);
       const existing = index.chats.find((chat) => chat.key === key);
@@ -120,7 +113,7 @@ export async function openCatalog(harness: Harness, agent: AgentChange) {
         return undefined;
       }
 
-      const chat = await newChat(tx, key);
+      const chat = await newChat(tx, key, title);
       index.chats.push(chat);
       return chat.id;
     }, context);
@@ -151,7 +144,7 @@ export async function openCatalog(harness: Harness, agent: AgentChange) {
 
       index.chats.splice(position, 1);
       if (!index.chats.length) {
-        index.chats.push(await newChat(tx, ""));
+        index.chats.push(await newChat(tx, "", "Chief"));
       }
 
       return "removed";
@@ -172,7 +165,7 @@ export async function openCatalog(harness: Harness, agent: AgentChange) {
 
     return {
       id: String(chat.id),
-      title: chat.title || "New Chat",
+      title: chat.title,
       activity: latest.items[0]?.id ?? conversation.id,
       lastMessage: last ? messageText(last).slice(0, 180) : "",
       status: live?.run ? "responding" : "idle",

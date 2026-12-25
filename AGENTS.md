@@ -18,6 +18,7 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing system boundaries.
 - Keep `app.ts` as HTTP composition and `main.ts` as process startup. Do not put business rules or persistence in either file.
 - Keep each API contract with the server feature that owns it. Native clients define their own language-specific types from the public HTTP contract.
 - Pi Durable owns agent conversations, messages, tasks, and model execution.
+- Keep one ongoing conversation per agent. Use its stable ID for the agent directory. Never derive paths from display names or share custom instructions between agents. Only the user can change those instructions.
 - Use SQLite for other structured server state and the filesystem for workspace files.
 - Sync non-sensitive Apple app preferences through iCloud key-value storage. Keep a local copy for offline use. Publish only user edits, never defaults, cached values, or incoming changes. Test conflicts, offline use, reinstalls, and account changes. Keep credentials in Keychain, connections pinned per device, and permissions on the server.
 - Keep the Apple app thin. It uses the Clef API and does not run the agent or own canonical conversation state.

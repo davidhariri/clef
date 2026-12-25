@@ -80,7 +80,7 @@ export function createSnapshot(
 
   return {
     id: String(view.conversation.id),
-    title: chat.title || automaticTitle(messages.find((message) => message.role === "user")?.text),
+    title: chat.title,
     messages,
     ...(!view.entries.length && !live?.run
       ? {
@@ -254,23 +254,6 @@ function appendBlocks(
       calls?.set(part.id, call);
     }
   }
-}
-
-export function automaticTitle(text?: string): string {
-  const line = text?.trim().split(/\r?\n/, 1)[0]?.replace(/\s+/g, " ");
-
-  if (!line) {
-    return "New Chat";
-  }
-
-  if (line.length <= 52) {
-    return line;
-  }
-
-  const start = line.slice(0, 51).replace(/[\uD800-\uDBFF]$/, "");
-  const boundary = start.lastIndexOf(" ");
-
-  return `${boundary > 28 ? start.slice(0, boundary) : start.trimEnd()}…`;
 }
 
 export function isChatMessage(message?: Message, turn?: UserMessage): message is ChatMessage {

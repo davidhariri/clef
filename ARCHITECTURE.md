@@ -1,6 +1,6 @@
 # Architecture
 
-Clef is a personal agent that runs on a computer you control. The server owns the agent, data, tools, and model connections. Native clients are remote controls for that server.
+Clef runs personal agents on a computer you control. The server owns the agents, data, tools, and model connections. Native clients are remote controls for that server.
 
 ## System
 
@@ -97,7 +97,7 @@ After a successful connection, the app saves a separate copy in iCloud Keychain 
 
 Settings shows the server address and connection status. It masks the saved token. Disconnect stops chat updates on this device and requests removal of its notification subscription. The device stays disconnected after restart. Reconnect checks the saved connection before the app resumes chat updates.
 
-The app shows a chat list and the selected conversation. It keeps drafts separate for each chat. It sends text and receives snapshots while the app is active. The navigation bar shows the connection status. By default, the transcript shows messages and a three-dot bubble while Clef prepares a reply. It does not show partial text.
+The app lists agents and shows the selected conversation. It keeps drafts separate for each agent. It sends text and receives snapshots while the app is active. The navigation bar shows the connection status. By default, the transcript shows messages and a three-dot bubble while Clef prepares a reply. It does not show partial text.
 
 The app keeps local preferences in UserDefaults. Tint color and Nerd Mode have separate keys in the iCloud key-value store. The app uploads only user changes. It saves the last tint color when the user stops adjusting it or the app enters the background. It checks for changes when the app becomes active and listens for updates while it runs. iCloud resolves conflicts for each key. When iCloud reports an account change, the app cancels any pending tint change. It loads the new account's values or uses the defaults. The store does not contain credentials or server permissions.
 
@@ -107,7 +107,7 @@ The server measures the time from the first nonempty output to the end of each m
 
 The final usage row can include `turnLatencyMs`. The server measures the time from the placement of the user message in the chat to the end of the final model call. This includes tool execution. It excludes time in the input queue and delivery to the device.
 
-The Internet access switch in Settings controls web search and page reading for all chats on the server. The app requests notification permission after the first accepted message. Settings shows the permission on this device and links to iOS Settings. Cancellation from the app is planned.
+The Internet access switch in Settings controls web search and page reading for all agents on the server. The app requests notification permission after the first accepted message. Settings shows the permission on this device and links to iOS Settings. Cancellation from the app is planned.
 
 When the app reconnects, it requests a complete server snapshot. It does not try to repair state from a partial local transcript.
 
@@ -120,8 +120,8 @@ The basic text chat API is versioned under `/v1`:
 ```text
 GET    /v1/status
 PUT    /v1/notifications
-GET    /v1/custom-instructions
-PUT    /v1/custom-instructions
+GET    /v1/conversations/:id/custom-instructions
+PUT    /v1/conversations/:id/custom-instructions
 GET    /v1/permissions
 PATCH  /v1/permissions
 GET    /v1/conversations
@@ -135,15 +135,15 @@ POST   /v1/conversations/:id/stop
 GET    /v1/conversations/:id/events
 ```
 
-Pi Durable stores each chat as an independent conversation. The conversations use the same model and instructions. A session document stores chat names and creation keys. The server keeps existing chat histories during an upgrade. An empty, idle chat has `canGreet: true` in its snapshot. The app requests a greeting when it opens this chat.
+A new server creates an agent named Chief. Pi Durable stores one conversation for each agent. All agents use the same model. A session document stores their names and creation keys. Only a rename request changes a name. An empty, idle conversation has `canGreet: true` in its snapshot. The app requests a greeting when it opens this conversation.
 
 The server submits a hidden user message with the date, time, UTC offset, and `<%GREET_ME%>` signal. It adds system instructions for a short greeting and blocks tools for this turn. Pi Durable retains the user message and the answer. The app receives the answer and can request usage data. The user can still send the same text as a visible message. Sending a message interrupts an unfinished greeting.
 
-The server can remove an idle chat from the catalog. It closes the event streams for the chat and rejects subsequent requests for its ID. Pi Durable keeps the original data. The catalog keeps the creation key to prevent a retry from creating the chat again. If the user removes the last chat, the server creates a new chat in the same transaction.
+The server can remove an idle agent from the catalog. It closes the conversation streams and rejects subsequent requests for the ID. Pi Durable keeps the original data. The server keeps the agent directory. The catalog keeps the creation key to prevent a retry from creating the agent again. If the user removes the last agent, the server creates a new Chief in the same transaction.
 
-The server keeps custom instructions in `AGENTS.md` in its config directory. Settings reads the text when the user opens the editor. Only **Save** sends the text to the server. The app does not send it to iCloud. The agent has no tool to change it.
+The server creates an empty `agents/<id>/AGENTS.md` under its config directory for each new agent. The numeric conversation ID selects the directory. The name is not part of the path. Settings reads the text when the user opens the editor. Only **Save** sends the text to the server. The app does not send it to iCloud. The agent has no tool to change it.
 
-Before each model request, a Pi Durable hook reads this file. It adds a system section with user guidance for this request only. The guidance does not change tool permissions. It is not part of the saved conversation or the snapshots. A missing file means no guidance.
+Before each model request, a Pi Durable hook reads only the file for the current agent. It adds a system section with user guidance for this request only. The guidance does not change tool permissions. It is not part of the saved conversation or the snapshots. A missing file means no guidance.
 
 The server accepts only a regular file with one link and at most 8,192 bytes of UTF-8 text. It does not follow symbolic links. If the file is invalid, the server omits the guidance and rejects attempts to read or replace the file through the API. To save, it writes a private file in the same directory and renames it to `AGENTS.md`.
 

@@ -1,12 +1,8 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
-import { createModels } from "@earendil-works/pi-ai/models";
-import { createRegistry, defineDoc, Harness } from "@earendil-works/pi-durable";
-import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { type RunningServer, startServer } from "../../../apps/server/src/index.ts";
 
 const path = "/v1/conversations";
@@ -58,7 +54,14 @@ async function list() {
 }
 
 async function create(key: string = randomUUID()) {
-  const response = await request("", "POST", {}, key);
+  const response = await request(
+    "",
+    "POST",
+    {
+      title: "Research",
+    },
+    key,
+  );
   expect(response.status).toBe(201);
   return response.json();
 }
@@ -102,6 +105,10 @@ async function expectMissing(id: string) {
     greet(id),
     request(`${route}/stop`, "POST"),
     request(`${route}/events`),
+    request(`${route}/custom-instructions`),
+    request(`${route}/custom-instructions`, "PUT", {
+      text: "Rejected",
+    }),
   ])) {
     expect(response.status).toBe(404);
     expect((await response.json()).error).toBe("not_found");
@@ -151,7 +158,18 @@ test("deletion requires authentication, closes only the removed streams and reje
   await server.close();
   await start();
   await expectMissing(created.id);
-  expect((await request("", "POST", {}, key)).status).toBe(404);
+  expect(
+    (
+      await request(
+        "",
+        "POST",
+        {
+          title: "Research",
+        },
+        key,
+      )
+    ).status,
+  ).toBe(404);
   expect(await list()).toEqual([
     {
       ...root,
@@ -164,6 +182,13 @@ test("deletion requires authentication, closes only the removed streams and reje
 test("concurrent last-chat deletes replace root once and never restore an earlier chat", async () => {
   await start();
   const [root] = await list();
+  expect(
+    (
+      await request(`/${root.id}/custom-instructions`, "PUT", {
+        text: "Original guidance",
+      })
+    ).status,
+  ).toBe(200);
   const remove = (id: string) => request(`/${id}`, "DELETE");
   const results = await Promise.all([
     remove(root.id),
@@ -184,6 +209,11 @@ test("concurrent last-chat deletes replace root once and never restore an earlie
     messages: [],
     canGreet: true,
   });
+  expect(replacement.title).toBe("Chief");
+  expect(await readFile(join(directory, "agents", root.id, "AGENTS.md"), "utf8")).toBe(
+    "Original guidance",
+  );
+  expect(await readFile(join(directory, "agents", replacement.id, "AGENTS.md"), "utf8")).toBe("");
 
   const extra = await create();
   const deleted = await Promise.all([
@@ -293,7 +323,7 @@ test("new chats wait for input and pending replies prevent deletion", async () =
   ]) {
     expect(chat).toEqual({
       id: chat.id,
-      title: "New Chat",
+      title: chat === root ? "Chief" : "Research",
       activity: Number(chat.id),
       lastMessage: "",
       status: "idle",
@@ -384,87 +414,6 @@ test("a send racing deletion either owns the chat or is rejected", async () => {
   }
 });
 
-async function legacyRoot(history: boolean, catalog: boolean) {
-  const storage = await openNodeSqliteStorage(join(directory, "conversations.sqlite"));
-  const harness = await Harness.open(
-    storage,
-    {
-      models: createModels(),
-      registry: createRegistry(),
-    },
-    context,
-  );
-  try {
-    const root = await harness.root(context);
-    if (history) {
-      await root.reset("Earlier question", context);
-    }
-    if (catalog) {
-      const previous = defineDoc({
-        kind: "clef.chats",
-        version: 1,
-        scope: "session",
-        initial: () => ({
-          chats: [
-            {
-              id: root.id,
-              key: "",
-              title: "Saved title",
-            },
-          ],
-        }),
-      });
-      await harness.commit(async (tx) => {
-        await tx.doc(previous);
-      }, context);
-    }
-  } finally {
-    await harness.close(context);
-  }
-}
-
-test("an empty root without a previous greeting keeps its saved title", async () => {
-  const model = holdReplies();
-  model.release();
-  await legacyRoot(false, true);
-  await start();
-  const [root] = await list();
-  expect(root.title).toBe("Saved title");
-  expect((await snapshot(root.id)).canGreet).toBe(true);
-  expect((await greet(root.id)).status).toBe(204);
-  expect((await completed(root.id, 1)).title).toBe(root.title);
-  await request(`/${root.id}/messages`, "POST", {
-    text: "First",
-  });
-  expect((await completed(root.id, 3)).title).toBe(root.title);
-});
-
-for (const catalog of [
-  false,
-  true,
-]) {
-  test(`existing history with catalog=${catalog} stays unchanged`, async () => {
-    await legacyRoot(true, catalog);
-    await start();
-    const [root] = await list();
-    expect(root.title).toBe(catalog ? "Saved title" : "Earlier question");
-    expect((await greet(root.id)).status).toBe(204);
-    const chat = await snapshot(root.id);
-    expect(chat.canGreet).toBeUndefined();
-    expect(chat.messages).toEqual([
-      {
-        id: expect.any(String),
-        role: "user",
-        state: "complete",
-        text: "Earlier question",
-      },
-    ]);
-    await server.close();
-    await start();
-    expect(await snapshot(root.id)).toEqual(chat);
-  });
-}
-
 test("greeting requires authentication and only accepts a device UTC offset", async () => {
   const model = holdReplies();
   model.release();
@@ -517,14 +466,14 @@ test("only the greeting control input is hidden, even during generation, retries
     expect((await request(`/${id}`, "DELETE")).status).toBe(409);
     const running = {
       id,
-      title: "New Chat",
+      title: "Chief",
       status: "responding",
       messages: [],
     };
     expect(await snapshot(id)).toEqual(running);
     expect(await snapshot(id, "?nerd=1&tools=paired")).toEqual(running);
     expect((await list())[0]).toMatchObject({
-      title: "New Chat",
+      title: "Chief",
       lastMessage: "",
       status: "responding",
     });
@@ -538,7 +487,7 @@ test("only the greeting control input is hidden, even during generation, retries
     text: "Answer",
     state: "complete",
   });
-  expect(chat.title).toBe("New Chat");
+  expect(chat.title).toBe("Chief");
   expect((await list())[0].lastMessage).toBe("Answer");
   await server.close();
   await start();
@@ -570,7 +519,7 @@ test("only the greeting control input is hidden, even during generation, retries
     utcOffsetMinutes: -210,
   });
   const next = await completed(id, 3);
-  expect(next.title).toBe("<%GREET_ME%>");
+  expect(next.title).toBe("Chief");
   expect(next.messages[1]).toMatchObject({
     role: "user",
     text: "<%GREET_ME%>",
@@ -617,7 +566,7 @@ test("a real message wins over an unfinished greeting and never gets stuck behin
     model.release();
   }
   const chat = await completed(id, 2);
-  expect(chat.title).toBe("Question");
+  expect(chat.title).toBe("Research");
   expect(chat.messages[1].text).toBe("Answer");
 });
 
@@ -641,4 +590,152 @@ test("an interrupted greeting is not eligible again even when the visible chat i
   expect(chat.status).toBe("idle");
   expect(chat.canGreet).toBeUndefined();
   expect(model.calls).toHaveLength(count);
+});
+
+test("agent creation and rename use the same trimmed one-line UTF-16 limit", async () => {
+  await start();
+  const [root] = await list();
+  const full = "🌐".repeat(40);
+  for (const title of [
+    null,
+    12,
+    " \t",
+    "a\nb",
+    "a\rb",
+    "a\u2028b",
+    "\ud800",
+    `${full}x`,
+  ]) {
+    expect(
+      (
+        await request("", "POST", {
+          title,
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await request(`/${root.id}`, "PATCH", {
+          title,
+        })
+      ).status,
+    ).toBe(400);
+  }
+
+  for (const invalid of [
+    {},
+    null,
+    [],
+    {
+      name: "Agent",
+    },
+    {
+      title: "Agent",
+      path: "other",
+    },
+  ]) {
+    expect((await request("", "POST", invalid)).status).toBe(400);
+  }
+  expect(await list()).toEqual([
+    root,
+  ]);
+  const createNamed = await request("", "POST", {
+    title: ` ${full} `,
+  });
+  expect(createNamed.status).toBe(201);
+  expect((await createNamed.json()).title).toBe(full);
+  const renamed = await request(`/${root.id}`, "PATCH", {
+    title: ` ${full} `,
+  });
+  expect((await renamed.json()).title).toBe(full);
+});
+
+test("concurrent creation retries keep one agent directory and never reset a rename or guidance", async () => {
+  await start();
+  const [root] = await list();
+  const key = randomUUID();
+  const title = "../Chief/example";
+  const createNamed = () =>
+    request(
+      "",
+      "POST",
+      {
+        title,
+      },
+      key,
+    );
+  const [first, second] = await Promise.all([
+    createNamed(),
+    createNamed(),
+  ]);
+  const chat = await first.json();
+  expect(chat.title).toBe(title);
+  expect(await second.json()).toEqual(chat);
+  const agents = join(directory, "agents");
+  expect((await readdir(agents)).sort()).toEqual(
+    [
+      root.id,
+      chat.id,
+    ].sort(),
+  );
+  const file = join(agents, chat.id, "AGENTS.md");
+  expect(await readFile(file, "utf8")).toBe("");
+  expect(
+    (
+      await request(`/${chat.id}/custom-instructions`, "PUT", {
+        text: "Keep this",
+      })
+    ).status,
+  ).toBe(200);
+  const before = await lstat(file);
+  const renamed = await (
+    await request(`/${chat.id}`, "PATCH", {
+      title: "Named agent",
+    })
+  ).json();
+  await server.close();
+  await start();
+  expect(await (await createNamed()).json()).toEqual(renamed);
+  expect((await lstat(file)).ino).toBe(before.ino);
+  expect(await readFile(file, "utf8")).toBe("Keep this");
+  expect(await list()).toEqual([
+    root,
+    renamed,
+  ]);
+});
+
+test("unsafe folders prevent creation and last-agent deletion without consuming the creation key", async () => {
+  await start();
+  const [root] = await list();
+  const agents = join(directory, "agents");
+  const backup = join(directory, "backup");
+  const outside = join(directory, "outside");
+  await mkdir(outside);
+  await rename(agents, backup);
+  await symlink(outside, agents);
+  const key = randomUUID();
+  expect(
+    (
+      await request(
+        "",
+        "POST",
+        {
+          title: "Research",
+        },
+        key,
+      )
+    ).status,
+  ).toBe(409);
+  expect((await request(`/${root.id}`, "DELETE")).status).toBe(409);
+  expect(await list()).toEqual([
+    root,
+  ]);
+  expect(await readdir(outside)).toEqual([]);
+  await rm(agents);
+  await rename(backup, agents);
+  const created = await create(key);
+  expect(await list()).toEqual([
+    root,
+    created,
+  ]);
 });

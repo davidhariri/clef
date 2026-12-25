@@ -1,6 +1,6 @@
 # Clef
 
-Clef is a self-hosted personal agent. The server runs on a Mac or Linux computer that the user controls. Clients connect through an authenticated JSON and Server-Sent Events API.
+Clef runs your personal agents on your own server. The server runs on a Mac or Linux computer that the user controls. Clients connect through an authenticated JSON and Server-Sent Events API.
 
 > [!WARNING]
 > Clef is under active development and is not ready for use. APIs, storage formats, and setup may change without notice.
@@ -56,9 +56,11 @@ Alternatively, generate a QR code offline with this JSON format. Tap **Scan QR C
 
 Clef saves the server address and token in Keychain. With iCloud Keychain on, a new install can use the last working connection from another device on the same Apple Account. Open the updated app on the connected device first. Changing the connection on one device does not switch your other devices. Each device still needs network access to the server.
 
-Select a chat in the sidebar. On a narrow screen, tap Back to see the list. Tap the compose button to start a new chat. When you first open an empty chat, Clef asks the model for a short greeting. This counts as a model call. You can type and send without waiting. Clef uses the first line of your first message as a short title unless you choose a name. Each chat has its own history with the same agent.
+A new server starts with **Chief**. Each agent has one ongoing conversation and its own instructions. Choose an agent in the sidebar. On a narrow screen, tap Back to see the list. Tap **New Agent** and enter a name. Messages never change the name.
 
-Swipe left on a chat to **Rename** or **Delete** it. Wait for any reply to finish before deleting. Deleting a chat removes it from Clef on all devices, but Pi Durable retains the underlying records in the server database. If you delete the last chat, Clef opens a fresh one.
+When you first open an empty conversation, Clef asks the model for a short greeting. This counts as a model call. You can send a message without waiting.
+
+Swipe left on an agent to **Rename** or **Delete** it. Wait for any reply to finish before deleting. Deletion removes the agent from Clef on all devices. The server keeps its history and files. If you delete the last agent, Clef creates a new Chief with an empty history and blank instructions.
 
 Open **Settings** in the conversation to choose a tint color for outgoing messages, the send button, and controls. Changes to tint color and Nerd Mode sync through iCloud on the same Apple Account. Sync can take time. You can still change preferences without iCloud. When you upgrade, Clef keeps your existing settings on each device until you change them or iCloud delivers an update.
 
@@ -76,13 +78,13 @@ In **Settings → Server**, check the connection status or choose **Change Serve
 
 ### Custom instructions
 
-Open **Settings → Custom instructions**, enter guidance for Clef, then tap **Save**. To remove it, tap **Clear** and then **Save**. Changes apply to the next model request in every existing and new chat on this server. They do not change a request already in progress.
+Select an agent, open **Settings → Custom instructions**, enter guidance, then tap **Save**. To remove it, tap **Clear** and then **Save**. Changes apply to this agent’s next model request, not one already in progress.
 
-Clef saves the text in `AGENTS.md` in the server’s config directory (normally `~/.config/clef/` or `/data` in Docker), not in iCloud. It reads the file again for each request, so edits on the server do not require a restart. Use up to 8,192 bytes of UTF-8 text. The selected model receives these instructions. Do not include secrets. The agent cannot edit them or use them to grant itself permissions.
+Clef creates an empty `agents/<id>/AGENTS.md` for each agent. Renaming the agent does not move this file. Clef saves the text there, under the server’s config directory (normally `~/.config/clef/` or `/data` in Docker), not in iCloud. It reads the file again for each request, so edits on the server do not require a restart. Use up to 8,192 bytes of UTF-8 text. The selected model receives these instructions. Do not include secrets. The agent cannot edit them or use them to grant itself permissions.
 
 ### Optional Internet access
 
-Turn on **Settings → Internet access** to let Clef search the web and read public HTTPS pages. This switch applies to every chat and device on this server. It does not sync through iCloud. It is off by default. When you upgrade, it stays on only if both **Web search** and **Read web pages** were on.
+Turn on **Settings → Internet access** to let Clef search the web and read public HTTPS pages. This switch applies to every agent and device on this server. It does not sync through iCloud. It is off by default. When you upgrade, it stays on only if both **Web search** and **Read web pages** were on.
 
 Clef sends search queries to [Mwmbl](https://mwmbl.org/) and page URLs to [Jina Reader](https://jina.ai/reader/). These services can return incomplete or cached results and can limit requests. Keep Internet access off for sensitive work. The model chooses queries and URLs, which can reveal information from the conversation.
 
@@ -96,7 +98,7 @@ The official app needs no Apple credentials on your server. iOS asks for permiss
 - **Control lock screen text:** In iOS, go to **Settings → Notifications → Clef → Show Previews**. Choose **When Unlocked** to hide the text until you unlock the device.
 - **Open the chat:** Tap the alert. Clef needs a connection to your server to load the full chat, but not to display the preview.
 
-Your server encrypts the chat title and a short excerpt for the sending device. The device decrypts them locally. Neither the push relay nor Apple's push servers get the readable text or preview key. See [how Clef routes and encrypts notifications](ARCHITECTURE.md#push).
+Your server encrypts the agent name and a short excerpt for the sending device. The device decrypts them locally. Neither the push relay nor Apple's push servers get the readable text or preview key. See [how Clef routes and encrypts notifications](ARCHITECTURE.md#push).
 
 **Reply ready** means the alert arrived without a usable preview. If the reply finishes before the device registers, there is no alert for that reply. If Settings shows **Setup incomplete**, reopen Clef while connected to retry.
 
@@ -122,19 +124,19 @@ The app requests a short-lived challenge from `GET /v1/challenge` and signs it w
 
 Use `Content-Type: application/json`. Discard a rejected or expired handle (401 or 410). Respect `Retry-After` on 429 or 503. A lost connection can leave delivery uncertain.
 
-## Chat API
+## Agent conversations API
 
 Every request requires `Authorization: Bearer <token>`. Check the server with `GET /v1/status`. It returns `{"status":"ok","version":1}`.
 
-1. `GET /v1/conversations` lists summaries with `id`, `title`, `status`, `lastMessage`, and `activity`. The original chat stays first for older clients until you delete it. Sort by descending activity for recent chats.
+1. `GET /v1/conversations` lists summaries with `id`, `title`, `status`, `lastMessage`, and `activity`. Each ID identifies one agent and its conversation. Sort by descending activity for recent conversations.
 2. `GET /v1/conversations/:id/events` streams complete conversation snapshots.
 3. `POST /v1/conversations/:id/messages` can include `X-Clef-Installation` with the installation UUID from the notification subscription. Without it, the server sends no alert for this message. It accepts `{"text":"Hello","utcOffsetMinutes":-300}` and requires an `Idempotency-Key` header. The server adds the date and time above the text for the model only. The optional offset defaults to UTC.
 4. `POST /v1/conversations/:id/stop` stops the active response.
 5. `GET /v1/conversations/:id` returns the current snapshot. Add `?nerd=1` to this URL or the events URL to include `thinking`, `toolCall`, `toolResult`, `usage`, and `cacheBreak` rows in `messages` instead of streaming fragments.
-6. `POST /v1/conversations` accepts `{}` with an `Idempotency-Key` header and returns a chat summary.
-7. `PATCH /v1/conversations/:id` accepts `{"title":"Trip planning"}` and returns the updated summary. Titles must fit on one line and use 1 to 80 UTF-16 code units.
+6. `POST /v1/conversations` accepts `{"title":"Research"}` with an `Idempotency-Key` header. It creates a named agent and returns its summary.
+7. `PATCH /v1/conversations/:id` accepts `{"title":"Trip planning"}` and returns the updated summary. For both creation and rename, the name must fit on one line and use 1 to 80 UTF-16 code units.
 8. `DELETE /v1/conversations/:id` returns the updated list, 404 for a missing chat, or 409 for a pending or active reply.
 9. `GET /v1/permissions` returns `{"internet":false}` or `{"internet":true}`. Send `PATCH /v1/permissions` with exactly one Boolean field, `internet`, to change the setting. The response shows the new value.
 10. `PUT /v1/notifications` accepts `{"installation":"<UUID>","handle":"<encrypted handle>"}`. The optional `previewKey` is a 32-byte key in Base64. Send it only to your Clef server. Set `handle` to `null` to stop notifications for that installation.
-11. `GET /v1/custom-instructions` returns `{"text":""}` if no instructions exist. Send `PUT /v1/custom-instructions` with only `{"text":"Use short paragraphs."}` to replace them or `{"text":""}` to clear them. The response contains the saved text.
+11. `GET /v1/conversations/:id/custom-instructions` returns `{"text":""}` if no instructions exist. Send `PUT /v1/conversations/:id/custom-instructions` with only `{"text":"Use short paragraphs."}` to replace them or `{"text":""}` to clear them. The response contains the saved text.
 12. `POST /v1/conversations/:id/greeting` accepts `{"utcOffsetMinutes":-300}`. It returns 204 for a submitted greeting or a chat that already has entries.

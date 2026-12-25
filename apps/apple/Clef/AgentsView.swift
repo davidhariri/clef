@@ -1,23 +1,24 @@
 import SwiftUI
 
-struct ChatsView: View {
+struct AgentsView: View {
     let connection: Connection
     let current: Conversation?
     let lastMessageID: String?
-    @Binding var chats: [Conversation]
+    @Binding var agents: [Conversation]
     let select: (Conversation, Bool) -> Void
     @Environment(\.scenePhase) private var phase
     @Environment(\.colorScheme) private var scheme
     @State private var loadID: UUID?
     @State private var saving = false
     @State private var error: String?
+    @State private var naming = false
     @State private var renaming: Conversation?
     @State private var deleting: Conversation?
     @State private var name = ""
 
     var body: some View {
-        List(chats) { chat in
-            row(chat)
+        List(agents) { agent in
+            row(agent)
         }
         .listStyle(.sidebar)
         .contentMargins(.top, 8, for: .scrollContent)
@@ -25,54 +26,54 @@ struct ChatsView: View {
         .background(sidebarColor)
         .disabled(saving)
         .overlay {
-            if chats.isEmpty && loading { ProgressView("Loading chats") }
+            if agents.isEmpty && loading { ProgressView("Loading agents") }
             if saving { ProgressView("Saving") }
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button("New Chat", systemImage: "square.and.pencil") {
-                    Task { await create() }
+                Button("New Agent", systemImage: "person.badge.plus") {
+                    name = ""
+                    renaming = nil
+                    naming = true
                 }
-                .disabled(loading || saving || chats.first?.title == nil)
+                .disabled(loading || saving || agents.isEmpty)
             }
         }
         .task(id: refreshID) {
             guard phase == .active, current != nil else { return }
             await load()
 
-            while !Task.isCancelled && chats.contains(where: { $0.status == "responding" && $0.id != current?.id }) {
+            while !Task.isCancelled && agents.contains(where: { $0.status == "responding" && $0.id != current?.id }) {
                 do { try await Task.sleep(for: .seconds(3)) } catch { return }
                 await load()
             }
         }
         .refreshable { await load() }
-        .alert("Rename Chat", isPresented: Binding(
-            get: { renaming != nil },
-            set: { if !$0 { renaming = nil } }
-        ), presenting: renaming) { chat in
-            TextField("Chat name", text: $name)
+        .alert(renaming == nil ? "New Agent" : "Rename Agent", isPresented: $naming) {
+            TextField("Agent name", text: $name)
+                .autocorrectionDisabled()
             Button("Cancel", role: .cancel) {}
-            Button("Save") {
+            Button(renaming == nil ? "Create" : "Save") {
                 guard let title = validatedName else { return }
-                Task { await rename(chat, to: title) }
+                Task { [renaming] in await saveName(title, for: renaming) }
             }
             .disabled(validatedName == nil)
-        } message: { _ in
+        } message: {
             Text("Enter a name up to 80 characters long.")
         }
-        .alert("Delete Chat?", isPresented: Binding(
+        .alert("Delete Agent?", isPresented: Binding(
             get: { deleting != nil },
             set: { if !$0 { deleting = nil } }
-        ), presenting: deleting) { chat in
+        ), presenting: deleting) { agent in
             Button("Cancel", role: .cancel) {}
             Button("Delete", role: .destructive) {
-                Task { await delete(chat) }
+                Task { await delete(agent) }
             }
-        } message: { chat in
-            Text("This removes “\(chat.name)” from Clef on all devices. The server keeps a copy of the history.")
+        } message: { agent in
+            Text("This removes “\(agent.name)” from Clef on all devices. The server keeps the history and instructions.")
         }
-        .alert("Couldn’t update chats", isPresented: Binding(
+        .alert("Couldn’t update agents", isPresented: Binding(
             get: { error != nil },
             set: { if !$0 { error = nil } }
         )) {
@@ -95,21 +96,23 @@ struct ChatsView: View {
 
     private var validatedName: String? {
         let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return (1...80).contains(title.utf16.count) ? title : nil
+        guard (1...80).contains(title.utf16.count), !title.contains(where: \.isNewline) else { return nil }
+
+        return title
     }
 
-    private func row(_ chat: Conversation) -> some View {
-        let selected = chat.id == current?.id
+    private func row(_ agent: Conversation) -> some View {
+        let selected = agent.id == current?.id
 
         return Button {
-            select(chat, false)
+            select(agent, false)
         } label: {
             VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: chat.name).font(.headline).lineLimit(1)
+                Text(verbatim: agent.name).font(.headline).lineLimit(1)
                 Group {
-                    if chat.status == "responding" {
-                        Text("Clef is typing…")
-                    } else if let preview = chat.lastMessage, !preview.isEmpty {
+                    if agent.status == "responding" {
+                        Text("Typing…")
+                    } else if let preview = agent.lastMessage, !preview.isEmpty {
                         Text(verbatim: String(AttributedString.reply(preview).characters)).lineLimit(2)
                     }
                 }
@@ -124,18 +127,17 @@ struct ChatsView: View {
         .listRowSeparator(selected ? .hidden : .automatic)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            Button("Delete", systemImage: "trash") { deleting = chat }
+            Button("Delete", systemImage: "trash") { deleting = agent }
                 .tint(.red)
                 .disabled(loading)
 
-            if chat.title != nil {
-                Button("Rename", systemImage: "pencil") {
-                    name = chat.name
-                    renaming = chat
-                }
-                .tint(.blue)
-                .disabled(loading)
+            Button("Rename", systemImage: "pencil") {
+                name = agent.name
+                renaming = agent
+                naming = true
             }
+            .tint(.blue)
+            .disabled(loading)
         }
     }
 
@@ -149,43 +151,13 @@ struct ChatsView: View {
         do {
             let result = try await ChatAPI.conversations(connection)
             guard !Task.isCancelled, loadID == id else { return }
-            chats = result
+            agents = result
         } catch {
-            if !Task.isCancelled && chats.isEmpty { self.error = error.localizedDescription }
+            if !Task.isCancelled && agents.isEmpty { self.error = error.localizedDescription }
         }
     }
 
-    private func create() async {
-        guard !saving else { return }
-
-        saving = true
-        defer { saving = false }
-
-        do {
-            let chat = try await ChatAPI.create(connection)
-            chats.insert(chat, at: 0)
-            select(chat, true)
-        } catch {
-            self.error = error.localizedDescription
-        }
-    }
-
-    private func rename(_ chat: Conversation, to title: String) async {
-        guard !saving, !loading else { return }
-
-        saving = true
-        defer { saving = false }
-
-        do {
-            let updated = try await ChatAPI(connection: connection, id: chat.id).rename(title)
-            guard let index = chats.firstIndex(where: { $0.id == chat.id }) else { return }
-            chats[index] = updated
-        } catch {
-            self.error = error.localizedDescription
-        }
-    }
-
-    private func delete(_ chat: Conversation) async {
+    private func saveName(_ title: String, for agent: Conversation?) async {
         guard !saving else { return }
 
         loadID = nil
@@ -193,7 +165,29 @@ struct ChatsView: View {
         defer { saving = false }
 
         do {
-            chats = try await ChatAPI(connection: connection, id: chat.id).delete()
+            if let agent {
+                let updated = try await ChatAPI(connection: connection, id: agent.id).rename(title)
+                guard let index = agents.firstIndex(where: { $0.id == agent.id }) else { return }
+                agents[index] = updated
+            } else {
+                let created = try await ChatAPI.create(connection, title: title)
+                agents.insert(created, at: 0)
+                select(created, true)
+            }
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func delete(_ agent: Conversation) async {
+        guard !saving else { return }
+
+        loadID = nil
+        saving = true
+        defer { saving = false }
+
+        do {
+            agents = try await ChatAPI(connection: connection, id: agent.id).delete()
         } catch {
             self.error = error.localizedDescription
         }

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SettingsView: View {
     let connection: Connection
+    let agent: Conversation?
     let status: String
     let notice: ChatError?
     let paused: Bool
@@ -16,11 +17,14 @@ struct SettingsView: View {
             Form {
                 server
                 if !paused {
-                    Section {
-                        NavigationLink("Custom instructions") {
-                            CustomInstructions(connection: connection)
+                    if let agent {
+                        Section {
+                            NavigationLink("Custom instructions", value: agent.id)
+                        } header: {
+                            Text(verbatim: agent.name).textCase(nil)
                         }
                     }
+
                     WebSettings(connection: connection)
                 }
 
@@ -38,6 +42,14 @@ struct SettingsView: View {
                     Text("Advanced")
                 } footer: {
                     Text("Show tool calls, results, available thinking blocks, and token and cache usage.")
+                }
+            }
+            .navigationDestination(for: String.self) { id in
+                if !paused, let agent, agent.id == id {
+                    CustomInstructions(api: ChatAPI(connection: connection, id: id), agentName: agent.name)
+                        .id(id)
+                } else {
+                    ContentUnavailableView("Agent unavailable", systemImage: "person.slash")
                 }
             }
             .navigationTitle("Settings")

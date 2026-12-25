@@ -3,14 +3,19 @@ import { join } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { type Conversation, createRegistry, Harness } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
-import { type CustomInstructions, openCustomInstructions } from "../custom-instructions/index.ts";
+import {
+  type CustomInstructions,
+  type InstructionFiles,
+  installCustomInstructions,
+  instructionFiles,
+} from "../custom-instructions/index.ts";
+import { HttpError } from "../http/index.ts";
 import { type Notifications, notifications } from "../notifications/index.ts";
 import { openWeb, type WebAccess } from "../web/index.ts";
 import { type Catalog, type ConversationSummary, openCatalog } from "./catalog.ts";
 import { greetingExtension, isGreetingRunning, submitGreeting } from "./greeting.ts";
 import { selectModel } from "./model.ts";
 import {
-  automaticTitle,
   type ConversationSnapshot,
   createSnapshot,
   messageText,
@@ -25,7 +30,7 @@ export type Conversations = {
   web: WebAccess;
   push: Notifications;
   close(): Promise<void>;
-  create(key: string): Promise<ConversationSummary | undefined>;
+  create(key: string, title: string): Promise<ConversationSummary | undefined>;
   remove: Catalog["remove"];
   rename(id: string, title: string): Promise<ConversationSummary | undefined>;
   get(id: string, nerd: NerdMode): Promise<ConversationSnapshot | undefined>;
@@ -62,7 +67,7 @@ export async function openConversations(options: ConversationOptions): Promise<C
   });
 
   const { models, model } = selectModel(options.modelId);
-  const instructions = "You are Clef. Answer clearly and concisely.";
+  const instructions = "You are a Clef agent. Answer clearly and concisely.";
 
   const storage = await openNodeSqliteStorage(join(options.dataDirectory, "conversations.sqlite"));
   const registry = createRegistry();
@@ -79,9 +84,13 @@ export async function openConversations(options: ConversationOptions): Promise<C
     instructions,
   };
   registry.install(greetingExtension(harness));
-  const customInstructions = openCustomInstructions(options.dataDirectory, registry);
+  const files = instructionFiles(options.dataDirectory);
+  const catalog = await openCatalog(harness, agent, files).catch(async (error: unknown) => {
+    await harness.close(BACKGROUND_CONTEXT);
+    throw error;
+  });
+  installCustomInstructions(registry, files, (id) => catalog.find(id)?.title);
   const web = await openWeb(harness, registry);
-  const catalog = await openCatalog(harness, agent);
 
   for (const chat of catalog.chats()) {
     const conversation = await catalog.get(String(chat.id));
@@ -104,23 +113,24 @@ export async function openConversations(options: ConversationOptions): Promise<C
   const push = notifications(options.dataDirectory, harness, catalog.has, async (id, answer) => {
     const record = await storage.entry(id, answer, BACKGROUND_CONTEXT);
     const message = record?.entry.model?.[0];
-    if (message?.role !== "assistant" || message.stopReason === "toolUse") {
+    const chat = catalog.find(String(id));
+    if (!chat || message?.role !== "assistant" || message.stopReason === "toolUse") {
       return;
     }
 
     return {
-      title: catalog.find(String(id))?.title || "New Chat",
+      title: chat.title,
       body: messageText(message),
     };
   });
 
-  return createConversations(harness, catalog, customInstructions, web, push);
+  return createConversations(harness, catalog, files, web, push);
 }
 
 function createConversations(
   harness: Harness,
   catalog: Catalog,
-  customInstructions: CustomInstructions,
+  files: InstructionFiles,
   web: WebAccess,
   push: Notifications,
 ): Conversations {
@@ -140,8 +150,24 @@ function createConversations(
     }
   }
 
+  function agentId(id: string) {
+    const chat = catalog.find(id);
+    if (!chat) {
+      throw new HttpError(404, "not_found", "Conversation was not found");
+    }
+
+    return chat.id;
+  }
+
   return {
-    customInstructions,
+    customInstructions: {
+      get(id) {
+        return mutate(id, async () => files.get(agentId(id)));
+      },
+      set(id, text) {
+        return mutate(id, () => files.set(agentId(id), text));
+      },
+    },
     web,
     push,
     async close() {
@@ -150,8 +176,8 @@ function createConversations(
       catalog.state.dispose();
       await harness.close(BACKGROUND_CONTEXT);
     },
-    async create(key) {
-      const chat = await catalog.create(key);
+    async create(key, title) {
+      const chat = await catalog.create(key, title);
       return chat && catalog.summary(chat);
     },
     remove(id) {
@@ -215,10 +241,6 @@ function createConversations(
 
         if (installation) {
           push.watch(submission, installation);
-        }
-
-        if (!catalog.find(id)?.title) {
-          await catalog.setTitle(id, automaticTitle(text), true);
         }
 
         return String(submission.id);

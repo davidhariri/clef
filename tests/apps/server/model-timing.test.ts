@@ -404,6 +404,6 @@ test("a greeting starts a timed turn and blocks unsolicited tool calls even with
     ).status,
   ).toBe(202);
   const next = await events(paired, (s) => s.status === "idle" && s.messages.length === 7);
-  expect(next.title).toBe("Question");
+  expect(next.title).toBe("Chief");
   expect(JSON.parse(requests[2]).tools[0].function.name).toBe("codemode");
 });

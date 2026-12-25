@@ -21,7 +21,7 @@ struct WebSettings: View {
             if failed {
                 Text("Couldn’t confirm Internet access. Check your connection and server version.")
             } else {
-                Text("Applies to all chats on this server. Searches send queries to Mwmbl. Reading pages sends public HTTPS URLs to Jina Reader.")
+                Text("Applies to all agents on this server. Searches send queries to Mwmbl. Reading pages sends public HTTPS URLs to Jina Reader.")
             }
         }
         .disabled(saving)

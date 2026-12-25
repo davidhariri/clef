@@ -187,7 +187,7 @@ async function delivery(enabled: boolean) {
         );
       const decoded = new TextDecoder().decode(await open(id));
       expect(JSON.parse(decoded)).toEqual({
-        title: "Private question",
+        title: "Chief",
         body: "Private answer",
       });
       await expect(open("wrong-chat")).rejects.toThrow();

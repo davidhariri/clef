@@ -5,7 +5,7 @@ import { installationID } from "../notifications/index.ts";
 import type { Conversations } from "./service.ts";
 import type { ConversationSnapshot, NerdMode } from "./snapshot.ts";
 
-const conversationPath = /^\/v1\/conversations\/([^/]+)(?:\/(messages|greeting|stop|events))?$/;
+const conversationPath = /^\/v1\/conversations\/([1-9]\d*)(?:\/(messages|greeting|stop|events))?$/;
 const maximumMessageCharacters = 32_000;
 const heartbeatMilliseconds = 15_000;
 
@@ -22,24 +22,24 @@ export async function handleConversationRequest(
   request: IncomingMessage,
   response: ServerResponse,
 ): Promise<boolean> {
-  const url = new URL(request.url ?? "/", "http://localhost");
+  const [path = "", query] = (request.url ?? "").split("?", 2);
 
-  if (url.pathname === "/v1/conversations") {
+  if (path === "/v1/conversations") {
     await handleCollection(conversations, request, response);
     return true;
   }
 
-  const match = conversationPath.exec(url.pathname);
+  const match = conversationPath.exec(path);
 
-  if (match === null) {
+  if (!match?.[1]) {
     return false;
   }
 
   await handleMember(
     conversations,
-    decodeId(match[1]),
+    match[1],
     match[2],
-    nerdMode(url.searchParams),
+    nerdMode(new URLSearchParams(query)),
     request,
     response,
   );
@@ -61,11 +61,16 @@ async function handleCollection(
   if (request.method === "POST") {
     const key = idempotencyKey(request);
     const body = await readJson(request);
-    if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).length) {
-      throw new HttpError(400, "invalid_conversation", "Expected an empty object");
+    if (
+      !body ||
+      typeof body !== "object" ||
+      Array.isArray(body) ||
+      Object.keys(body).length !== 1
+    ) {
+      throw new HttpError(400, "invalid_conversation", "Expected an object with a title");
     }
 
-    const chat = await conversations.create(key);
+    const chat = await conversations.create(key, chatTitle(body));
     if (!chat) {
       throw new HttpError(404, "not_found", "Conversation was not found");
     }
@@ -165,18 +170,6 @@ async function handleDetails(
   sendJson(response, 200, chat);
 }
 
-function decodeId(value: string | undefined): string {
-  if (value === undefined) {
-    throw new HttpError(404, "not_found", "Conversation was not found");
-  }
-
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    throw new HttpError(400, "invalid_path", "Conversation ID is invalid");
-  }
-}
-
 function idempotencyKey(request: IncomingMessage): string {
   const value = request.headers["idempotency-key"];
 
@@ -194,7 +187,11 @@ function idempotencyKey(request: IncomingMessage): string {
 function chatTitle(value: unknown): string {
   if (value && typeof value === "object" && "title" in value && typeof value.title === "string") {
     const title = value.title.trim();
-    if (title.length > 0 && title.length <= 80 && !/[\r\n]/.test(title)) {
+    if (
+      title.length > 0 &&
+      title.length <= 80 &&
+      !/[\r\n\u0085\u2028\u2029\uD800-\uDFFF]/u.test(title)
+    ) {
       return title;
     }
   }
