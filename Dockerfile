@@ -3,7 +3,6 @@ FROM node:24-bookworm-slim
 ENV NODE_ENV=production
 ENV CLEF_HOME=/data
 ENV CLEF_HOST=0.0.0.0
-ENV CLEF_PORT=8787
 
 WORKDIR /app
 

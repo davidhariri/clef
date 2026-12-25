@@ -1,6 +1,7 @@
 import type { AddressInfo } from "node:net";
 import { createAccess } from "./access/index.ts";
 import { createApp } from "./app.ts";
+import { defaultModel } from "./config.ts";
 import { openConversations } from "./conversations/index.ts";
 
 export type ServerOptions = {
@@ -17,11 +18,12 @@ export type RunningServer = {
 };
 
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
+  const access = createAccess(options.token);
   const conversations = await openConversations({
     dataDirectory: options.dataDirectory,
-    modelId: options.modelId ?? "gpt-4.1-mini",
+    modelId: options.modelId ?? defaultModel,
   });
-  const app = createApp(createAccess(options.token), conversations);
+  const app = createApp(access, conversations);
 
   try {
     await new Promise<void>((resolve, reject) => {

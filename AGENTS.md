@@ -35,6 +35,8 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing system boundaries.
 
 ## Implementation
 
+- Prefer established standards and familiar conventions when they reduce code, complexity, or the effort people and agents need to understand the system. Do not add machinery just to follow a convention.
+- Keep all server settings and persistent state in one Clef directory. Resolve the directory once at startup. Do not write runtime files to the source tree.
 - Keep dependencies to the minimum needed for the product. Prefer Node and platform APIs before third-party packages.
 - Add a dependency only when it removes meaningful complexity that the project would otherwise need to own. Record the reason in the change that adds it.
 - Do not add a package for behavior that is small, stable, and easy to implement and test locally.

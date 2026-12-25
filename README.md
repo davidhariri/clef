@@ -18,7 +18,11 @@ OPENAI_API_KEY=replace-with-an-openai-api-key \
 npm start
 ```
 
-The server listens on `127.0.0.1:8787`. It stores conversations under `~/.clef`. Set `CLEF_HOME`, `CLEF_HOST`, `CLEF_PORT`, or `CLEF_MODEL` to change these defaults.
+The server listens on `127.0.0.1:8787` by default. On Linux and macOS, it keeps `config.env` and `conversations.sqlite` together in `~/.config/clef/`. If `XDG_CONFIG_HOME` is an absolute path, Clef uses `$XDG_CONFIG_HOME/clef/` instead. Set `CLEF_HOME` to override the entire directory. Docker uses `/data`.
+
+On first start, Clef creates `config.env` with default settings. Edit `CLEF_HOST`, `CLEF_PORT`, or `CLEF_MODEL` in this file and restart the server. Environment variables take priority. Supply `CLEF_TOKEN` and `OPENAI_API_KEY` only through the process environment.
+
+If you used the previous default directory, stop Clef and set `CLEF_HOME="$HOME/.clef"` to keep your history. To use the new location, move the old directory there while Clef is stopped. Do not overwrite an existing directory.
 
 Use `npm run dev` to restart the server when source files change.
 
