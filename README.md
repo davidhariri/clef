@@ -66,6 +66,12 @@ Each model call shows total input tokens, output tokens, and the percentage of i
 
 On a hardware keyboard, press Return to send or Shift-Return for a new line. Command-Return also sends. On the iPad onscreen keyboard, tap **Send**.
 
+### Custom instructions
+
+Open **Settings → Custom instructions**, enter guidance for Clef, then tap **Save**. To remove it, tap **Clear** and then **Save**. Changes apply to the next model request in every existing and new chat on this server. They do not change a request already in progress.
+
+Clef saves the text in `AGENTS.md` in the server’s config directory (normally `~/.config/clef/` or `/data` in Docker), not in iCloud. It reads the file again for each request, so edits on the server do not require a restart. Use up to 8,192 bytes of UTF-8 text. The selected model receives these instructions. Do not include secrets. The agent cannot edit them or use them to grant itself permissions.
+
 ### Optional Internet access
 
 Turn on **Settings → Internet access** to let Clef search the web and read public HTTPS pages. This switch applies to every chat and device on this server. It does not sync through iCloud. It is off by default. When you upgrade, it stays on only if both **Web search** and **Read web pages** were on.
@@ -115,3 +121,4 @@ Every request requires `Authorization: Bearer <token>`.
 7. `PATCH /v1/conversations/:id` accepts `{"title":"Trip planning"}` and returns the updated summary. Titles must fit on one line and use 1 to 80 UTF-16 code units.
 8. `GET /v1/permissions` returns `{"internet":false}` or `{"internet":true}`. Send `PATCH /v1/permissions` with exactly one Boolean field, `internet`, to change the setting. The response shows the new value.
 9. `PUT /v1/notifications` accepts `{"installation":"<UUID>","handle":"<encrypted handle>"}`. The optional `previewKey` is a 32-byte key in Base64. Send it only to your Clef server. Set `handle` to `null` to stop notifications for that installation.
+10. `GET /v1/custom-instructions` returns `{"text":""}` if no instructions exist. Send `PUT /v1/custom-instructions` with only `{"text":"Use short paragraphs."}` to replace them or `{"text":""}` to clear them. The response contains the saved text.

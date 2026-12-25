@@ -12,7 +12,7 @@
     },
     "apps/push-relay": {
       "name": "@clef/push-relay",
-      "version": "0.1.0-alpha.23",
+      "version": "0.1.0-alpha.24",
       "dependencies": {
         "node-app-attest": "2.2.0",
       },
@@ -22,7 +22,7 @@
     },
     "apps/server": {
       "name": "@clef/server",
-      "version": "0.1.0-alpha.23",
+      "version": "0.1.0-alpha.24",
       "dependencies": {
         "@earendil-works/chord": "1.0.1",
         "@earendil-works/pi-ai": "1.0.1",

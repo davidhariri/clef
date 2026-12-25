@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { type Conversation, createRegistry, Harness } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
+import { type CustomInstructions, openCustomInstructions } from "../custom-instructions/index.ts";
 import { type Notifications, notifications } from "../notifications/index.ts";
 import { openWeb, type WebAccess } from "../web/index.ts";
 import { type Catalog, type ConversationSummary, openCatalog } from "./catalog.ts";
@@ -19,6 +20,7 @@ import {
 export type { ConversationSummary } from "./catalog.ts";
 
 export type Conversations = {
+  customInstructions: CustomInstructions;
   web: WebAccess;
   push: Notifications;
   close(): Promise<void>;
@@ -75,6 +77,7 @@ export async function openConversations(options: ConversationOptions): Promise<C
   const root = await harness.root(BACKGROUND_CONTEXT, {
     agent,
   });
+  const customInstructions = openCustomInstructions(options.dataDirectory, registry);
   const web = await openWeb(harness, registry);
   const catalog = await openCatalog(harness, root, agent);
 
@@ -109,16 +112,18 @@ export async function openConversations(options: ConversationOptions): Promise<C
     };
   });
 
-  return createConversations(harness, catalog, web, push);
+  return createConversations(harness, catalog, customInstructions, web, push);
 }
 
 function createConversations(
   harness: Harness,
   catalog: Catalog,
+  customInstructions: CustomInstructions,
   web: WebAccess,
   push: Notifications,
 ): Conversations {
   return {
+    customInstructions,
     web,
     push,
     async close() {

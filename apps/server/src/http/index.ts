@@ -29,7 +29,11 @@ export async function readJson(request: IncomingMessage): Promise<unknown> {
   }
 
   try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    return JSON.parse(
+      new TextDecoder("utf-8", {
+        fatal: true,
+      }).decode(Buffer.concat(chunks)),
+    );
   } catch {
     throw new HttpError(400, "invalid_json", "Request body must contain valid JSON");
   }

@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { Access } from "./access/index.ts";
 import { type Conversations, handleConversationRequest } from "./conversations/index.ts";
+import { handleCustomInstructionsRequest } from "./custom-instructions/index.ts";
 import { sendError, sendJson } from "./http/index.ts";
 import { handleNotificationRequest } from "./notifications/index.ts";
 import { getStatus } from "./status/index.ts";
@@ -34,6 +35,10 @@ async function handleRequest(
   }
 
   if (await handleNotificationRequest(conversations.push, request, response)) {
+    return;
+  }
+
+  if (await handleCustomInstructionsRequest(conversations.customInstructions, request, response)) {
     return;
   }
 

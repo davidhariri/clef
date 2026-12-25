@@ -109,6 +109,23 @@ struct ChatAPI: Sendable {
         return try JSONDecoder().decode(Permissions.self, from: data).internet
     }
 
+    static func customInstructions(_ connection: Connection, change: String? = nil) async throws -> String {
+        struct Instructions: Codable {
+            let text: String
+        }
+
+        var request = request(connection, path: "v1/custom-instructions")
+        if let change {
+            request.httpMethod = "PUT"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONEncoder().encode(Instructions(text: change))
+        }
+
+        let (data, response) = try await session.data(for: request)
+        try check(response, expected: 200)
+        return try JSONDecoder().decode(Instructions.self, from: data).text
+    }
+
     static func conversations(_ connection: Connection) async throws -> [Conversation] {
         struct List: Decodable {
             let conversations: [Conversation]

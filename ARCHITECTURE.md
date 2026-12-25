@@ -114,6 +114,8 @@ The basic text chat API is versioned under `/v1`:
 ```text
 GET    /v1/status
 PUT    /v1/notifications
+GET    /v1/custom-instructions
+PUT    /v1/custom-instructions
 GET    /v1/permissions
 PATCH  /v1/permissions
 GET    /v1/conversations
@@ -126,6 +128,12 @@ GET    /v1/conversations/:id/events
 ```
 
 Pi Durable stores each chat as an independent conversation. The conversations use the same model and instructions. A session document stores chat names and creation keys. The server keeps the original conversation when it upgrades an existing database.
+
+The server keeps custom instructions in `AGENTS.md` in its config directory. Settings reads the text when the user opens the editor. Only **Save** sends the text to the server. The app does not send it to iCloud. The agent has no tool to change it.
+
+Before each model request, a Pi Durable hook reads this file. It adds a system section with user guidance for this request only. The guidance does not change tool permissions. It is not part of the saved conversation or the snapshots. A missing file means no guidance.
+
+The server accepts only a regular file with one link and at most 8,192 bytes of UTF-8 text. It does not follow symbolic links. If the file is invalid, the server omits the guidance and rejects attempts to read or replace the file through the API. To save, it writes a private file in the same directory and renames it to `AGENTS.md`.
 
 SSE sends complete conversation snapshots. A snapshot or event request with `?nerd=1` includes completed tool calls, tool results, visible thinking blocks, and token counts. The input count includes tokens read from and written to the cache. The server adds a cache break event when the number of tokens read from the cache decreases between successful model calls with input counts. A reconnect replaces the client's local view. Message requests include an idempotency key.
 
