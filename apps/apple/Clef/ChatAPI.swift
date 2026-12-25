@@ -17,6 +17,13 @@ struct Snapshot: Decodable, Equatable, Sendable {
         let role: String
         let state: String
         let text: String
+        let name: String?
+        let input: Int?
+        let output: Int?
+        let cached: Int?
+        let previous: Int?
+
+        var isChat: Bool { role == "user" || role == "assistant" }
     }
 
     let id: String
@@ -141,11 +148,17 @@ struct ChatAPI: Sendable {
     }
 
     func send(_ text: String, key: UUID) async throws {
+        struct Input: Encodable {
+            let text: String
+            let utcOffsetMinutes: Int
+        }
+
         var request = Self.request(connection, id: id, action: "messages")
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(key.uuidString, forHTTPHeaderField: "Idempotency-Key")
-        request.httpBody = try JSONEncoder().encode(["text": text])
+        let input = Input(text: text, utcOffsetMinutes: TimeZone.current.secondsFromGMT() / 60)
+        request.httpBody = try JSONEncoder().encode(input)
         guard (request.httpBody?.count ?? 0) <= 65_536, text.utf16.count <= 32_000 else {
             throw ChatError.tooLong
         }
@@ -154,8 +167,9 @@ struct ChatAPI: Sendable {
         try Self.check(response, expected: 202)
     }
 
-    func listen(_ receive: @MainActor @Sendable (Snapshot) -> Void) async throws {
+    func listen(nerdMode: Bool, _ receive: @MainActor @Sendable (Snapshot) -> Void) async throws {
         var request = Self.request(connection, id: id, action: "events")
+        if nerdMode { request.url?.append(queryItems: [URLQueryItem(name: "nerd", value: "1")]) }
         request.timeoutInterval = 45
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         let (bytes, response) = try await Self.session.bytes(for: request)
@@ -170,7 +184,7 @@ struct ChatAPI: Sendable {
             try Task.checkCancellation()
             var snapshot = try decoder.decode(Snapshot.self, from: Data(line.dropFirst(5).utf8))
             guard snapshot.id == id else { throw ChatError.unavailable }
-            snapshot.messages.removeAll { $0.state == "streaming" }
+            snapshot.messages.removeAll { $0.state == "streaming" || (!nerdMode && !$0.isChat) }
             guard snapshot != last else { continue }
 
             last = snapshot

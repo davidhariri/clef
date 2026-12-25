@@ -6,7 +6,12 @@ import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite
 import { openWeb, type WebAccess } from "../web/index.ts";
 import { type Catalog, type ConversationSummary, openCatalog } from "./catalog.ts";
 import { selectModel } from "./model.ts";
-import { automaticTitle, type ConversationSnapshot, createSnapshot } from "./snapshot.ts";
+import {
+  automaticTitle,
+  type ConversationSnapshot,
+  createSnapshot,
+  userContent,
+} from "./snapshot.ts";
 
 export type { ConversationSummary } from "./catalog.ts";
 
@@ -15,13 +20,21 @@ export type Conversations = {
   close(): Promise<void>;
   create(key: string): Promise<ConversationSummary>;
   rename(id: string, title: string): Promise<ConversationSummary | undefined>;
-  get(id: string): Promise<ConversationSnapshot | undefined>;
+  get(id: string, nerd: boolean): Promise<ConversationSnapshot | undefined>;
   has(id: string): boolean;
   list(): Promise<ConversationSummary[]>;
-  send(id: string, text: string, requestId: string): Promise<string | undefined>;
+  send(
+    id: string,
+    input: {
+      text: string;
+      utcOffsetMinutes: number;
+    },
+    requestId: string,
+  ): Promise<string | undefined>;
   stop(id: string): Promise<boolean>;
   subscribe(
     id: string,
+    nerd: boolean,
     listener: (snapshot: ConversationSnapshot) => void | Promise<void>,
   ): Promise<(() => void) | undefined>;
 };
@@ -95,7 +108,7 @@ function createConversations(harness: Harness, catalog: Catalog, web: WebAccess)
     async rename(id, title) {
       return (await catalog.setTitle(id, title)) ? catalog.summary(id) : undefined;
     },
-    async get(id) {
+    async get(id, nerd) {
       const conversation = await catalog.get(id);
       if (!conversation) {
         return undefined;
@@ -103,7 +116,7 @@ function createConversations(harness: Harness, catalog: Catalog, web: WebAccess)
 
       const state = await conversation.viewState(BACKGROUND_CONTEXT);
       try {
-        return createSnapshot(state.value, catalog.find(id)?.title ?? "");
+        return createSnapshot(state.value, catalog.find(id)?.title ?? "", nerd);
       } finally {
         state.dispose();
       }
@@ -114,7 +127,7 @@ function createConversations(harness: Harness, catalog: Catalog, web: WebAccess)
     async list() {
       return Promise.all(catalog.chats().map((chat) => catalog.summary(String(chat.id))));
     },
-    async send(id, text, requestId) {
+    async send(id, { text, utcOffsetMinutes }, requestId) {
       const conversation = await catalog.get(id);
 
       if (conversation === undefined) {
@@ -124,7 +137,7 @@ function createConversations(harness: Harness, catalog: Catalog, web: WebAccess)
       const submission = await conversation.submit(
         {
           type: "input",
-          content: text,
+          content: userContent(text, utcOffsetMinutes),
           requestId,
         },
         BACKGROUND_CONTEXT,
@@ -147,14 +160,14 @@ function createConversations(harness: Harness, catalog: Catalog, web: WebAccess)
 
       return true;
     },
-    async subscribe(id, listener) {
+    async subscribe(id, nerd, listener) {
       const conversation = await catalog.get(id);
 
       if (conversation === undefined) {
         return undefined;
       }
 
-      return subscribe(conversation, catalog, listener);
+      return subscribe(conversation, catalog, nerd, listener);
     },
   };
 }
@@ -162,16 +175,32 @@ function createConversations(harness: Harness, catalog: Catalog, web: WebAccess)
 async function subscribe(
   conversation: Conversation,
   catalog: Catalog,
+  nerd: boolean,
   listener: (snapshot: ConversationSnapshot) => void | Promise<void>,
 ) {
   const state = await conversation.viewState(BACKGROUND_CONTEXT);
   const title = () => catalog.find(String(conversation.id))?.title ?? "";
   let current = title();
-  const unsubscribe = state.subscribe((view) => listener(createSnapshot(view, current)));
+  let lastEntry: number | undefined;
+  let responding: boolean | undefined;
+  const unsubscribe = state.subscribe((view) => {
+    if (nerd) {
+      const entry = view.entries.at(-1)?.id;
+      const active = Boolean(view.docs["pi.live"]?.run);
+      if (entry === lastEntry && active === responding) {
+        return;
+      }
+
+      lastEntry = entry;
+      responding = active;
+    }
+
+    return listener(createSnapshot(view, current, nerd));
+  });
   const unwatch = catalog.state.subscribe(async () => {
     if (current !== title()) {
       current = title();
-      await listener(createSnapshot(state.value, current));
+      await listener(createSnapshot(state.value, current, nerd));
     }
   });
 

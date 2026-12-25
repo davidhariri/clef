@@ -26,7 +26,14 @@ export async function handleConversationRequest(
     return false;
   }
 
-  await handleMember(conversations, decodeId(match[1]), match[2], request, response);
+  await handleMember(
+    conversations,
+    decodeId(match[1]),
+    match[2],
+    url.searchParams.get("nerd") === "1",
+    request,
+    response,
+  );
   return true;
 }
 
@@ -60,18 +67,19 @@ async function handleMember(
   conversations: Conversations,
   id: string,
   action: string | undefined,
+  nerd: boolean,
   request: IncomingMessage,
   response: ServerResponse,
 ): Promise<void> {
   if (action === undefined) {
-    await handleDetails(conversations, id, request, response);
+    await handleDetails(conversations, id, nerd, request, response);
     return;
   }
 
   if (action === "messages" && request.method === "POST") {
     const requestId = idempotencyKey(request);
-    const text = messageText(await readJson(request));
-    const submissionId = await conversations.send(id, text, requestId);
+    const input = userInput(await readJson(request));
+    const submissionId = await conversations.send(id, input, requestId);
 
     if (submissionId === undefined) {
       throw new HttpError(404, "not_found", "Conversation was not found");
@@ -93,7 +101,7 @@ async function handleMember(
   }
 
   if (action === "events" && request.method === "GET") {
-    await streamConversation(conversations, id, request, response);
+    await streamConversation(conversations, id, nerd, request, response);
     return;
   }
 
@@ -103,6 +111,7 @@ async function handleMember(
 async function handleDetails(
   conversations: Conversations,
   id: string,
+  nerd: boolean,
   request: IncomingMessage,
   response: ServerResponse,
 ) {
@@ -112,7 +121,7 @@ async function handleDetails(
 
   const chat =
     request.method === "GET"
-      ? await conversations.get(id)
+      ? await conversations.get(id, nerd)
       : await conversations.rename(id, chatTitle(await readJson(request)));
 
   if (!chat) {
@@ -159,7 +168,7 @@ function chatTitle(value: unknown): string {
   throw new HttpError(400, "invalid_title", "Use 1 to 80 characters on one line");
 }
 
-function messageText(value: unknown): string {
+function userInput(value: unknown) {
   if (
     typeof value !== "object" ||
     value === null ||
@@ -175,12 +184,25 @@ function messageText(value: unknown): string {
     );
   }
 
-  return value.text;
+  const utcOffsetMinutes = "utcOffsetMinutes" in value ? value.utcOffsetMinutes : 0;
+  if (
+    typeof utcOffsetMinutes !== "number" ||
+    !Number.isInteger(utcOffsetMinutes) ||
+    Math.abs(utcOffsetMinutes) > 840
+  ) {
+    throw new HttpError(400, "invalid_offset", "Use a UTC offset in minutes from -840 to 840");
+  }
+
+  return {
+    text: value.text,
+    utcOffsetMinutes,
+  };
 }
 
 async function streamConversation(
   conversations: Conversations,
   id: string,
+  nerd: boolean,
   request: IncomingMessage,
   response: ServerResponse,
 ): Promise<void> {
@@ -215,7 +237,7 @@ async function streamConversation(
 
   request.once("close", close);
   response.once("close", close);
-  const subscription = await conversations.subscribe(id, async (snapshot) => {
+  const subscription = await conversations.subscribe(id, nerd, async (snapshot) => {
     if (!closed) {
       await writeSnapshot(response, snapshot);
     }

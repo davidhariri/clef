@@ -94,7 +94,9 @@ One SwiftUI target supports iPhone, iPhone Duo, and iPad. The system places the 
 
 After a successful connection, the app saves a separate copy in iCloud Keychain if available. A new installation can copy this connection to its own Keychain item. A change to the shared copy does not change an existing installation.
 
-The app shows a chat list and the selected conversation. It keeps drafts separate for each chat. It sends text and receives snapshots while the app is active. The navigation bar shows connection and typing indicators. The transcript shows only messages. It does not show partial text.
+The app shows a chat list and the selected conversation. It keeps drafts separate for each chat. It sends text and receives snapshots while the app is active. The navigation bar shows connection and typing indicators. By default, the transcript shows only messages. It does not show partial text.
+
+Nerd Mode is a device setting. It is off by default. When it is on, the app requests diagnostic rows for the selected chat. The server reads the rows from saved entries. It does not send system instructions, redacted thinking, or provider signatures.
 
 Settings controls web search and page reading for the server. Cancellation from the app and push notifications are planned.
 
@@ -121,7 +123,9 @@ GET    /v1/conversations/:id/events
 
 Pi Durable stores each chat as an independent conversation. The conversations use the same model and instructions. A session document stores chat names and creation keys. The server keeps the original conversation when it upgrades an existing database.
 
-SSE sends complete conversation snapshots. A reconnect replaces the client's local view. Message requests include an idempotency key.
+SSE sends complete conversation snapshots. A snapshot or event request with `?nerd=1` includes completed tool calls, tool results, visible thinking blocks, and token counts. The input count includes tokens read from and written to the cache. The server adds a cache break event when the number of tokens read from the cache decreases between successful model calls with input counts. A reconnect replaces the client's local view. Message requests include an idempotency key.
+
+The app sends the device UTC offset with each new user message. The server uses its clock and this offset to add a date and time above the text for the model. The time stays fixed for later requests. Chat messages, titles, and previews do not include this metadata.
 
 Each server feature owns its request and response contract. The Apple app defines the matching Swift types. Add language-neutral fixtures only when they protect a real compatibility risk. Do not add code generation until maintaining the Swift types by hand becomes a real problem.
 

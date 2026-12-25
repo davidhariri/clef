@@ -11,6 +11,7 @@ struct ConnectionView: View {
     @State private var address = ""
     @State private var token = ""
     @State private var scannedAddress: String?
+    @AppStorage("nerdMode") private var nerdMode = false
     @State private var scanning = false
     @State private var checking = false
     @State private var error: String?
@@ -66,6 +67,16 @@ struct ConnectionView: View {
                 } footer: {
                     if let error = error ?? notice?.errorDescription {
                         Text(error).foregroundStyle(.red)
+                    }
+                }
+
+                if current != nil {
+                    Section {
+                        Toggle("Nerd Mode", isOn: $nerdMode)
+                    } header: {
+                        Text("Advanced")
+                    } footer: {
+                        Text("Show tool calls, results, available thinking blocks, and token and cache usage on this device.")
                     }
                 }
             }

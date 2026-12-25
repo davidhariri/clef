@@ -8,9 +8,11 @@ struct ChatView: View {
     @Environment(\.layoutDirection) private var direction
     @ScaledMetric(relativeTo: .body) private var readingWidth = 720
     @Environment(\.colorScheme) private var scheme
+    @AppStorage("nerdMode") private var nerdMode = false
     @AppStorage("chatTint") private var tint = ChatTint.blue
     @State private var composerHeight: CGFloat = 0
     @State private var settings = false
+    @State private var activityDetail: ActivityDetail?
     @State private var columns = NavigationSplitViewVisibility.all
     @State private var compactColumn = NavigationSplitViewColumn.detail
     @State private var current: Conversation?
@@ -25,7 +27,7 @@ struct ChatView: View {
         let title = current?.name ?? "Clef"
 
         NavigationSplitView(columnVisibility: $columns, preferredCompactColumn: $compactColumn) {
-            ChatsView(connection: connection, current: current, lastMessageID: messages.last?.id, select: select)
+            ChatsView(connection: connection, current: current, lastMessageID: messages.last(where: \.isChat)?.id, select: select)
                 .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 400)
         } detail: {
             conversation
@@ -45,6 +47,7 @@ struct ChatView: View {
                         Button("Settings", systemImage: "gearshape") { settings = true }
                     }
                 }
+                .sheet(item: $activityDetail) { ActivitySheet(detail: $0) }
                 .sheet(isPresented: $settings) {
                     ConnectionView(current: connection, tint: $tint.color, notice: connectionError, connected: connected)
                 }
@@ -54,10 +57,22 @@ struct ChatView: View {
         .task(id: api != nil) {
             if api != nil { await connection.remember() }
         }
-        .task(id: phase == .active ? current?.id ?? "" : nil) {
-            guard phase == .active else { return }
-            await listen()
+        .onChange(of: nerdMode) {
+            if !nerdMode {
+                activityDetail = nil
+                messages.removeAll { !$0.isChat }
+            }
         }
+        .task(id: Stream(chat: current?.id, active: phase == .active, nerdMode: nerdMode)) {
+            guard phase == .active else { return }
+            await listen(nerdMode: nerdMode)
+        }
+    }
+
+    private struct Stream: Equatable {
+        let chat: String?
+        let active: Bool
+        let nerdMode: Bool
     }
 
     @ViewBuilder
@@ -102,8 +117,12 @@ struct ChatView: View {
         ScrollView {
             LazyVStack(spacing: 10) {
                 ForEach(messages) { message in
-                    Bubble(message: message, tint: tint)
-                        .transition(entrance(outgoing: message.role == "user"))
+                    if message.isChat {
+                        Bubble(message: message, tint: tint)
+                            .transition(entrance(outgoing: message.role == "user"))
+                    } else {
+                        ActivityRow(message: message) { activityDetail = $0 }
+                    }
                 }
             }
             .frame(maxWidth: readingWidth)
@@ -172,7 +191,7 @@ struct ChatView: View {
         }
     }
 
-    private func listen() async {
+    private func listen(nerdMode: Bool) async {
         api = nil
         connectionError = nil
         var delay = 1
@@ -187,8 +206,8 @@ struct ChatView: View {
                 }
 
                 let client = ChatAPI(connection: connection, id: id)
-                try await client.listen { snapshot in
-                    guard !Task.isCancelled, current?.id == id else { return }
+                try await client.listen(nerdMode: nerdMode) { snapshot in
+                    guard !Task.isCancelled, current?.id == id, self.nerdMode == nerdMode else { return }
 
                     delay = 1
                     receive(snapshot, from: client)

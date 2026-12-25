@@ -60,6 +60,10 @@ Select a chat in the sidebar. On a narrow screen, tap Back to see the list. Tap 
 
 Open **Settings** in the conversation to choose a tint color for outgoing messages, the send button, and controls. Each device keeps its own color.
 
+**Settings → Advanced → Nerd Mode** is off by default on each device. Turn it on to inspect tool calls, results, and any thinking blocks the model shares. Tap a row to inspect and copy the full text in a separate sheet. This also works for saved chats and does not turn on model thinking or web access.
+
+Each model call shows total input tokens, output tokens, and the percentage of input read from cache. A yellow **Cache break** means the model reused fewer tokens than on its previous measured call in that chat. A longer prompt can lower the percentage without breaking the cache.
+
 On a hardware keyboard, press Return to send or Shift-Return for a new line. Command-Return also sends. On the iPad onscreen keyboard, tap **Send**.
 
 ### Optional web access
@@ -72,9 +76,9 @@ Every request requires `Authorization: Bearer <token>`.
 
 1. `GET /v1/conversations` lists summaries with `id`, `title`, `status`, `lastMessage`, and `activity`. The original chat stays first for older clients. Sort by descending activity for recent chats.
 2. `GET /v1/conversations/:id/events` streams complete conversation snapshots.
-3. `POST /v1/conversations/:id/messages` accepts `{"text":"Hello"}` and requires an `Idempotency-Key` header.
+3. `POST /v1/conversations/:id/messages` accepts `{"text":"Hello","utcOffsetMinutes":-300}` and requires an `Idempotency-Key` header. The server adds the date and time above the text for the model only. The optional offset defaults to UTC.
 4. `POST /v1/conversations/:id/stop` stops the active response.
-5. `GET /v1/conversations/:id` returns the current snapshot.
+5. `GET /v1/conversations/:id` returns the current snapshot. Add `?nerd=1` to this URL or the events URL to include `thinking`, `toolCall`, `toolResult`, `usage`, and `cacheBreak` rows in `messages` instead of streaming fragments.
 6. `POST /v1/conversations` accepts `{}` with an `Idempotency-Key` header and returns a chat summary.
 7. `PATCH /v1/conversations/:id` accepts `{"title":"Trip planning"}` and returns the updated summary. Titles must fit on one line and use 1 to 80 UTF-16 code units.
 8. `GET /v1/permissions` returns `webSearch` and `webRead`. To change one, send `PATCH /v1/permissions` with one Boolean, such as `{"webRead":false}`.
