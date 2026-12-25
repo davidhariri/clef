@@ -6,7 +6,7 @@ import type {
 } from "@earendil-works/pi-ai";
 import type { ConversationView, LiveState } from "@earendil-works/pi-durable";
 import type { Chat } from "./catalog.ts";
-import { outputRate } from "./output-rate.ts";
+import { modelTiming } from "./model-timing.ts";
 
 export type NerdMode = false | "separate" | "paired";
 
@@ -42,6 +42,7 @@ export type ConversationMessage = {
       output: number;
       cached: number;
       tokensPerSecond?: number;
+      turnLatencyMs?: number;
     }
   | {
       role: "cacheBreak";
@@ -96,7 +97,10 @@ function transcript(view: ConversationView, nerd: NerdMode, greeting = false) {
     });
   }
 
-  let previous = 0;
+  const stats: ChatStats = {
+    cached: 0,
+    turnStart: undefined,
+  };
 
   for (const entry of view.entries) {
     const message = entry.model?.[0];
@@ -105,8 +109,11 @@ function transcript(view: ConversationView, nerd: NerdMode, greeting = false) {
     }
 
     const id = String(entry.id);
-    if (nerd && message.role === "assistant") {
-      previous = appendModelCall(messages, id, message, previous, calls);
+    if (message.role === "user") {
+      stats.turnStart = message.timestamp;
+      messages.push(chatRow(id, message));
+    } else if (nerd && message.role === "assistant") {
+      appendModelCall(messages, id, message, stats, calls);
     } else if (nerd && message.role === "toolResult") {
       appendResult(messages, id, message, calls);
     } else if (isChatMessage(message)) {
@@ -166,13 +173,19 @@ function chatRow(id: string, message: ChatMessage): ConversationMessage {
   };
 }
 
+type ChatStats = {
+  cached: number;
+  turnStart: number | undefined;
+};
+
 function appendModelCall(
   rows: ConversationMessage[],
   id: string,
   message: AssistantMessage,
-  previous: number,
+  stats: ChatStats,
   calls?: PendingCalls,
 ) {
+  const { cached: previous, turnStart } = stats;
   const { input, output, cacheRead: cached, cacheWrite } = message.usage;
   const totalInput = input + cached + cacheWrite;
   const measured =
@@ -204,11 +217,12 @@ function appendModelCall(
       input: totalInput,
       output,
       cached,
-      ...outputRate(message),
+      ...modelTiming(message, turnStart),
     });
   }
 
-  return measured ? cached : previous;
+  if (measured) stats.cached = cached;
+  if (message.stopReason !== "toolUse") stats.turnStart = undefined;
 }
 
 function appendBlocks(

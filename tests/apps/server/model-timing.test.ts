@@ -14,6 +14,7 @@ let directory: string;
 let chat: string;
 let now = 0;
 let clock: ReturnType<typeof spyOn>;
+let wallClock: ReturnType<typeof spyOn>;
 
 function start() {
   return startServer({
@@ -27,10 +28,12 @@ function start() {
 
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), "clef-rate-"));
+  now = 0;
+  const origin = Date.now();
+  wallClock = spyOn(Date, "now").mockImplementation(() => origin + now);
   server = await start();
   const { conversations } = await (await request("/v1/conversations")).json();
   chat = `/v1/conversations/${conversations[0].id}`;
-  now = 0;
   clock = spyOn(performance, "now").mockImplementation(() => now);
 });
 
@@ -38,6 +41,7 @@ afterEach(async () => {
   await server.close();
   globalThis.fetch = http;
   clock.mockRestore();
+  wallClock.mockRestore();
   await rm(directory, {
     recursive: true,
     force: true,
@@ -203,6 +207,7 @@ test("Nerd Mode measures each tool and answer stream independently and replays r
   expect(requests).toHaveLength(2);
   expect(requests[1]).not.toContain("clef.outputRate");
   expect(requests[1]).not.toContain("tokensPerSecond");
+  expect(requests[1]).not.toContain("turnLatencyMs");
   expect(snapshot.messages.map((message) => message.role)).toEqual([
     "assistant",
     "user",
@@ -217,6 +222,7 @@ test("Nerd Mode measures each tool and answer stream independently and replays r
     state: "complete",
   });
   const usage = snapshot.messages.filter((message) => message.role === "usage");
+  expect(usage[0]).not.toHaveProperty("turnLatencyMs");
   expect(usage).toMatchObject([
     {
       input: 100,
@@ -229,6 +235,7 @@ test("Nerd Mode measures each tool and answer stream independently and replays r
       output: 26,
       cached: 50,
       tokensPerSecond: 12.5,
+      turnLatencyMs: 17000,
     },
   ]);
   expect(snapshot.messages[4]).toMatchObject({
@@ -254,6 +261,7 @@ test("Nerd Mode measures each tool and answer stream independently and replays r
     "assistant",
   ]);
   expect(JSON.stringify(normal)).not.toContain("tokensPerSecond");
+  expect(JSON.stringify(normal)).not.toContain("turnLatencyMs");
 });
 
 const text = [
@@ -278,6 +286,7 @@ test("a text stream counts tokens after the first delta through completion, incl
     role: "usage",
     output: 4,
     tokensPerSecond: 3,
+    turnLatencyMs: 2000,
   });
 });
 
@@ -297,8 +306,31 @@ for (const [name, reply] of Object.entries(unreliable)) {
     const usage = messages.find((message) => message.role === "usage");
     expect(usage).toBeDefined();
     expect(usage).not.toHaveProperty("tokensPerSecond");
+    if (name === "failed response") {
+      expect(usage).not.toHaveProperty("turnLatencyMs");
+    } else {
+      expect(usage).toHaveProperty("turnLatencyMs", 2000);
+    }
   });
 }
+
+test("each turn starts at its own user message and ignores a reversed clock", async () => {
+  globalThis.fetch = Object.assign(async () => response(text, 4), http);
+  await send();
+  now = 1900;
+  await request(`${chat}/messages`, {
+    text: "Next",
+  });
+  const second = await events(paired, (s) => s.status === "idle" && s.messages.length === 7);
+  expect(second.messages.at(-1)).toHaveProperty("turnLatencyMs", 100);
+
+  now = 3000;
+  await request(`${chat}/messages`, {
+    text: "Last",
+  });
+  const last = await events(paired, (s) => s.status === "idle" && s.messages.length === 10);
+  expect(last.messages.at(-1)).not.toHaveProperty("turnLatencyMs");
+});
 
 test("a model without usage does not gain a usage row", async () => {
   globalThis.fetch = Object.assign(async () => response(text), http);

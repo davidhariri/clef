@@ -58,8 +58,9 @@ struct ActivityRow: View {
         if let input = message.input, let output = message.output, let cached = message.cached {
             let rate = input > 0 ? (Double(cached) / Double(input)).formatted(.percent.precision(.fractionLength(0...1))) : "N/A"
             let speed = outputRate
-            let suffix = speed.map { " · \($0)\u{00A0}tok/s" } ?? ""
-            let spoken = speed.map { ", \($0) tokens per second" } ?? ""
+            let latency = turnLatency
+            let suffix = (speed.map { " · \($0)\u{00A0}tok/s" } ?? "") + (latency.map { " · \($0)" } ?? "")
+            let spoken = (speed.map { ", \($0) tokens per second" } ?? "") + (latency.map { ", turn latency \($0)" } ?? "")
 
             Text("\(input) in · \(output) out · \(rate) cached\(suffix)")
                 .monospacedDigit()
@@ -67,6 +68,14 @@ struct ActivityRow: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityLabel("\(input) input tokens, \(output) output tokens, \(rate) cached\(spoken)")
         }
+    }
+
+    private var turnLatency: String? {
+        guard let ms = message.turnLatencyMs, ms > 0 else { return nil }
+        if ms < 1000 { return "\(ms)\u{00A0}ms" }
+
+        let seconds = (Double(ms) / 1000).formatted(.number.precision(.fractionLength(1)))
+        return "\(seconds)\u{00A0}s"
     }
 
     private var outputRate: String? {

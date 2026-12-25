@@ -10,13 +10,13 @@ import {
 const diagnostic = "clef.outputRate";
 const minimumDeltaSpanMs = 1;
 
-export function measureOutputRate(provider: Provider): Provider {
+export function measureModelTiming(provider: Provider): Provider {
   return {
     ...provider,
     streamSimple(model, context, options) {
       const request = {
         ...context,
-        messages: context.messages.map(withoutOutputRate),
+        messages: context.messages.map(withoutTiming),
       };
 
       return lazyStream(model, async () =>
@@ -26,7 +26,7 @@ export function measureOutputRate(provider: Provider): Provider {
   };
 }
 
-function withoutOutputRate(message: Message): Message {
+function withoutTiming(message: Message): Message {
   if (message.role !== "assistant" || !message.diagnostics) {
     return message;
   }
@@ -52,11 +52,22 @@ async function* timedEvents(events: AsyncIterable<AssistantMessageEvent>) {
       first ??= now;
       deltaSpanMs = now - first;
       thinking ||= event.type === "thinking_delta";
-    } else if (event.type === "done" && first !== undefined && deltaSpanMs >= minimumDeltaSpanMs) {
+    } else if (event.type === "done") {
       const message = {
         ...event.message,
       };
-      recordOutputRate(message, performance.now() - first, thinking);
+      const elapsed =
+        first !== undefined && deltaSpanMs >= minimumDeltaSpanMs ? performance.now() - first : 0;
+      const speed = outputRate(message, elapsed, thinking);
+      appendAssistantMessageDiagnostic(message, {
+        type: diagnostic,
+        timestamp: Date.now(),
+        details: speed
+          ? {
+              tokensPerSecond: speed,
+            }
+          : {},
+      });
 
       yield {
         ...event,
@@ -69,7 +80,7 @@ async function* timedEvents(events: AsyncIterable<AssistantMessageEvent>) {
   }
 }
 
-function recordOutputRate(message: AssistantMessage, elapsedMs: number, thinking: boolean) {
+function outputRate(message: AssistantMessage, elapsedMs: number, thinking: boolean) {
   const { output, reasoning } = message.usage;
   const hiddenReasoning = reasoning && (!thinking || message.api === "openai-responses");
   if (
@@ -82,29 +93,27 @@ function recordOutputRate(message: AssistantMessage, elapsedMs: number, thinking
     return;
   }
 
-  appendAssistantMessageDiagnostic(message, {
-    type: diagnostic,
-    timestamp: Date.now(),
-    details: {
-      tokensPerSecond: ((output - 1) * 1000) / elapsedMs,
-    },
-  });
+  return ((output - 1) * 1000) / elapsedMs;
 }
 
-export function outputRate(message: AssistantMessage) {
-  if (
-    message.stopReason === "error" ||
-    message.stopReason === "aborted" ||
-    message.usage.output <= 1
-  ) {
+export function modelTiming(message: AssistantMessage, turnStart?: number) {
+  const timing = message.diagnostics?.find((item) => item.type === diagnostic);
+  if (!timing || message.stopReason === "error" || message.stopReason === "aborted") {
     return {};
   }
 
-  const rate = message.diagnostics?.find((item) => item.type === diagnostic);
-  const value = rate?.details?.tokensPerSecond;
-  return typeof value === "number" && Number.isFinite(value) && value > 0
-    ? {
-        tokensPerSecond: value,
-      }
-    : {};
+  const speed = timing.details?.tokensPerSecond;
+  const result: {
+    tokensPerSecond?: number;
+    turnLatencyMs?: number;
+  } = {};
+  if (typeof speed === "number" && Number.isFinite(speed) && speed > 0) {
+    result.tokensPerSecond = speed;
+  }
+
+  if (turnStart !== undefined && message.stopReason !== "toolUse" && timing.timestamp > turnStart) {
+    result.turnLatencyMs = timing.timestamp - turnStart;
+  }
+
+  return result;
 }

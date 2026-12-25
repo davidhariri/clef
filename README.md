@@ -68,6 +68,8 @@ Each model call shows total input tokens, output tokens, and the percentage of i
 
 **tok/s** estimates how many output tokens the server receives per second during each model call. It excludes the wait for the first token and time spent running tools. Older replies and calls without reliable timing omit this number.
 
+The final usage row also shows the time from the start of a turn on the server to the end of the reply, including any tool calls. Clef omits this time if it has no completion timestamp.
+
 On a hardware keyboard, press Return to send or Shift-Return for a new line. Command-Return also sends. On the iPad onscreen keyboard, tap **Send**.
 
 In **Settings → Server**, check the connection status or choose **Change Server or Token**. Clef checks new details before replacing the saved connection. **Disconnect** pauses this device only. The address and token stay in Keychain so you can **Reconnect** without entering them again.
