@@ -61,6 +61,7 @@ function ollamaProvider(modelId: string) {
         },
         compat: {
           supportsDeveloperRole: false,
+          supportsMidConvoSystemMessages: modelId.split(":")[0] === "qwen3.5",
           supportsStore: false,
           maxTokensField: "max_tokens",
         },

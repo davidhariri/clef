@@ -12,7 +12,7 @@
     },
     "apps/server": {
       "name": "@clef/server",
-      "version": "0.1.0-alpha.10",
+      "version": "0.1.0-alpha.11",
       "dependencies": {
         "@earendil-works/chord": "1.0.1",
         "@earendil-works/pi-ai": "1.0.1",
