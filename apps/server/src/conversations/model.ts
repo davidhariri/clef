@@ -108,6 +108,7 @@ function ollamaProvider(choices: ModelChoice[]) {
       maxTokens: 4096,
       input: [
         "text",
+        "image",
       ],
       reasoning: true,
       thinkingLevelMap: {

@@ -12,8 +12,10 @@ import {
 } from "@earendil-works/pi-durable";
 import type { InstructionFiles } from "../custom-instructions/index.ts";
 import { HttpError } from "../http/index.ts";
+import { messageState } from "./message-state.ts";
 import { type ModelChoice, modelRef } from "./model.ts";
-import { isChatMessage, messageText } from "./snapshot.ts";
+import { agentReaction } from "./reactions.ts";
+import { isChatMessage, isGreeting, messageText } from "./snapshot.ts";
 
 export type Chat = {
   id: number;
@@ -46,9 +48,12 @@ export type ConversationSummary = {
 async function initializeCatalog(harness: Harness, agent: AgentChange, files: InstructionFiles) {
   const current = await harness.snapshot(catalog, context);
   if (current) {
-    for (const chat of current.chats) {
-      files.prepare(chat.id, "existing");
-    }
+    await harness.commit(async (tx) => {
+      for (const chat of current.chats) {
+        files.prepare(chat.id, "existing");
+        await tx.doc(messageState, chat.id as ConversationId);
+      }
+    }, context);
     return;
   }
 
@@ -58,6 +63,7 @@ async function initializeCatalog(harness: Harness, agent: AgentChange, files: In
   files.prepare(root.id, "new");
 
   await root.commit(async (tx) => {
+    await tx.doc(messageState, root.id);
     (await tx.doc(catalog)).chats.push({
       id: root.id,
       key: "",
@@ -181,6 +187,7 @@ export async function openCatalog(
       },
     });
     await configure(tx, chat.id, agent);
+    await tx.doc(messageState, chat.id);
     files.prepare(chat.id, "new");
 
     return {
@@ -247,7 +254,11 @@ export async function openCatalog(
     const latest = await conversation.entries({}, 12, undefined, context);
     const messages = latest.items.map((entry) => entry.model?.[0]);
     const turn = messages.find((message) => message?.role === "user");
-    const last = messages.find((message) => isChatMessage(message, turn));
+    const last = messages.find((message) => {
+      if (!isChatMessage(message, turn)) return false;
+      if (message.role !== "assistant" || !turn || isGreeting(turn)) return true;
+      return !agentReaction(message, messageText(message));
+    });
 
     return {
       id: String(chat.id),

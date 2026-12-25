@@ -7,6 +7,7 @@ import type {
   Storage,
   SubmissionRecord,
 } from "@earendil-works/pi-durable";
+import { messageState } from "./message-state.ts";
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
@@ -18,11 +19,14 @@ export async function openTranscript(
   const conversationId = conversation.id;
   const requestIds = new Map<EntryId, string>();
   const state = await conversation.viewState(context);
+  let answeredThrough = 0;
 
-  function remember({ type, entry, requestId }: SubmissionRecord) {
-    if (type === "input" && entry !== undefined && requestId && uuid.test(requestId)) {
-      requestIds.set(entry, requestId);
-    }
+  function remember(submission: SubmissionRecord) {
+    const { type, entry, requestId } = submission;
+    if (type !== "input" || entry === undefined) return;
+
+    if (requestId && uuid.test(requestId)) requestIds.set(entry, requestId);
+    if (submission.status === "done") answeredThrough = Math.max(answeredThrough, entry);
   }
 
   const unsubscribe = harness.subscribeCommits(({ changes }) => {
@@ -53,10 +57,26 @@ export async function openTranscript(
       cursor = page.next;
     } while (cursor);
 
+    const metadata = await harness.documentState(messageState, conversationId, context);
+    if (!metadata) throw new Error("Missing message state");
+
     return {
       state,
-      requestIds,
-      dispose,
+      metadata,
+      details() {
+        const value = metadata.value;
+        if (!value) throw new Error("Missing message state");
+
+        return {
+          requestIds,
+          seenThrough: Math.max(value.seenThrough, answeredThrough),
+          reactions: value.reactions,
+        };
+      },
+      dispose() {
+        metadata.dispose();
+        dispose();
+      },
     };
   } catch (error) {
     dispose();

@@ -51,7 +51,7 @@ struct AgentSettingsView: View {
                 Button("Cancel", role: .cancel) {}
                 Button("Use OpenAI") { saving = true }
             } message: {
-                Text("Future replies will send conversation history and custom instructions to OpenAI.")
+                Text("Future replies will send conversation history, including attachments, and custom instructions to OpenAI.")
             }
             .alert("Couldn’t save agent settings", isPresented: Binding(
                 get: { saveError != nil },

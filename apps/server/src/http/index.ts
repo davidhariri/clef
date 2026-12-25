@@ -13,7 +13,10 @@ export class HttpError extends Error {
   }
 }
 
-export async function readJson(request: IncomingMessage): Promise<unknown> {
+export async function readJson(
+  request: IncomingMessage,
+  limit = maximumBodyBytes,
+): Promise<unknown> {
   const chunks: Buffer[] = [];
   let size = 0;
 
@@ -21,7 +24,7 @@ export async function readJson(request: IncomingMessage): Promise<unknown> {
     const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     size += buffer.byteLength;
 
-    if (size > maximumBodyBytes) {
+    if (size > limit) {
       throw new HttpError(413, "body_too_large", "Request body is too large");
     }
 

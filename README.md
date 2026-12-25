@@ -64,11 +64,17 @@ When you first open an empty conversation, Clef asks the model for a short greet
 
 Messages appear as soon as you send them. You can send more while the agent works. After a round of tools, the agent reads all your updates in order before its next model call. If it finishes an answer without tools, it reads the updates for the next reply. If a send is not confirmed, tap the red alert beside the message to retry or discard it.
 
+**Delivered** means your server saved the message. **Seen** means Clef included it in a model request. It does not mean the model finished processing it.
+
+Swipe right on a message to reply. Tap a quote to go back to the original. Press and hold a message to react or copy text. Tap an existing reaction to remove it.
+
+Tap **+** to take a photo, select photos, or choose files. You can send up to four items, with or without a caption. The app resizes photos and removes location metadata. Use a model with vision for photos. The app sends text files and selectable text from PDFs, not the original PDF or its images. The combined text limit is 32 KiB.
+
 Swipe left on an agent to **Rename** or **Delete** it. Wait for any reply to finish before deleting. Deletion removes the agent from Clef on all devices. The server keeps its history and files. If you delete the last agent, Clef creates a new Chief with an empty history and blank instructions.
 
 Tap the agent’s name or avatar above the conversation to open **Agent Settings**. Choose a provider and model, edit the instructions, or pick a color for the avatar and your outgoing bubbles. Agent settings are saved on the server and apply across devices. App controls use standard iOS colors.
 
-Changing models keeps the conversation. The next request sends the conversation context and instructions to the selected provider. Wait until the agent finishes replying before changing models.
+Changing models keeps the conversation. The next request sends the conversation context, including any attachments in it, and instructions to the selected provider. Wait until the agent finishes replying before changing models.
 
 Nerd Mode syncs through iCloud on the same Apple Account. You can also use it without iCloud.
 

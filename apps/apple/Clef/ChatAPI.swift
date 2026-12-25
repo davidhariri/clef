@@ -27,6 +27,10 @@ struct Snapshot: Decodable, Equatable, Sendable {
         let tokensPerSecond: Double?
         let turnLatencyMs: Int?
         let previous: Int?
+        let replyTo: String?
+        let reaction: String?
+        let delivery: String?
+        let attachments: [AttachmentInfo]?
 
         var isChat: Bool { role == "user" || role == "assistant" }
 
@@ -286,27 +290,66 @@ struct ChatAPI: Sendable {
         try Self.check(response, expected: 204)
     }
 
-    static func messageBody(_ text: String) throws -> Data {
-        struct Input: Encodable {
-            let text: String
-            let utcOffsetMinutes: Int
-        }
+    func react(_ reaction: String?, to entryID: String) async throws {
+        var request = Self.request(connection, id: id, action: "messages")
+        request.url?.append(component: entryID)
+        request.url?.append(component: "reaction")
+        request.httpMethod = "PUT"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["reaction": reaction as Any? ?? NSNull()])
 
-        guard text.utf16.count <= 32_000 else { throw ChatError.tooLong }
-        let input = Input(text: text, utcOffsetMinutes: TimeZone.current.secondsFromGMT() / 60)
-        let body = try JSONEncoder().encode(input)
-        guard body.count <= 65_536 else { throw ChatError.tooLong }
-
-        return body
+        let (_, response) = try await Self.session.data(for: request)
+        try Self.check(response, expected: 204)
     }
 
-    func send(_ body: Data, key: UUID, installation: String?) async throws {
+    struct MessageInput: Encodable, Sendable {
+        let text: String
+        let utcOffsetMinutes: Int
+        let replyTo: String?
+        private(set) var attachments: [MessageAttachment]?
+
+        init(text: String, replyTo: String?, files: [MessageAttachment]) throws {
+            guard text.utf16.count <= 32_000 else { throw ChatError.tooLong }
+            self.text = text
+            self.replyTo = replyTo
+            utcOffsetMinutes = TimeZone.current.secondsFromGMT() / 60
+            guard try JSONEncoder().encode(self).count <= 65_536 else { throw ChatError.tooLong }
+            attachments = files.isEmpty ? nil : files
+        }
+    }
+
+    func attachment(entry: String, index: Int, info: AttachmentInfo) async throws -> MessageAttachment {
+        guard info.supported, (0..<AttachmentInfo.maxCount).contains(index),
+              !entry.isEmpty, entry != ".", entry != ".." else { throw AttachmentError.unsupported }
+
+        var request = Self.request(connection, id: id, action: "messages")
+        request.url?.append(component: entry)
+        request.url?.append(component: "attachments")
+        request.url?.append(component: String(index))
+        request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
+        let (bytes, response) = try await Self.session.bytes(for: request)
+        defer { bytes.task.cancel() }
+        try Self.check(response, expected: 200)
+        guard response.mimeType == info.type else { throw AttachmentError.unsupported }
+
+        var data = Data(capacity: info.size)
+        for try await byte in bytes {
+            guard data.count < info.size else { throw AttachmentError.unreadable }
+            data.append(byte)
+        }
+        try Task.checkCancellation()
+        return try await AttachmentProcessor.shared.received(data, info: info)
+    }
+
+    func send(_ input: MessageInput, key: UUID, installation: String?) async throws {
         var request = Self.request(connection, id: id, action: "messages")
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(key.uuidString, forHTTPHeaderField: "Idempotency-Key")
         request.setValue(installation, forHTTPHeaderField: "X-Clef-Installation")
-        request.httpBody = body
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.withoutEscapingSlashes, .sortedKeys]
+        request.httpBody = try encoder.encode(input)
 
         let (_, response) = try await Self.session.data(for: request)
         if (response as? HTTPURLResponse)?.statusCode == 409 { throw ChatError.modelUnavailable }

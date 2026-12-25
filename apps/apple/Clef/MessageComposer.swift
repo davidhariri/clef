@@ -9,30 +9,37 @@ final class MessageDraft {
 
         let key = UUID()
         let message: Snapshot.Message
-        let body: Data
+        let input: ChatAPI.MessageInput
         var delivery = Delivery.queued
 
-        init(_ text: String) throws {
-            body = try ChatAPI.messageBody(text)
+        init(_ text: String, replyTo: String?, files: [MessageAttachment]) throws {
+            input = try ChatAPI.MessageInput(text: text, replyTo: replyTo, files: files)
             message = Snapshot.Message(
                 id: key.uuidString, requestId: key.uuidString, role: "user", state: "complete", text: text,
                 name: nil, result: nil, input: nil, output: nil, cached: nil, tokensPerSecond: nil,
-                turnLatencyMs: nil, previous: nil
+                turnLatencyMs: nil, previous: nil, replyTo: replyTo, reaction: nil, delivery: nil,
+                attachments: input.attachments?.map(\.info)
             )
         }
     }
 
+    let attachments = DraftAttachments()
     var text = ""
+    var reply: Snapshot.Message?
     var focusOnOpen = false
     private(set) var pending: [Outgoing] = []
     @ObservationIgnored private var delivery: Task<Void, Never>?
 
-    var isEmpty: Bool { text.isEmpty && pending.isEmpty && delivery == nil }
+    var isEmpty: Bool { text.isEmpty && reply == nil && attachments.isEmpty && pending.isEmpty && delivery == nil }
 
-    func submit(_ message: String, to api: ChatAPI) throws {
-        pending.append(try Outgoing(message))
+    func submit(_ message: String, to api: ChatAPI) throws -> String {
+        let item = try Outgoing(message, replyTo: reply?.id, files: attachments.files)
+        pending.append(item)
+        attachments.clear()
         text = ""
+        reply = nil
         sendNext(to: api)
+        return item.message.displayID
     }
 
     func reconcile(_ messages: [Snapshot.Message]) {
@@ -40,6 +47,11 @@ final class MessageDraft {
 
         let keys = Set(pending.map { $0.key.uuidString })
         let placed = keys.intersection(messages.reversed().lazy.filter { $0.role == "user" }.compactMap(\.requestId))
+        for item in pending where placed.contains(item.key.uuidString) {
+            for (index, file) in (item.input.attachments ?? []).enumerated() {
+                attachments.cache(file, message: item.message, index: index)
+            }
+        }
         pending.removeAll { placed.contains($0.key.uuidString) }
     }
 
@@ -69,7 +81,7 @@ final class MessageDraft {
         delivery = Task {
             let result: Outgoing.Delivery
             do {
-                try await api.send(next.body, key: next.key, installation: ReplyNotifications.shared.installation)
+                try await api.send(next.input, key: next.key, installation: ReplyNotifications.shared.installation)
                 result = .accepted
             } catch {
                 result = .failed(error as? ChatError ?? .unavailable)
@@ -89,17 +101,42 @@ final class MessageDraft {
 struct MessageComposer: View {
     @Bindable var draft: MessageDraft
     let api: ChatAPI?
+    @Binding var motion: ComposerMotion
+    @State private var editorFrame: CGRect = .zero
     @State private var sendError: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let enabled = canSend
 
+        HStack(alignment: .bottom, spacing: 8) {
+            AttachmentMenu(attachments: draft.attachments)
+
+            VStack(spacing: 0) {
+                PendingAttachments(attachments: draft.attachments)
+                field(enabled: enabled)
+            }
+            .padding(.vertical, 3)
+            .modifier(ComposerSurface())
+        }
+        .alert("Couldn’t send message", isPresented: Binding(
+            get: { sendError != nil },
+            set: { if !$0 { sendError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(sendError ?? "")
+        }
+    }
+
+    private func field(enabled: Bool) -> some View {
         HStack(alignment: .bottom, spacing: 2) {
-            MessageField(text: $draft.text, focusOnOpen: draft.focusOnOpen, submit: submit)
+            MessageField(text: $draft.text, focusOnOpen: draft.focusOnOpen, replyID: draft.reply?.id, submit: submit)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { editorFrame = $0 }
                 .overlay(alignment: .topLeading) {
                     if draft.text.isEmpty {
-                        Text("Message").foregroundStyle(Color(.placeholderText))
+                        Text(draft.reply == nil ? "Message" : "Reply").foregroundStyle(Color(.placeholderText))
+                            .transition(.asymmetric(insertion: .opacity, removal: .identity))
                             .allowsHitTesting(false)
                             .accessibilityHidden(true)
                     }
@@ -125,20 +162,10 @@ struct MessageComposer: View {
         }
         .padding(.leading, 17)
         .padding(.trailing, 3)
-        .padding(.vertical, 3)
-        .modifier(ComposerSurface())
-        .alert("Couldn’t send message", isPresented: Binding(
-            get: { sendError != nil },
-            set: { if !$0 { sendError = nil } }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(sendError ?? "")
-        }
     }
 
     private var canSend: Bool {
-        api != nil && !text.isEmpty
+        api != nil && !draft.attachments.preparing && (!draft.attachments.files.isEmpty || !text.isEmpty)
     }
 
     private var text: String {
@@ -146,11 +173,20 @@ struct MessageComposer: View {
     }
 
     private func submit() {
-        guard let api, !text.isEmpty else { return }
+        guard let api, canSend else { return }
 
         do {
-            try withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) {
-                try draft.submit(text, to: api)
+            let shouldMove = !text.isEmpty && draft.reply == nil
+            var sent: String?
+            try withAnimation(reduceMotion ? nil : .messageMovement) {
+                let id = try draft.submit(text, to: api)
+                motion.collapse()
+                if shouldMove, !reduceMotion, !editorFrame.isEmpty {
+                    sent = id
+                    motion.departures[id] = editorFrame
+                }
+            } completion: {
+                if let sent { motion.departures[sent] = nil }
             }
         } catch {
             sendError = error.localizedDescription
@@ -161,7 +197,10 @@ struct MessageComposer: View {
 private struct MessageField: UIViewRepresentable {
     @Binding var text: String
     let focusOnOpen: Bool
+    let replyID: String?
     let submit: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var movement: Animation? { reduceMotion ? nil : .messageMovement }
 
     func makeUIView(context: Context) -> Editor {
         let view = Editor()
@@ -178,8 +217,10 @@ private struct MessageField: UIViewRepresentable {
     }
 
     func updateUIView(_ view: Editor, context: Context) {
+        let focus = replyID != nil && view.field?.replyID != replyID
         view.field = self
         if view.text != text { view.text = text }
+        if focus, view.window != nil { view.becomeFirstResponder() }
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: Editor, context: Context) -> CGSize? {
@@ -199,7 +240,7 @@ private struct MessageField: UIViewRepresentable {
             guard window != nil, !opened else { return }
 
             opened = true
-            if field?.focusOnOpen == true { becomeFirstResponder() }
+            if field?.focusOnOpen == true || field?.replyID != nil { becomeFirstResponder() }
         }
 
         override var keyCommands: [UIKeyCommand]? {
@@ -233,7 +274,7 @@ private struct MessageField: UIViewRepresentable {
         }
 
         func textViewDidChange(_ textView: UITextView) {
-            field?.text = textView.text
+            withAnimation(field?.movement) { field?.text = textView.text }
         }
     }
 }

@@ -115,7 +115,7 @@ When the app reconnects, it requests a complete server snapshot. It does not try
 
 Every server operation requires a bearer client token.
 
-The basic text chat API is versioned under `/v1`:
+The chat API is versioned under `/v1`:
 
 ```text
 GET    /v1/status
@@ -132,6 +132,8 @@ PATCH  /v1/conversations/:id
 DELETE /v1/conversations/:id
 GET    /v1/conversations/:id
 POST   /v1/conversations/:id/messages
+PUT    /v1/conversations/:id/messages/:entryId/reaction
+GET    /v1/conversations/:id/messages/:entryId/attachments/:index
 POST   /v1/conversations/:id/greeting
 POST   /v1/conversations/:id/stop
 GET    /v1/conversations/:id/events
@@ -150,6 +152,12 @@ Before each model request, a Pi Durable hook reads only the file for the current
 The server accepts only a regular file with one link and at most 8,192 bytes of UTF-8 text. It does not follow symbolic links. If the file is invalid, the server omits the guidance and rejects attempts to read or replace the file through the API. To save, it writes a private file in the same directory and renames it to `AGENTS.md`.
 
 SSE sends complete conversation snapshots. A snapshot or event request with `?nerd=1` includes completed tool calls, tool results, visible thinking blocks, and token counts. The input count includes tokens read from and written to the cache. The server adds a cache break event when the number of tokens read from the cache decreases between successful model calls with input counts. The app shows outgoing messages immediately. It sends them in order for each agent. The app keeps unconfirmed messages in memory across reconnects. It matches each message with its saved row by the UUID in the idempotency key. A retry uses the same key.
+
+A message can include a `replyTo` entry ID. The server checks that the message is visible in the same conversation. It adds a short quote as untrusted data. The app uses the ID to show the original message. A reaction request sets `reaction` to one emoji or to `null` to remove it. The server stores reactions and the last seen entry in a conversation document. A saved message has delivery state `delivered`. The state changes to `seen` when Clef prepares the model request.
+
+A message can include up to four `attachments`. Each item has a file `name`, a media `type`, and Base64 `data`. The message request limit is 6 MiB. Text can be empty if the message includes a file. The server accepts JPEG images up to 1 MiB each and 1,600 pixels on the longest side. It accepts up to 32 KiB of UTF-8 plain text in all files together. The app extracts text from PDFs before upload.
+
+Pi Durable stores the attachments as user content. File names do not select paths. Snapshots include only the name, type, and byte size of each file. The app requests the bytes by agent ID, message ID, and zero-based index. The server does not allow HTTP caching of these bytes.
 
 Pi Durable accepts new input during a run. It places all waiting messages in order after the current round of tools or after the final answer. The next model request includes these messages. If the model fails before that point, queued input waits for the next new message. An explicit stop cancels queued input.
 

@@ -178,6 +178,22 @@ async function send() {
   return events(paired, (snapshot) => snapshot.status === "idle" && snapshot.messages.length >= 2);
 }
 
+async function expectHiddenTarget(id: string) {
+  const reply = await request(`${chat}/messages`, {
+    text: "Follow-up",
+    replyTo: id,
+  });
+  expect(reply.status).toBe(404);
+  const react = await request(
+    `${chat}/messages/${id}/reaction`,
+    {
+      reaction: "👋",
+    },
+    "PUT",
+  );
+  expect(react.status).toBe(404);
+}
+
 test("Nerd Mode measures each tool and answer stream independently and replays rates after restart", async () => {
   const requests: string[] = [];
   globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -259,6 +275,10 @@ test("Nerd Mode measures each tool and answer stream independently and replays r
   expect(separate.messages.some((message) => message.role === "toolResult")).toBe(true);
   expect(separate.messages.filter((message) => message.role === "usage")).toEqual(usage);
   expect(await (await request(`${chat}?nerd=1`)).json()).toEqual(separate);
+
+  const toolResult = separate.messages.find((row) => row.role === "toolResult");
+  await expectHiddenTarget(toolResult.id);
+  await expectHiddenTarget(snapshot.messages[1].id.split(":")[0]);
 
   const normal = await events("", () => true);
   expect(normal.messages.map((message) => message.role)).toEqual([
@@ -433,7 +453,16 @@ test("one tool round places all steers before the next request and times the ans
     role: "usage",
     turnLatencyMs: 1500,
   });
-  expect(completed.messages.filter((row) => row.role === "user")).toEqual(placed.messages);
+  expect(placed.messages.map((row) => row.role === "user" && row.delivery)).toEqual([
+    "seen",
+    "delivered",
+    "delivered",
+  ]);
+  const seen = placed.messages.map((row) => ({
+    ...row,
+    delivery: "seen",
+  }));
+  expect(completed.messages.filter((row) => row.role === "user")).toEqual(seen);
   const diagnostics = completed.messages.filter((row) => row.role !== "user");
   expect(JSON.stringify(diagnostics)).not.toContain("requestId");
 
@@ -464,9 +493,159 @@ test("one tool round places all steers before the next request and times the ans
   expect(await postMessage("Second", second, steering)).toEqual(queued);
   expect(await (await request(chat + paired)).json()).toEqual(completed);
   expect(await events(paired, () => true)).toEqual(completed);
-  expect((await (await request(chat)).json()).messages.slice(0, 3)).toEqual(placed.messages);
+  expect((await (await request(chat)).json()).messages.slice(0, 3)).toEqual(seen);
   expect(requests).toHaveLength(2);
   expect(notices).toHaveLength(2);
+});
+
+test("one emoji reacts to the last user, retains Nerd usage and stays in model history after a durable clear", async () => {
+  const requests: string[] = [];
+  globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+    requests.push(await new Request(input, init).text());
+    const answer = requests.length === 1 ? "👩🏽‍💻" : "👍👍";
+    return response(
+      [
+        content(1000, answer),
+        chunk(2000),
+      ],
+      1,
+    );
+  }, http);
+  const view = await send();
+  expect(view.messages).toMatchObject([
+    {
+      role: "user",
+      delivery: "seen",
+      reaction: "👩🏽‍💻",
+    },
+    {
+      role: "usage",
+      output: 1,
+      turnLatencyMs: 2000,
+    },
+  ]);
+  const [user, usage] = view.messages;
+  expect((await events("", () => true)).messages).toEqual([
+    user,
+  ]);
+  await expectHiddenTarget(usage.id.split(":")[0]);
+  const list = await (await request("/v1/conversations")).json();
+  expect(list.conversations[0].lastMessage).toBe("Question");
+  const url = `${chat}/messages/${user.id}/reaction`;
+  expect(
+    (
+      await request(
+        url,
+        {
+          reaction: "👀",
+        },
+        "PUT",
+      )
+    ).status,
+  ).toBe(204);
+  expect((await events(paired, () => true)).messages[0].reaction).toBe("👀");
+  await server.close();
+  server = await start();
+  expect((await events("", () => true)).messages[0].reaction).toBe("👀");
+  expect(
+    (
+      await request(
+        url,
+        {
+          reaction: null,
+        },
+        "PUT",
+      )
+    ).status,
+  ).toBe(204);
+  await server.close();
+  server = await start();
+  const cleared = await events(paired, () => true);
+  expect(cleared.messages[0]).not.toHaveProperty("reaction");
+  expect(cleared.messages[1]).toEqual(usage);
+
+  const next = await send();
+  expect(next.messages[3]).toMatchObject({
+    role: "assistant",
+    text: "👍👍",
+  });
+  expect(JSON.parse(requests[1]).messages.at(-2)).toMatchObject({
+    role: "assistant",
+    content: "👩🏽‍💻",
+  });
+  expect(requests[1]).not.toContain("👀");
+});
+
+test("an emoji greeting is a visible assistant message, never a reaction to the hidden control", async () => {
+  globalThis.fetch = Object.assign(
+    async () =>
+      response(
+        [
+          content(100, "👋"),
+        ],
+        1,
+      ),
+    http,
+  );
+  await request(`${chat}/greeting`, {
+    utcOffsetMinutes: 0,
+  });
+  const result = await events("", (view) => view.status === "idle");
+  expect(result.messages).toMatchObject([
+    {
+      role: "assistant",
+      text: "👋",
+    },
+  ]);
+  expect(
+    (
+      await request(
+        `${chat}/messages/${result.messages[0].id}/reaction`,
+        {
+          reaction: "👋",
+        },
+        "PUT",
+      )
+    ).status,
+  ).toBe(204);
+});
+
+test("seen reaches ordinary and Nerd events before any response and survives an interrupted request", async () => {
+  const release = Promise.withResolvers<void>();
+  globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const { signal } = new Request(input, init);
+    signal.throwIfAborted();
+    signal.addEventListener("abort", () => release.resolve(), {
+      once: true,
+    });
+    await release.promise;
+    signal.throwIfAborted();
+    return response(text, 3);
+  }, http);
+  const seen = (view: ConversationSnapshot) =>
+    view.messages.some((row) => row.role === "user" && row.delivery === "seen");
+  const normal = events("", seen);
+  const nerd = events(paired, seen);
+  try {
+    await request(`${chat}/messages`, {
+      text: "Question",
+    });
+    const received = await normal;
+    expect(received.status).toBe("responding");
+    expect(received.messages).toMatchObject([
+      {
+        text: "Question",
+        delivery: "seen",
+      },
+    ]);
+    expect(await nerd).toEqual(received);
+    expect((await request(`${chat}/stop`, {})).status).toBe(204);
+  } finally {
+    release.resolve();
+  }
+  await server.close();
+  server = await start();
+  expect((await events(paired, () => true)).messages[0].delivery).toBe("seen");
 });
 
 test("a text stream counts tokens after the first delta through completion, including a length stop", async () => {

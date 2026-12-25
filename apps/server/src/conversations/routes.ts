@@ -2,12 +2,19 @@ import { once } from "node:events";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { HttpError, readJson, sendEmpty, sendJson } from "../http/index.ts";
 import { installationID } from "../notifications/index.ts";
+import { fileContent } from "./attachments.ts";
 import type { SettingsChange } from "./catalog.ts";
+import { messageId } from "./message-target.ts";
+import { isReaction } from "./reactions.ts";
 import type { Conversations } from "./service.ts";
 import type { ConversationSnapshot, NerdMode } from "./snapshot.ts";
 
 const conversationPath =
   /^\/v1\/conversations\/([1-9]\d*)(?:\/(messages|greeting|stop|events|settings))?$/;
+const attachmentPath =
+  /^\/v1\/conversations\/([1-9]\d*)\/messages\/([1-9]\d*)\/attachments\/([0-3])$/;
+const maximumUploadBytes = 6 * 1024 * 1024;
+const reactionPath = /^\/v1\/conversations\/([1-9]\d*)\/messages\/([^/]+)\/reaction$/;
 const maximumMessageCharacters = 32_000;
 const heartbeatMilliseconds = 15_000;
 
@@ -28,6 +35,37 @@ export async function handleConversationRequest(
 
   if (path === "/v1/conversations") {
     await handleCollection(conversations, request, response);
+    return true;
+  }
+
+  const file = attachmentPath.exec(path);
+  if (file?.[1] && file[2] && file[3]) {
+    if (request.method !== "GET")
+      throw new HttpError(405, "method_not_allowed", "Method is not allowed");
+
+    const result = await conversations.attachment(file[1], Number(file[2]), Number(file[3]));
+    if (!result) throw new HttpError(404, "not_found", "Attachment was not found");
+
+    response.writeHead(200, {
+      "cache-control": "private, no-store",
+      "content-type": result.type,
+      "content-length": result.bytes.length,
+      "content-disposition": "attachment",
+      "x-content-type-options": "nosniff",
+    });
+    response.end(result.bytes);
+    return true;
+  }
+
+  const target = reactionPath.exec(path);
+  if (target?.[1]) {
+    response.setHeader("cache-control", "no-store");
+    if (request.method !== "PUT") {
+      throw new HttpError(405, "method_not_allowed", "Method is not allowed");
+    }
+
+    await conversations.react(target[1], messageId(target[2]), reaction(await readJson(request)));
+    sendEmpty(response, 204);
     return true;
   }
 
@@ -104,7 +142,10 @@ async function handleMember(
 
   if (action === "messages" && request.method === "POST") {
     const requestId = idempotencyKey(request);
-    const input = userInput(await readJson(request), request.headers["x-clef-installation"]);
+    const input = userInput(
+      await readJson(request, maximumUploadBytes),
+      request.headers["x-clef-installation"],
+    );
     const submissionId = await conversations.send(id, input, requestId);
 
     if (submissionId === undefined) {
@@ -262,13 +303,26 @@ function chatTitle(value: unknown): string {
   throw new HttpError(400, "invalid_title", "Use 1 to 80 characters on one line");
 }
 
+function reaction(body: unknown) {
+  if (
+    !body ||
+    typeof body !== "object" ||
+    Object.keys(body).length !== 1 ||
+    !("reaction" in body) ||
+    (body.reaction !== null && !isReaction(body.reaction))
+  ) {
+    throw new HttpError(400, "invalid_reaction", "Set reaction to one emoji or null");
+  }
+
+  return body.reaction;
+}
+
 function userInput(value: unknown, installation: unknown) {
   if (
     typeof value !== "object" ||
     value === null ||
     !("text" in value) ||
     typeof value.text !== "string" ||
-    value.text.trim().length === 0 ||
     value.text.length > maximumMessageCharacters
   ) {
     throw new HttpError(
@@ -278,13 +332,24 @@ function userInput(value: unknown, installation: unknown) {
     );
   }
 
+  const files = fileContent("attachments" in value ? value.attachments : undefined);
+  if (!files.length && !value.text.trim()) {
+    throw new HttpError(400, "invalid_message", "Write a message or attach a file");
+  }
+
   return {
+    files,
     ...(installation === undefined
       ? {}
       : {
           installation: installationID(installation),
         }),
     text: value.text,
+    ...("replyTo" in value
+      ? {
+          replyTo: messageId(value.replyTo),
+        }
+      : {}),
     utcOffsetMinutes: "utcOffsetMinutes" in value ? offset(value.utcOffsetMinutes) : 0,
   };
 }
@@ -386,9 +451,17 @@ async function writeSnapshot(
   const accepted = response.write(`event: snapshot\ndata: ${JSON.stringify(snapshot)}\n\n`);
 
   if (!accepted) {
-    await Promise.race([
-      once(response, "drain"),
-      once(response, "close"),
-    ]);
+    const pending = new AbortController();
+    const options = {
+      signal: pending.signal,
+    };
+    try {
+      await Promise.race([
+        once(response, "drain", options),
+        once(response, "close", options),
+      ]);
+    } finally {
+      pending.abort();
+    }
   }
 }

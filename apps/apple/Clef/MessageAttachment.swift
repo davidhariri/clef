@@ -1,0 +1,245 @@
+import CoreTransferable
+import ImageIO
+import PDFKit
+import UIKit
+import UniformTypeIdentifiers
+
+struct AttachmentInfo: Decodable, Equatable, Sendable {
+    static let maxCount = 4
+    static let textLimit = 32 * 1024
+    static let imageLimit = 1024 * 1024
+
+    let name: String
+    let type: String
+    let size: Int
+
+    var isImage: Bool { type == "image/jpeg" }
+
+    var supported: Bool {
+        guard size > 0, Self.validName(name) else { return false }
+        return isImage ? size <= Self.imageLimit : type == "text/plain" && size <= Self.textLimit
+    }
+
+    static func validName(_ name: String) -> Bool {
+        !name.isEmpty && name != "." && name != ".." && name.utf16.count <= 128
+            && name == name.trimmingCharacters(in: .whitespacesAndNewlines)
+            && !name.contains("/") && !name.contains("\\")
+            && name.rangeOfCharacter(from: .controlCharacters.union(.newlines)) == nil
+    }
+}
+
+final class MessageAttachment: Identifiable, Encodable, Sendable {
+    let name: String
+    let type: String
+    let data: Data
+    let thumbnail: UIImage?
+
+    var info: AttachmentInfo { AttachmentInfo(name: name, type: type, size: data.count) }
+
+    private enum CodingKeys: CodingKey {
+        case name, type, data
+    }
+
+    fileprivate init(name: String, type: String, data: Data, thumbnail: UIImage? = nil) {
+        self.name = name
+        self.type = type
+        self.data = data
+        self.thumbnail = thumbnail
+    }
+}
+
+enum AttachmentError: LocalizedError {
+    case tooMany, name, unsupported, unreadable, imageSize, textSize, invalidText, pdf, pdfSize, camera, permission
+
+    var errorDescription: String? {
+        switch self {
+        case .tooMany: "Choose up to four attachments per message."
+        case .name: "Use a shorter filename without slashes or control characters (up to 128 characters)."
+        case .unsupported: "Choose a still photo, a PDF with selectable text, or a UTF-8 text file."
+        case .unreadable: "Couldn’t read this attachment. Try another file."
+        case .imageSize: "Choose a smaller photo. Clef accepts photos up to 32 MB and sends JPEGs up to 1 MB."
+        case .textSize: "The text in all attachments, including text from PDFs, must fit within 32 KB."
+        case .invalidText: "Choose a nonempty UTF-8 text file."
+        case .pdf: "Clef sends PDFs as text only. Choose an unlocked PDF with selectable text on every page."
+        case .pdfSize: "Choose a PDF with at most 256 pages and a file size of 16 MB or less."
+        case .camera: "The camera isn’t available. Choose a photo or file instead."
+        case .permission: "To take a photo, allow camera access for Clef in Settings."
+        }
+    }
+}
+
+struct SelectedPhoto: Transferable {
+    let attachment: MessageAttachment
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .image) { file in
+            let photo = try await AttachmentProcessor.shared.photo(file.file)
+            return SelectedPhoto(attachment: photo)
+        }
+    }
+}
+
+actor AttachmentProcessor {
+    static let shared = AttachmentProcessor()
+    private let imageSide = 1600
+    private let imageFileLimit = 32 * 1024 * 1024
+    private let pdfFileLimit = 16 * 1024 * 1024
+
+    func file(_ url: URL) throws -> MessageAttachment {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+
+        let name = url.lastPathComponent
+        let ext = url.pathExtension.lowercased()
+        let type = UTType(filenameExtension: ext)
+        if type?.conforms(to: .image) == true {
+            return try photo(url)
+        }
+        if type == .pdf {
+            let bytes = try read(url, limit: pdfFileLimit, overflow: .pdfSize)
+            return try text(pdfText(bytes), name: name + ".txt")
+        }
+
+        let extensions = ["md", "markdown", "csv", "tsv", "log", "json", "jsonl", "yaml", "yml", "toml", "xml",
+                          "html", "css", "js", "jsx", "ts", "tsx", "py", "rs", "go", "rb", "sql", "sh", "kt", "java",
+                          "c", "h", "cpp", "hpp", "swift", "m", "mm", "cs", "php", "lua", "r", "dart", "txt"]
+        guard type?.conforms(to: .plainText) == true || type?.conforms(to: .sourceCode) == true
+                || extensions.contains(ext) else { throw AttachmentError.unsupported }
+
+        return try text(read(url, limit: AttachmentInfo.textLimit, overflow: .textSize), name: name)
+    }
+
+    private func read(_ url: URL, limit: Int, overflow: AttachmentError) throws -> Data {
+        var url = url
+        url.removeAllCachedResourceValues()
+        let values = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        guard values.isRegularFile == true else { throw AttachmentError.unsupported }
+        guard let size = values.fileSize, size <= limit else { throw overflow }
+
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var data = Data()
+        while let chunk = try handle.read(upToCount: limit + 1 - data.count), !chunk.isEmpty {
+            data.append(chunk)
+            guard data.count <= limit else { throw overflow }
+        }
+        guard data.count == size else { throw AttachmentError.unreadable }
+        return data
+    }
+
+    private func pdfText(_ data: Data) throws -> Data {
+        guard let pdf = PDFDocument(data: data), !pdf.isLocked, pdf.allowsCopying, pdf.pageCount > 0 else {
+            throw AttachmentError.pdf
+        }
+        guard pdf.pageCount <= 256 else { throw AttachmentError.pdfSize }
+
+        var result = Data()
+        for index in 0..<pdf.pageCount {
+            try Task.checkCancellation()
+            try autoreleasepool {
+                guard let page = pdf.page(at: index) else { throw AttachmentError.pdf }
+                guard page.numberOfCharacters <= AttachmentInfo.textLimit else { throw AttachmentError.textSize }
+                guard let text = page.string, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    throw AttachmentError.pdf
+                }
+
+                if index > 0 { result.append(contentsOf: "\n\n".utf8) }
+                guard result.count + text.utf8.count <= AttachmentInfo.textLimit else { throw AttachmentError.textSize }
+                result.append(contentsOf: text.utf8)
+            }
+        }
+        return result
+    }
+
+    private func text(_ data: Data, name: String) throws -> MessageAttachment {
+        guard AttachmentInfo.validName(name) else { throw AttachmentError.name }
+        guard !data.isEmpty, !data.contains(0), String(data: data, encoding: .utf8) != nil else {
+            throw AttachmentError.invalidText
+        }
+        return MessageAttachment(name: name, type: "text/plain", data: data)
+    }
+
+    func photo(_ url: URL) throws -> MessageAttachment {
+        let data = try read(url, limit: imageFileLimit, overflow: .imageSize)
+        return try photo(decode(data, side: imageSide))
+    }
+
+    func photo(_ image: UIImage) throws -> MessageAttachment {
+        let size = image.size
+        let length = max(size.width, size.height)
+        guard length > 0 else { throw AttachmentError.unreadable }
+        let scale = min(image.scale, CGFloat(imageSide) / length)
+        let bounds = CGRect(x: 0, y: 0, width: max(1, (size.width * scale).rounded()),
+                            height: max(1, (size.height * scale).rounded()))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        format.preferredRange = .standard
+        let pixels = UIGraphicsImageRenderer(bounds: bounds, format: format).image { context in
+            UIColor.white.setFill()
+            context.fill(bounds)
+            image.draw(in: bounds)
+        }
+
+        for quality: CGFloat in [0.86, 0.72, 0.56, 0.4, 0.25] {
+            try Task.checkCancellation()
+            if let data = pixels.jpegData(compressionQuality: quality), data.count <= AttachmentInfo.imageLimit {
+                return try jpeg(withoutMetadata(data), name: "Photo.jpg")
+            }
+        }
+        throw AttachmentError.imageSize
+    }
+
+    private func withoutMetadata(_ jpeg: Data) throws -> Data {
+        var offset = 2
+        while offset + 4 <= jpeg.count, jpeg[offset] == 0xff, (0xe0...0xef).contains(jpeg[offset + 1]) {
+            let length = Int(jpeg[offset + 2]) * 256 + Int(jpeg[offset + 3])
+            guard length >= 2, offset + 2 + length < jpeg.count else { throw AttachmentError.unreadable }
+            offset += 2 + length
+        }
+
+        var pixels = jpeg
+        pixels.removeSubrange(2..<offset)
+        return pixels
+    }
+
+    private func decode(_ data: Data, side: Int, normalized: Bool = false) throws -> UIImage {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) == 1,
+              let identifier = CGImageSourceGetType(source) as String?, UTType(identifier)?.conforms(to: .image) == true,
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int else { throw AttachmentError.unsupported }
+        guard (1...32_768).contains(width), (1...32_768).contains(height), width * height <= 100_000_000 else {
+            throw AttachmentError.imageSize
+        }
+        if normalized {
+            guard identifier == UTType.jpeg.identifier, max(width, height) <= imageSide else {
+                throw AttachmentError.unsupported
+            }
+        }
+
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: side,
+            kCGImageSourceShouldCacheImmediately: true
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+              CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete else { throw AttachmentError.unreadable }
+        return UIImage(cgImage: image)
+    }
+
+    private func jpeg(_ data: Data, name: String) throws -> MessageAttachment {
+        let thumbnail = try decode(data, side: 384, normalized: true)
+        return MessageAttachment(name: name, type: "image/jpeg", data: data, thumbnail: thumbnail)
+    }
+
+    func received(_ data: Data, info: AttachmentInfo) throws -> MessageAttachment {
+        guard info.supported, data.count == info.size else { throw AttachmentError.unreadable }
+        return try info.isImage ? jpeg(data, name: info.name) : text(data, name: info.name)
+    }
+
+    func preview(_ file: MessageAttachment) throws -> UIImage {
+        try decode(file.data, side: imageSide, normalized: true)
+    }
+}

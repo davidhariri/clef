@@ -1,18 +1,17 @@
 import SwiftUI
 
-private let minimumReplyHeight: CGFloat = 40
-
 struct ChatView: View {
     let connection: Connection
     @Binding var paused: Bool
     let connected: (Connection) -> Void
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.layoutDirection) private var direction
     @ScaledMetric(relativeTo: .body) private var readingWidth = 720
     private let notifications = ReplyNotifications.shared
     private var nerdMode: Bool { Preferences.shared.nerdMode }
-    @State private var composerHeight: CGFloat = 0
+    @State private var openingReply: String?
+    @State private var historyCount = 0
+    @State private var composerMotion = ComposerMotion()
     @State private var settings = false
     @State private var agentSettings: Conversation?
     @State private var activityDetail: ActivityDetail?
@@ -25,6 +24,7 @@ struct ChatView: View {
     @State private var messages: [Snapshot.Message] = []
     @State private var api: ChatAPI?
     @State private var connectionError: ChatError?
+    @State private var highlighted: String?
     @State private var responding = false
     @State private var reconnecting = false
 
@@ -235,87 +235,148 @@ struct ChatView: View {
         }
     }
 
-    @ViewBuilder
     private var conversation: some View {
+        chatLayout.modifier(BubbleFlights())
+    }
+
+    @ViewBuilder
+    private var chatLayout: some View {
         if #available(iOS 27.1, *) {
             GeometryReader { geometry in
                 let stacked = geometry.reservedRegions(kind: .division).isEmpty
 
                 ArrangementView {
-                    composer
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerHeight = $0 }
-                        .frame(maxHeight: .infinity, alignment: .bottom)
+                    composer.frame(maxHeight: .infinity, alignment: .bottom)
                 } secondary: {
-                    transcript.safeAreaPadding(.bottom, stacked ? composerHeight : 0)
+                    transcript(bottom: stacked ? composerMotion.height : 0)
                 }
                 .arrangementViewStyle(.overlay)
             }
-        } else if #available(iOS 26, *) {
-            transcript.safeAreaBar(edge: .bottom, spacing: 0) { composer }
         } else {
-            transcript.safeAreaInset(edge: .bottom, spacing: 0) { composer }
+            transcript(bottom: composerMotion.height).overlay(alignment: .bottom) { composer }
         }
     }
 
-    private var transcript: some View {
+    private func transcript(bottom: CGFloat) -> some View {
         let rows = messages + draft.pending.map(\.message)
+        let receipt = draft.pending.last { $0.delivery == .accepted || $0.delivery == .queued }?.message
+            ?? messages.last { $0.role == "user" }
 
+        return ScrollViewReader { proxy in
+            history(rows, receipt: receipt, bottom: bottom)
+                .task(id: highlighted) {
+                    guard let highlighted else { return }
+                    withAnimation(reduceMotion ? nil : .smooth(duration: 0.3)) {
+                        proxy.scrollTo(highlighted, anchor: .center)
+                    }
+                    do { try await Task.sleep(for: .seconds(1.5)) } catch { return }
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) { self.highlighted = nil }
+                }
+        }
+    }
+
+    private func history(_ rows: [Snapshot.Message], receipt: Snapshot.Message?, bottom: CGFloat) -> some View {
+        let split = min(messages.count, historyCount)
         return ScrollView {
-            LazyVStack(spacing: 10) {
-                ForEach(rows, id: \.displayID) { message in
-                    if message.isChat {
-                        Bubble(message: message, agentName: agentName, tint: current?.tint ?? .blue, draft: draft, api: api)
-                            .transition(entrance(outgoing: message.role == "user"))
-                    } else {
-                        ActivityRow(message: message) { activityDetail = $0 }
+            VStack(alignment: .leading, spacing: 10) {
+                if split > 0 {
+                    LazyVStack(alignment: .leading, spacing: 10) {
+                        transcriptRows(rows.prefix(split), receipt: receipt)
                     }
                 }
+                transcriptRows(rows.dropFirst(split), receipt: receipt)
 
                 if responding, rows.last(where: \.isChat)?.role != "assistant" {
                     Color.clear.frame(height: minimumReplyHeight)
                         .overlay(alignment: .leading) {
                             if api != nil { TypingIndicator(agentName: agentName) }
                         }
-                        .transition(.opacity)
+                        .transition(.identity)
                 }
             }
-            .frame(maxWidth: readingWidth)
+            .frame(maxWidth: readingWidth, alignment: .leading)
             .frame(maxWidth: .infinity)
             .padding(.horizontal)
             .padding(.vertical, 8)
+            .padding(.bottom, bottom)
         }
         .defaultScrollAnchor(.bottom)
-        .modifier(TranscriptLift())
+        .contentMargins(.bottom, bottom, for: .scrollIndicators)
+        .modifier(TranscriptLift(replying: draft.reply != nil, bottom: bottom))
+        .opacity(draft.reply == nil ? 1 : 0)
+        .allowsHitTesting(draft.reply == nil)
+        .accessibilityHidden(draft.reply != nil)
+        .overlay {
+            if let reply = draft.reply {
+                ReplyFocus(message: reply, agentName: agentName, tint: current?.tint ?? .blue, draft: draft, api: api) {
+                    withAnimation(movement) { draft.reply = nil }
+                }
+                .frame(maxWidth: readingWidth)
+                .padding(.bottom, bottom)
+                .transition(.opacity)
+            }
+        }
         .id(current?.id)
         .scrollDismissesKeyboard(.interactively)
     }
 
-    private var movement: Animation? {
-        reduceMotion ? nil : .smooth(duration: 0.28)
+    private func transcriptRows(_ rows: ArraySlice<Snapshot.Message>, receipt: Snapshot.Message?) -> some View {
+        ForEach(rows, id: \.displayID) { message in
+            if message.isChat {
+                chatRow(message, showReceipt: message.displayID == receipt?.displayID)
+                    .transition(message.id == openingReply ? .replyExpansion : .identity)
+            } else {
+                ActivityRow(message: message) { activityDetail = $0 }
+            }
+        }
     }
 
-    private func entrance(outgoing: Bool) -> AnyTransition {
-        guard !reduceMotion else { return .identity }
+    private func chatRow(_ message: Snapshot.Message, showReceipt: Bool) -> some View {
+        let outgoing = message.role == "user"
 
-        let leading: CGFloat = direction == .leftToRight ? -1 : 1
-        let arrival = AnyTransition.offset(x: outgoing ? leading * 24 : 0, y: outgoing ? 16 : 8)
-            .combined(with: .scale(scale: 0.96, anchor: outgoing ? .bottomTrailing : .bottomLeading))
-            .combined(with: .opacity)
+        return VStack(alignment: outgoing ? .trailing : .leading, spacing: 4) {
+            if let id = message.replyTo, let original = messages.first(where: { $0.id == id && $0.isChat }) {
+                QuotedMessage(original: original, agentName: agentName) { highlighted = original.displayID }
+                    .padding(outgoing ? .leading : .trailing, 64)
+            }
 
-        return .asymmetric(insertion: arrival, removal: .opacity)
+            Bubble(message: message, agentName: agentName, tint: current?.tint ?? .blue, draft: draft,
+                   api: api, highlighted: message.displayID == highlighted, origin: composerMotion.departures[message.displayID])
+
+            if showReceipt {
+                let queued = draft.pending.contains { $0.message.displayID == message.displayID && $0.delivery == .queued }
+                Text(message.delivery == "seen" ? "Seen" : "Delivered")
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.trailing, 5)
+                    .opacity(queued ? 0 : 1)
+                    .accessibilityHidden(queued)
+                    .transition(.opacity)
+            }
+        }
+        .animation(movement, value: showReceipt)
+    }
+
+    private var movement: Animation? {
+        reduceMotion ? nil : .messageMovement
     }
 
     @ViewBuilder
     private var composer: some View {
         if paused {
-            Color.clear.frame(height: composerHeight)
+            Color.clear.frame(height: composerMotion.height)
         } else {
-            MessageComposer(draft: draft, api: api)
+            MessageComposer(draft: draft, api: api, motion: $composerMotion)
                 .id(ObjectIdentifier(draft))
-                .frame(maxWidth: readingWidth)
+                .frame(maxWidth: readingWidth, alignment: .leading)
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                    withAnimation(composerMotion.height == 0 ? nil : movement) {
+                        composerMotion.measure(height, empty: draft.text.isEmpty && draft.attachments.files.isEmpty)
+                    }
+                }
         }
     }
 
@@ -351,10 +412,13 @@ struct ChatView: View {
 
     private func open(_ chat: Conversation, created: Bool) {
         activityDetail = nil
+        highlighted = nil
         draft = drafts.removeValue(forKey: chat.id) ?? MessageDraft()
         draft.focusOnOpen = created
         api = nil
         messages = []
+        historyCount = 0
+        openingReply = nil
         responding = false
         connectionError = nil
         current = chat
@@ -375,16 +439,26 @@ struct ChatView: View {
             Task { try? await client.greet() }
         }
 
+        let arriving = !reduceMotion && responding && messages.last(where: \.isChat)?.role != "assistant"
+        let last = snapshot.messages.last(where: \.isChat)
+        let opening = arriving && last?.role == "assistant" ? last?.id : nil
         withAnimation(animation) {
             if api == nil {
+                historyCount = max(0, snapshot.messages.count - 3)
                 api = client
                 connectionError = nil
             }
             if let title = snapshot.title, title != current?.title { current?.title = title }
 
+            if let opening { openingReply = opening }
             messages = snapshot.messages
             draft.reconcile(snapshot.messages)
             responding = snapshot.status == "responding"
+        } completion: {
+            if let opening, openingReply == opening { openingReply = nil }
+            guard messages.count - historyCount > 12, composerMotion.departures.isEmpty,
+                  messages.count == snapshot.messages.count, current?.id == client.id else { return }
+            historyCount = messages.count - 3
         }
     }
 
@@ -430,6 +504,9 @@ struct ChatView: View {
 }
 
 private struct TranscriptLift: ViewModifier {
+    let replying: Bool
+    let bottom: CGFloat
+    @State private var reading = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var position = ScrollPosition(edge: .bottom)
     @State private var offset = ScrollOffset()
@@ -439,8 +516,29 @@ private struct TranscriptLift: ViewModifier {
         content
             .scrollPosition($position)
             .modifier(AnimatedLift(lift: lift, offset: offset, position: $position))
+            .overlay(alignment: .bottomTrailing) {
+                if reading {
+                    Button {
+                        withAnimation(reduceMotion ? nil : .smooth(duration: 0.3)) {
+                            position.scrollTo(edge: .bottom)
+                        }
+                    } label: {
+                        Image(systemName: "arrow.down")
+                            .font(.body.weight(.semibold))
+                            .frame(width: 44, height: 44)
+                            .modifier(GlassCircle(tint: nil, interactive: true))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Jump to latest message")
+                    .padding(.trailing)
+                    .padding(.bottom, bottom + 8)
+                }
+            }
             .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { old, new in
                 offset.y = new.contentOffset.y + new.contentInsets.top
+                let remaining = new.contentSize.height - new.visibleRect.maxY
+                if reading != (remaining > 80) { reading = remaining > 80 }
+                guard !replying else { return }
 
                 let amount = old.containerSize.height - new.containerSize.height
                 let bottom = old.contentOffset.y + old.contentInsets.top + old.containerSize.height
@@ -479,24 +577,9 @@ private struct TranscriptLift: ViewModifier {
 
 private struct TypingIndicator: View {
     let agentName: String
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var pulse = false
 
     var body: some View {
-        HStack(spacing: 4) {
-            ForEach(0..<3) { index in
-                Circle()
-                    .fill(.secondary)
-                    .frame(width: 7, height: 7)
-                    .opacity(pulse || reduceMotion ? 1 : 0.42)
-                    .animation(
-                        reduceMotion ? nil : .easeInOut(duration: 0.48).repeatForever().delay(0.14 * Double(index)),
-                        value: pulse
-                    )
-            }
-        }
-        .onChange(of: reduceMotion, initial: true) { pulse = !reduceMotion }
-        .padding(.horizontal, 14)
+        TypingDots()
         .frame(maxHeight: .infinity)
         .background(Color(.systemGray6), in: Capsule())
         .accessibilityElement(children: .ignore)
@@ -510,16 +593,65 @@ private struct Bubble: View {
     let tint: ChatTint
     let draft: MessageDraft
     let api: ChatAPI?
+    let highlighted: Bool
+    let origin: CGRect?
     @Environment(\.layoutDirection) private var direction
+
+    var body: some View {
+        let outgoing = message.role == "user"
+        let item = outgoing ? draft.pending.first { $0.message.requestId == message.requestId } : nil
+
+        MessageBody(message: message, agentName: agentName, tint: tint, draft: draft, api: api, origin: origin)
+            .modifier(MessageActions(message: message, draft: draft, api: api,
+                                     highlighted: highlighted, pending: item != nil))
+            .overlay(alignment: .bottomLeading) {
+                if let item, case .failed(let error) = item.delivery {
+                    Menu {
+                        Text(error == .unavailable ? "Send not confirmed" : error.localizedDescription)
+                        Button("Retry") { if let api { draft.retry(item.key, to: api) } }
+                            .disabled(api == nil)
+                        Button("Discard", role: .destructive) { draft.discard(item.key) }
+                    } label: {
+                        Image(systemName: "exclamationmark.circle.fill")
+                            .foregroundStyle(.red)
+                            .frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel("Send not confirmed. Message options")
+                    .offset(x: direction == .leftToRight ? -44 : 44)
+                }
+            }
+            .frame(maxWidth: outgoing ? .infinity : nil, alignment: .trailing)
+            .padding(outgoing ? .leading : .trailing, bubbleGutter)
+    }
+}
+
+struct MessageBody: View {
+    let message: Snapshot.Message
+    let agentName: String
+    let tint: ChatTint
+    let draft: MessageDraft
+    let api: ChatAPI?
+    let origin: CGRect?
 
     var body: some View {
         let outgoing = message.role == "user"
         let content = outgoing ? AttributedString(message.text) : .reply(message.text)
 
+        VStack(alignment: outgoing ? .trailing : .leading, spacing: 5) {
+            if let items = message.attachments, !items.isEmpty {
+                TranscriptAttachments(message: message, items: items, draft: draft, api: api)
+            }
+
+            if !message.text.isEmpty || message.state == "error" {
+                bubble(content, outgoing: outgoing)
+            }
+        }
+    }
+
+    private func bubble(_ content: AttributedString, outgoing: Bool) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             if !message.text.isEmpty {
                 Text(content)
-                    .textSelection(.enabled)
             }
 
             if message.state == "error" {
@@ -530,32 +662,10 @@ private struct Bubble: View {
         .padding(.vertical, 10)
         .frame(minHeight: outgoing ? nil : minimumReplyHeight)
         .foregroundStyle(outgoing ? tint.foreground : .primary)
-        .background(
-            outgoing ? tint.color : Color(.systemGray6),
-            in: RoundedRectangle(cornerRadius: 20, style: .continuous)
-        )
+        .background(outgoing ? tint.color : Color(.systemGray6), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .modifier(BubbleDestination(message: message, tint: tint, origin: origin))
         .accessibilityElement(children: .combine)
         .accessibilityLabel(outgoing ? "You" : agentName)
         .accessibilityValue(Text((message.state == "error" ? "Incomplete reply. " : "") + String(content.characters)))
-        .overlay(alignment: .bottomLeading) {
-            if outgoing, let requestId = message.requestId,
-               let item = draft.pending.first(where: { $0.message.requestId == requestId }),
-               case .failed(let error) = item.delivery {
-                Menu {
-                    Text(error == .unavailable ? "Send not confirmed" : error.localizedDescription)
-                    Button("Retry") { if let api { draft.retry(item.key, to: api) } }
-                        .disabled(api == nil)
-                    Button("Discard", role: .destructive) { draft.discard(item.key) }
-                } label: {
-                    Image(systemName: "exclamationmark.circle.fill")
-                        .foregroundStyle(.red)
-                        .frame(width: 44, height: 44)
-                }
-                .accessibilityLabel("Send not confirmed. Message options")
-                .offset(x: direction == .leftToRight ? -44 : 44)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: outgoing ? .trailing : .leading)
-        .padding(outgoing ? .leading : .trailing, 48)
     }
 }
