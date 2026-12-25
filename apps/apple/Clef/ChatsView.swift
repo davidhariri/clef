@@ -7,6 +7,7 @@ struct ChatsView: View {
     @Binding var chats: [Conversation]
     let select: (Conversation, Bool) -> Void
     @Environment(\.scenePhase) private var phase
+    @Environment(\.colorScheme) private var scheme
     @State private var loadID: UUID?
     @State private var saving = false
     @State private var error: String?
@@ -21,7 +22,7 @@ struct ChatsView: View {
         }
         .listStyle(.sidebar)
         .scrollContentBackground(.hidden)
-        .background(Color(.systemGray6))
+        .background(sidebarColor)
         .disabled(saving)
         .overlay {
             if chats.isEmpty && loading { ProgressView("Loading chats") }
@@ -79,6 +80,10 @@ struct ChatsView: View {
         } message: {
             Text(error ?? "")
         }
+    }
+
+    private var sidebarColor: Color {
+        scheme == .dark ? Color(.systemGray6) : Color(.displayP3, red: 235 / 255, green: 238 / 255, blue: 242 / 255)
     }
 
     private var loading: Bool { loadID != nil }
