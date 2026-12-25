@@ -2,6 +2,9 @@
 
 Clef is a self-hosted personal agent. The server runs on a Mac or Linux computer that the user controls. Clients connect through an authenticated JSON and Server-Sent Events API.
 
+> [!WARNING]
+> Clef is under active development and is not ready for use. APIs, storage formats, and setup may change without notice.
+
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the system design.
 
 ## Run locally

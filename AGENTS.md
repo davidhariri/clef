@@ -49,6 +49,16 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing system boundaries.
 - Keep one blank line between distinct logical steps and between functions.
 - Ask a maintainer before changing architecture, security policy, or quality gates.
 
+## Releases
+
+- Use Semantic Versioning for every release.
+- Keep the root package and all workspace package versions identical.
+- Use prerelease versions until the project is ready for general use.
+- Release only from a clean `main` branch after `npm run check` and `docker build .` pass.
+- Tag releases as `v<version>` and publish them as GitHub releases. Mark development releases as prereleases.
+- Keep release notes in GitHub. Do not add a changelog file.
+- Do not publish npm packages until distribution through npm is an explicit project decision.
+
 ## Documentation
 
 - `README.md` and `ARCHITECTURE.md` are the only project documentation files. Do not add a contribution guide, installation guide, feature guide, or generated documentation.
