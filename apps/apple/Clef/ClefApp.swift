@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct ClefApp: App {
     @Environment(\.scenePhase) private var phase
+    @UIApplicationDelegateAdaptor(PushDelegate.self) private var delegate
     @State private var connection = Connection.saved()
     @State private var session = UUID()
 

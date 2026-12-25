@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { type Conversation, createRegistry, Harness } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
+import { type Notifications, notifications } from "../notifications/index.ts";
 import { openWeb, type WebAccess } from "../web/index.ts";
 import { type Catalog, type ConversationSummary, openCatalog } from "./catalog.ts";
 import { selectModel } from "./model.ts";
@@ -18,6 +19,7 @@ export type { ConversationSummary } from "./catalog.ts";
 
 export type Conversations = {
   web: WebAccess;
+  push: Notifications;
   close(): Promise<void>;
   create(key: string): Promise<ConversationSummary>;
   rename(id: string, title: string): Promise<ConversationSummary | undefined>;
@@ -29,6 +31,7 @@ export type Conversations = {
     input: {
       text: string;
       utcOffsetMinutes: number;
+      installation?: string;
     },
     requestId: string,
   ): Promise<string | undefined>;
@@ -92,13 +95,20 @@ export async function openConversations(options: ConversationOptions): Promise<C
 
   harness.resume();
 
-  return createConversations(harness, catalog, web);
+  return createConversations(harness, catalog, web, notifications(options.dataDirectory, harness));
 }
 
-function createConversations(harness: Harness, catalog: Catalog, web: WebAccess): Conversations {
+function createConversations(
+  harness: Harness,
+  catalog: Catalog,
+  web: WebAccess,
+  push: Notifications,
+): Conversations {
   return {
     web,
+    push,
     async close() {
+      push.close();
       web.close();
       catalog.state.dispose();
       await harness.close(BACKGROUND_CONTEXT);
@@ -128,7 +138,7 @@ function createConversations(harness: Harness, catalog: Catalog, web: WebAccess)
     async list() {
       return Promise.all(catalog.chats().map((chat) => catalog.summary(String(chat.id))));
     },
-    async send(id, { text, utcOffsetMinutes }, requestId) {
+    async send(id, { text, utcOffsetMinutes, installation }, requestId) {
       const conversation = await catalog.get(id);
 
       if (conversation === undefined) {
@@ -143,6 +153,10 @@ function createConversations(harness: Harness, catalog: Catalog, web: WebAccess)
         },
         BACKGROUND_CONTEXT,
       );
+
+      if (installation) {
+        push.watch(submission, installation);
+      }
 
       if (!catalog.find(id)?.title) {
         await catalog.setTitle(id, automaticTitle(text), true);

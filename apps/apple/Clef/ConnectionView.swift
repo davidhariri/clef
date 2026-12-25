@@ -25,6 +25,7 @@ struct ConnectionView: View {
                         Text("Tint color and Nerd Mode sync across your devices with iCloud.")
                     }
 
+                    NotificationSettings(connection: current)
                     WebSettings(connection: current)
                 }
 

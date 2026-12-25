@@ -47,7 +47,7 @@ enum ChatError: LocalizedError {
     }
 }
 
-private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+final class NoRedirects: NSObject, URLSessionTaskDelegate {
     func urlSession(
         _ session: URLSession, task: URLSessionTask,
         willPerformHTTPRedirection response: HTTPURLResponse,
@@ -148,7 +148,19 @@ struct ChatAPI: Sendable {
         return chat
     }
 
-    func send(_ text: String, key: UUID) async throws {
+    static func subscribe(_ connection: Connection, installation: String, handle: String?) async throws {
+        var request = request(connection, path: "v1/notifications")
+        request.httpMethod = "PUT"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "installation": installation, "handle": handle as Any? ?? NSNull()
+        ])
+
+        let (_, response) = try await session.data(for: request)
+        try check(response, expected: 204)
+    }
+
+    func send(_ text: String, key: UUID, installation: String?) async throws {
         struct Input: Encodable {
             let text: String
             let utcOffsetMinutes: Int
@@ -158,6 +170,7 @@ struct ChatAPI: Sendable {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(key.uuidString, forHTTPHeaderField: "Idempotency-Key")
+        request.setValue(installation, forHTTPHeaderField: "X-Clef-Installation")
         let input = Input(text: text, utcOffsetMinutes: TimeZone.current.secondsFromGMT() / 60)
         request.httpBody = try JSONEncoder().encode(input)
         guard (request.httpBody?.count ?? 0) <= 65_536, text.utf16.count <= 32_000 else {

@@ -1,0 +1,145 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
+import type { Harness, Submission, SubmissionId } from "@earendil-works/pi-durable";
+import { HttpError, readJson, sendEmpty } from "../http/index.ts";
+
+const relay = "https://push-relay-production-23060c6a.up.railway.app/v1/notifications";
+const installationPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+
+export type Notifications = ReturnType<typeof notifications>;
+
+export function notifications(directory: string, harness: Harness) {
+  const db = new DatabaseSync(join(directory, "notifications.sqlite"));
+  db.exec(`PRAGMA journal_mode=WAL;
+  CREATE TABLE IF NOT EXISTS devices (
+    installation TEXT PRIMARY KEY, handle TEXT NOT NULL, updated INTEGER NOT NULL DEFAULT (unixepoch())
+  );
+  CREATE TABLE IF NOT EXISTS deliveries (
+    submission INTEGER PRIMARY KEY, installation TEXT, created INTEGER NOT NULL DEFAULT (unixepoch())
+  );
+  DELETE FROM devices WHERE updated < unixepoch() - 2592000;
+  DELETE FROM deliveries WHERE created < unixepoch() - 2592000;`);
+
+  const track = db.prepare(
+    "INSERT OR IGNORE INTO deliveries (submission, installation) VALUES (?, ?)",
+  );
+  const claim = db.prepare(
+    "UPDATE deliveries SET installation = NULL WHERE submission = ? AND installation IS NOT NULL",
+  );
+  const target = db.prepare(
+    "SELECT handle FROM devices JOIN deliveries USING (installation) WHERE submission = ?",
+  );
+  const remove = db.prepare("DELETE FROM devices WHERE handle = ?");
+  const save = db.prepare("INSERT OR REPLACE INTO devices (installation, handle) VALUES (?, ?)");
+  const forget = db.prepare("DELETE FROM devices WHERE installation = ?");
+  let closed = false;
+
+  async function deliver(submission: Submission) {
+    const result = await submission.wait(BACKGROUND_CONTEXT);
+    if (closed) {
+      return;
+    }
+
+    const handle = target.get(submission.id)?.handle;
+    const claimed = claim.run(submission.id).changes;
+    if (!claimed || result.status !== "done" || typeof handle !== "string") {
+      return;
+    }
+
+    const response = await fetch(relay, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${handle}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        conversationId: String(result.conversationId),
+      }),
+      redirect: "error",
+      signal: AbortSignal.timeout(8000),
+    });
+
+    await response.body?.cancel();
+    if (!closed && (response.status === 401 || response.status === 410)) {
+      remove.run(handle);
+    }
+  }
+
+  async function resume(id: SubmissionId) {
+    const submission = await harness.submission(id, BACKGROUND_CONTEXT);
+    if (submission && !closed) {
+      await deliver(submission);
+    }
+  }
+
+  for (const row of db
+    .prepare("SELECT submission FROM deliveries WHERE installation IS NOT NULL")
+    .all()) {
+    void resume(row.submission as SubmissionId).catch(report);
+  }
+
+  return {
+    register(installation: string, handle: string | null) {
+      if (handle) {
+        save.run(installation, handle);
+      } else {
+        forget.run(installation);
+      }
+    },
+    watch(submission: Submission, installation: string) {
+      try {
+        if (track.run(submission.id, installation).changes) {
+          void deliver(submission).catch(report);
+        }
+      } catch {
+        report();
+      }
+    },
+    close() {
+      closed = true;
+      db.close();
+    },
+  };
+}
+
+function report() {
+  console.warn("Reply notification unavailable");
+}
+
+export function installationID(value: unknown) {
+  if (typeof value !== "string" || !installationPattern.test(value)) {
+    throw new HttpError(400, "invalid_installation", "Expected an installation UUID");
+  }
+
+  return value;
+}
+
+export async function handleNotificationRequest(
+  push: Notifications,
+  request: IncomingMessage,
+  response: ServerResponse,
+) {
+  if (request.url !== "/v1/notifications") {
+    return false;
+  }
+
+  if (request.method !== "PUT") {
+    throw new HttpError(405, "method_not_allowed", "Method is not allowed");
+  }
+
+  const body = await readJson(request);
+  if (!body || typeof body !== "object" || !("installation" in body) || !("handle" in body)) {
+    throw new HttpError(400, "invalid_subscription", "Expected an installation and push handle");
+  }
+
+  const { installation, handle } = body;
+  if (handle !== null && (typeof handle !== "string" || !/^[A-Za-z0-9_-]{64,384}$/.test(handle))) {
+    throw new HttpError(400, "invalid_handle", "Expected a push handle or null");
+  }
+
+  push.register(installationID(installation), handle);
+  sendEmpty(response, 204);
+  return true;
+}

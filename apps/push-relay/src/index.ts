@@ -4,6 +4,7 @@ import { serve } from "bun";
 import { apple } from "./apns.ts";
 import { configuration } from "./config.ts";
 import { issue, open } from "./handles.ts";
+import { registration } from "./registration.ts";
 
 async function field(request: Request, name: string, pattern: RegExp) {
   if (request.headers.get("content-type")?.split(";")[0] !== "application/json") {
@@ -52,10 +53,20 @@ export function startRelay(
   const config = configuration(env);
   const now = () => Math.floor(clock() / 1000);
   const provider = apple(config, dial, now);
+  const attest = registration(config, now);
 
   async function register(request: Request) {
     const auth = Buffer.from(request.headers.get("authorization") ?? "");
-    if (auth.length !== config.registration.length || !timingSafeEqual(auth, config.registration)) {
+    if (!auth.length) {
+      const result = await attest.authorize(request);
+      return typeof result === "string" ? registered(result) : empty(result);
+    }
+
+    if (
+      !config.registration ||
+      auth.length !== config.registration.length ||
+      !timingSafeEqual(auth, config.registration)
+    ) {
       return empty(401);
     }
 
@@ -64,6 +75,10 @@ export function startRelay(
       return empty(400);
     }
 
+    return registered(token);
+  }
+
+  function registered(token: string) {
     return Response.json(issue(config, token, now()), {
       headers: {
         "cache-control": "no-store",
@@ -86,11 +101,24 @@ export function startRelay(
     hostname: config.hostname,
     port: config.port,
     development: false,
-    maxRequestBodySize: 1024,
+    maxRequestBodySize: 16384,
     idleTimeout: 10,
     routes: {
       "/health": {
         GET: () => empty(200),
+      },
+      "/v1/challenge": {
+        GET: () =>
+          Response.json(
+            {
+              challenge: attest.challenge(),
+            },
+            {
+              headers: {
+                "cache-control": "no-store",
+              },
+            },
+          ),
       },
       "/v1/handles": {
         POST: register,

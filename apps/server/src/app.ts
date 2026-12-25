@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { Access } from "./access/index.ts";
 import { type Conversations, handleConversationRequest } from "./conversations/index.ts";
 import { sendError, sendJson } from "./http/index.ts";
+import { handleNotificationRequest } from "./notifications/index.ts";
 import { getStatus } from "./status/index.ts";
 import { handleWebRequest } from "./web/index.ts";
 
@@ -29,6 +30,10 @@ async function handleRequest(
 
   if (request.method === "GET" && request.url === "/v1/status") {
     sendJson(response, 200, getStatus());
+    return;
+  }
+
+  if (await handleNotificationRequest(conversations.push, request, response)) {
     return;
   }
 

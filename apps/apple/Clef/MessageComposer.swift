@@ -95,7 +95,8 @@ struct MessageComposer: View {
         defer { draft.sending = false }
 
         do {
-            try await api.send(text, key: draft.sendKey)
+            try await api.send(text, key: draft.sendKey, installation: ReplyNotifications.shared.installation)
+            ReplyNotifications.shared.sent()
             draft.text = ""
             draft.sendKey = UUID()
         } catch {

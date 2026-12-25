@@ -20,8 +20,9 @@ export function configuration(env: NodeJS.ProcessEnv) {
   }
 
   const secret = required("RELAY_HANDLE_KEY", /^[a-fA-F0-9]{64}$/);
-  const registration = required("RELAY_REGISTRATION_TOKEN", /^[a-fA-F0-9]{64}$/);
-  if (registration.toLowerCase() === secret.toLowerCase()) {
+  const registration =
+    env.RELAY_REGISTRATION_TOKEN && required("RELAY_REGISTRATION_TOKEN", /^[a-fA-F0-9]{64}$/);
+  if (registration?.toLowerCase() === secret.toLowerCase()) {
     throw new Error("Use different relay secrets");
   }
 
@@ -41,7 +42,8 @@ export function configuration(env: NodeJS.ProcessEnv) {
     team,
     keyId,
     privateKey,
-    registration: Buffer.from(`Bearer ${registration}`),
+    sandbox: environment === "sandbox",
+    registration: registration ? Buffer.from(`Bearer ${registration}`) : undefined,
     handleKey: Buffer.from(secret, "hex"),
     scope: Buffer.from(`clef:v1:${environment}:${team}:${topic}`),
   };

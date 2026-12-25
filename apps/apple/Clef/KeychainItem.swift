@@ -4,6 +4,8 @@ import Security
 enum KeychainItem: String {
     case device = "connection"
     case lastUsed = "lastConnection"
+    case pushIdentity
+    case pushHandle
 
     private var key: [String: Any] {
         [
@@ -31,7 +33,7 @@ enum KeychainItem: String {
     func write(_ data: Data) throws {
         var values: [String: Any] = [
             kSecValueData as String: data,
-            kSecAttrAccessible as String: self == .device
+            kSecAttrAccessible as String: self != .lastUsed
                 ? kSecAttrAccessibleWhenUnlockedThisDeviceOnly : kSecAttrAccessibleWhenUnlocked
         ]
         if self == .device {

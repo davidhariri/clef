@@ -70,11 +70,17 @@ On a hardware keyboard, press Return to send or Shift-Return for a new line. Com
 
 **Web search** and **Read web pages** are off by default. Each switch in Settings applies to every chat and device on this server. Search sends the query to [Mwmbl](https://mwmbl.org/). Reading sends a public HTTPS URL to [Jina Reader](https://jina.ai/reader/). These public services can return incomplete or cached results and can limit requests. Keep the switches off for sensitive work: the model chooses queries and URLs, and they can reveal information from the conversation.
 
+## Reply notifications
+
+After your first successful send, iOS asks whether you want notifications. You can decline and keep chatting. Open **Settings → Reply notifications** to check the status on this device. Choose **Open Notification Settings** to change it. If Settings opens at the top level, choose **Notifications → Clef**.
+
+The official TestFlight app registers directly with the relay using Apple App Attest. Your server needs no Apple key or registration secret. An alert says **Reply ready**, not what you asked or what the agent said. Tap it to return to the chat. A reply that finishes before registration completes won't generate an alert.
+
 ## Push relay on Railway
 
-The relay is ready for private testing. The app and chat server do not send notifications yet. The chat server does not need the relay to run.
+The relay is optional. If you sign your own app, use a separate relay for your Apple team, bundle ID and APNs environment. Set its HTTPS address in both the app and server before building.
 
-Create a separate Railway service with root directory `/apps/push-relay`. Use its Dockerfile, enable HTTPS, and set the HTTP health check to `/health`. This checks the process, not delivery to Apple. Keep sleeping off. For redundancy, run at least two replicas. Set the restart policy to Always and allow 15 seconds for shutdown.
+Create a separate Railway service with the repository root as its build context and `apps/push-relay/Dockerfile` as the Dockerfile. Enable HTTPS, and set the HTTP health check to `/health`. This checks the process, not delivery to Apple. Keep sleeping off. For redundancy, run at least two replicas. Set the restart policy to Always and allow 15 seconds for shutdown.
 
 Set these variables on the relay only. Use the same values on all replicas.
 
@@ -82,9 +88,10 @@ Set these variables on the relay only. Use the same values on all replicas.
 - `APNS_TOPIC`: the app's bundle ID.
 - `APNS_TEAM_ID` and `APNS_KEY_ID`: the 10-character Apple team and APNs key IDs.
 - `APNS_PRIVATE_KEY`: the multiline contents of the APNs signing key (.p8), not an App Store Connect key.
-- `RELAY_HANDLE_KEY` and `RELAY_REGISTRATION_TOKEN`: two different secrets. Generate each with `openssl rand -hex 32`. Changing the handle key invalidates all handles.
+- `RELAY_HANDLE_KEY`: generate with `openssl rand -hex 32`. Changing the handle key invalidates all handles.
+- `RELAY_REGISTRATION_TOKEN` (optional): a separate 32-byte hex secret for private testing without App Attest.
 
-Keep the registration token private. Do not put it in a distributed app. Never send a Clef server token or chat content to the relay.
+The app requests a short-lived challenge from `GET /v1/challenge` and signs it with the device token. For a manual test, use the following steps instead. Keep the registration token private. Do not put it in a distributed app. Never send a Clef server token or chat content to the relay.
 
 1. Send `POST /v1/handles` with the registration token as a bearer token and JSON `{"deviceToken":"<APNs token in hex>"}`. Save the returned `handle` as a secret. Renew it before `expiresAt` (Unix seconds, 30 days after registration).
 2. Send `POST /v1/notifications` with that handle as the bearer token and JSON `{"conversationId":"123"}`. The alert is always **Reply ready**. A 204 means Apple accepted the request, not that a device received it.
@@ -97,9 +104,10 @@ Every request requires `Authorization: Bearer <token>`.
 
 1. `GET /v1/conversations` lists summaries with `id`, `title`, `status`, `lastMessage`, and `activity`. The original chat stays first for older clients. Sort by descending activity for recent chats.
 2. `GET /v1/conversations/:id/events` streams complete conversation snapshots.
-3. `POST /v1/conversations/:id/messages` accepts `{"text":"Hello","utcOffsetMinutes":-300}` and requires an `Idempotency-Key` header. The server adds the date and time above the text for the model only. The optional offset defaults to UTC.
+3. `POST /v1/conversations/:id/messages` can include `X-Clef-Installation` with a device installation UUID. It accepts `{"text":"Hello","utcOffsetMinutes":-300}` and requires an `Idempotency-Key` header. The server adds the date and time above the text for the model only. The optional offset defaults to UTC.
 4. `POST /v1/conversations/:id/stop` stops the active response.
 5. `GET /v1/conversations/:id` returns the current snapshot. Add `?nerd=1` to this URL or the events URL to include `thinking`, `toolCall`, `toolResult`, `usage`, and `cacheBreak` rows in `messages` instead of streaming fragments.
 6. `POST /v1/conversations` accepts `{}` with an `Idempotency-Key` header and returns a chat summary.
 7. `PATCH /v1/conversations/:id` accepts `{"title":"Trip planning"}` and returns the updated summary. Titles must fit on one line and use 1 to 80 UTF-16 code units.
 8. `GET /v1/permissions` returns `webSearch` and `webRead`. To change one, send `PATCH /v1/permissions` with one Boolean, such as `{"webRead":false}`.
+9. `PUT /v1/notifications` accepts `{"installation":"<UUID>","handle":"<encrypted handle>"}`. Set `handle` to `null` to stop notifications for that installation.

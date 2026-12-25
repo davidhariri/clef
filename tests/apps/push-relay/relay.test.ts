@@ -176,7 +176,7 @@ test("only accepts authorized, bounded, content-free operations", async () => {
   expect(
     (
       await relay.post("handles", registration, {
-        deviceToken: token.repeat(32),
+        deviceToken: token.repeat(300),
       })
     ).status,
   ).toBe(413);
@@ -198,6 +198,39 @@ test("only accepts authorized, bounded, content-free operations", async () => {
       })
     ).status,
   ).toBe(400);
+  expect(relay.origins).toHaveLength(0);
+});
+
+test("public registration requires a valid Apple proof and limits verification attempts", async () => {
+  const relay = await setup();
+  const first = await fetch(new URL("/v1/challenge", relay.url));
+  const { challenge } = await first.json();
+  expect(first.headers.get("cache-control")).toBe("no-store");
+  expect(challenge).not.toBe(
+    (await (await fetch(new URL("/v1/challenge", relay.url))).json()).challenge,
+  );
+  const register = () =>
+    fetch(new URL("/v1/handles", relay.url), {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        deviceToken: token,
+        challenge,
+        original: challenge,
+        keyId: "invalid",
+        assertion: "invalid",
+        attestation: "invalid",
+      }),
+    });
+  for (let attempt = 0; attempt < 20; attempt++) {
+    expect((await register()).status).toBe(401);
+  }
+
+  expect((await register()).status).toBe(429);
+  relay.advance(121);
+  expect((await register()).status).toBe(401);
   expect(relay.origins).toHaveLength(0);
 });
 

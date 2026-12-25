@@ -8,6 +8,7 @@ struct ChatView: View {
     @Environment(\.layoutDirection) private var direction
     @ScaledMetric(relativeTo: .body) private var readingWidth = 720
     @Environment(\.colorScheme) private var scheme
+    private let notifications = ReplyNotifications.shared
     private var nerdMode: Bool { Preferences.shared.nerdMode }
     private var tint: ChatTint { Preferences.shared.tint }
     @State private var composerHeight: CGFloat = 0
@@ -60,6 +61,23 @@ struct ChatView: View {
         .tint(tint.accent(in: scheme))
         .task(id: api != nil) {
             if api != nil { await connection.remember() }
+        }
+        .task(id: phase) {
+            if phase == .active { await notifications.refresh(connection) }
+        }
+        .onChange(of: current?.id, initial: true) {
+            notifications.visibleChat = current?.id
+        }
+        .task(id: phase == .active ? notifications.target : nil) {
+            guard phase == .active, let id = notifications.target else { return }
+            guard let chats = try? await ChatAPI.conversations(connection), !Task.isCancelled else { return }
+
+            notifications.target = nil
+            guard let chat = chats.first(where: { $0.id == id }) else { return }
+
+            settings = false
+            activityDetail = nil
+            select(chat, created: false)
         }
         .onChange(of: nerdMode) {
             if !nerdMode {

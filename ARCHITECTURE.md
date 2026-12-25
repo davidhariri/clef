@@ -37,6 +37,7 @@ flowchart LR
 
     app <-->|"HTTPS · JSON · SSE"| server
     durable --> cloud
+    app -->|"Device registration"| relay
     server -->|"Reply ready · no content"| relay
     relay --> apns
     apns --> app
@@ -100,7 +101,7 @@ The app keeps local preferences in UserDefaults. Tint color and Nerd Mode have s
 
 Nerd Mode is off by default. When it is on, the app requests diagnostic rows for the selected chat. The server reads the rows from saved entries. The app requests paired tools with `?nerd=1&tools=paired`. The server uses the tool call ID to add the result to the original row. Older clients get separate rows. The server does not send system instructions, redacted thinking, or provider signatures.
 
-Settings controls web search and page reading for the server. Cancellation from the app and push notifications are planned.
+Settings controls web search and page reading for the server. The app requests notification permission after the first accepted message. Settings shows the permission on this device and links to iOS Settings. Cancellation from the app is planned.
 
 When the app reconnects, it requests a complete server snapshot. It does not try to repair state from a partial local transcript.
 
@@ -112,6 +113,7 @@ The basic text chat API is versioned under `/v1`:
 
 ```text
 GET    /v1/status
+PUT    /v1/notifications
 GET    /v1/permissions
 PATCH  /v1/permissions
 GET    /v1/conversations
@@ -137,27 +139,27 @@ APNs requires a public provider with the app's private push key. That is the onl
 
 The relay runs as a separate Bun service. It uses one APNs environment and one app ID. It reuses an HTTP/2 connection to Apple. It limits the number of requests and the time for each request. It does not retry a request if the result is unknown.
 
-The relay has two operations. A private deployment uses a separate registration token. A push handle permits only notification delivery. Each replica can read the same handles. The relay does not require a database.
+Apple App Attest identifies the app. The app signs a short-lived relay challenge and its device token. The relay checks the signature and limits registration attempts. Each replica rejects local reuse of an accepted challenge. The replicas do not share a replay list. A private test can use a separate registration token instead.
 
-The Apple app and the Clef server do not use the relay yet. The following steps describe the planned connection.
+A push handle permits only notification delivery. Each replica can read the same handles. The relay does not require a database.
 
 Registration:
 
 1. The Apple app gets its APNs device token.
 2. The app sends the token to the push relay. It repeats this step before the handle expires or when the device token changes.
 3. The relay returns an encrypted, expiring push handle.
-4. The app saves that handle on its Clef server.
+4. The app saves that handle on its Clef server. The server maps an installation ID to the handle in `notifications.sqlite`. The device token and App Attest data do not go to the Clef server.
 
 Delivery:
 
-1. The server finishes a reply started by that client.
+1. The server records the installation ID with the submission ID. It waits for Pi Durable to complete the reply. It resumes pending waits after a restart. A failed or cancelled submission does not send an alert.
 2. The server sends the push handle and conversation ID to the relay.
 3. The relay decrypts the handle and sends `Reply ready` through APNs.
 4. The app opens the conversation and fetches it from the server.
 
 The relay is stateless. It stores no device registry, account, prompt, response, server URL, or Clef client token. The notification contains no conversation text.
 
-The relay source is open. The official Apple app will use the official relay because APNs credentials are tied to its bundle ID. A custom-signed app can use another relay.
+The relay source is open. The official Apple app uses the official relay because APNs credentials are tied to its bundle ID. A custom-signed app can use another relay.
 
 ## Security boundaries
 

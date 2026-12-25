@@ -1,6 +1,7 @@
 import { once } from "node:events";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { HttpError, readJson, sendEmpty, sendJson } from "../http/index.ts";
+import { installationID } from "../notifications/index.ts";
 import type { Conversations } from "./service.ts";
 import type { ConversationSnapshot, NerdMode } from "./snapshot.ts";
 
@@ -87,7 +88,15 @@ async function handleMember(
   if (action === "messages" && request.method === "POST") {
     const requestId = idempotencyKey(request);
     const input = userInput(await readJson(request));
-    const submissionId = await conversations.send(id, input, requestId);
+    const installation = request.headers["x-clef-installation"];
+    const target =
+      installation === undefined
+        ? input
+        : {
+            ...input,
+            installation: installationID(installation),
+          };
+    const submissionId = await conversations.send(id, target, requestId);
 
     if (submissionId === undefined) {
       throw new HttpError(404, "not_found", "Conversation was not found");
