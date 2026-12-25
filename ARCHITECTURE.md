@@ -60,7 +60,7 @@ clef/
     push-relay/   Small public APNs relay
 ```
 
-Do not add a monorepo framework. Use npm workspaces for TypeScript. Keep the Xcode project beside them.
+Do not add a monorepo framework. Use Bun workspaces for TypeScript. Keep the Xcode project beside them.
 
 ## Server
 
@@ -72,7 +72,7 @@ The server is a single TypeScript process built on:
 - HTTP JSON for commands.
 - Server-Sent Events for live conversation snapshots.
 
-It supports macOS and Linux. It can run directly with Node 24 or in a Docker container. A bare installation runs as the logged-in user through launchd or systemd. It binds to loopback by default. Remote access uses HTTPS through Tailscale Serve or another reverse proxy.
+It supports macOS and Linux. It runs with Bun, either directly as the current user or in a Docker container. It binds to loopback by default. Remote access uses HTTPS through Tailscale Serve or another reverse proxy.
 
 The server owns:
 

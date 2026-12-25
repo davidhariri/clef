@@ -1,12 +1,8 @@
 {
   "name": "@clef/server",
-  "version": "0.1.0-alpha.2",
+  "version": "0.1.0-alpha.3",
   "private": true,
   "type": "module",
-  "scripts": {
-    "dev": "node --watch src/main.ts",
-    "start": "node src/main.ts"
-  },
   "dependencies": {
     "@earendil-works/chord": "1.0.1",
     "@earendil-works/pi-ai": "1.0.1",

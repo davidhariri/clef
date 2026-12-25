@@ -7,7 +7,7 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!!**/node_modules", "!!**/dist", "!!package-lock.json"]
+    "includes": ["**", "!!**/node_modules", "!!**/dist", "!!bun.lock"]
   },
   "formatter": {
     "enabled": true,

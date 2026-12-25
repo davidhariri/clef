@@ -1,4 +1,4 @@
-FROM node:24-bookworm-slim
+FROM oven/bun:1.5.0-slim
 
 ENV NODE_ENV=production
 ENV CLEF_HOME=/data
@@ -6,18 +6,18 @@ ENV CLEF_HOST=0.0.0.0
 
 WORKDIR /app
 
-COPY package.json package-lock.json ./
+COPY package.json bun.lock ./
 COPY apps/server/package.json apps/server/package.json
 
-RUN npm ci --omit=dev --ignore-scripts
+RUN --mount=type=cache,target=/root/.bun/install/cache bun install --frozen-lockfile --production --ignore-scripts
 
 COPY apps/server/src apps/server/src
 
-RUN mkdir -p /data && chown -R node:node /app /data
+RUN mkdir -m 700 /data && chown bun:bun /data
 
-USER node
+USER bun
 
 EXPOSE 8787
 VOLUME ["/data"]
 
-CMD ["npm", "start"]
+CMD ["bun", "--no-env-file", "apps/server/src/main.ts"]

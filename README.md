@@ -9,13 +9,13 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the system design.
 
 ## Run locally
 
-Use Node 24 and npm.
+Install [Bun](https://bun.com/docs/installation) 1.5.0. Run these commands from the repository root.
 
 ```sh
-npm ci
+bun install --frozen-lockfile --ignore-scripts
 CLEF_TOKEN=replace-with-a-private-token-of-at-least-32-characters \
 OPENAI_API_KEY=replace-with-an-openai-api-key \
-npm start
+bun start
 ```
 
 The server listens on `127.0.0.1:8787` by default. On Linux and macOS, it keeps `config.env` and `conversations.sqlite` together in `~/.config/clef/`. If `XDG_CONFIG_HOME` is an absolute path, Clef uses `$XDG_CONFIG_HOME/clef/` instead. Set `CLEF_HOME` to override the entire directory. Docker uses `/data`.
@@ -24,7 +24,7 @@ On first start, Clef creates `config.env` with default settings. Edit `CLEF_HOST
 
 If you used the previous default directory, stop Clef and set `CLEF_HOME="$HOME/.clef"` to keep your history. To use the new location, move the old directory there while Clef is stopped. Do not overwrite an existing directory.
 
-Use `npm run dev` to restart the server when source files change.
+Use `bun run dev` to restart the server when source files change.
 
 ## Run with Docker
 

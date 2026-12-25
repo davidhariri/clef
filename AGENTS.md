@@ -11,7 +11,7 @@
 Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing system boundaries.
 
 - Use TypeScript for the server, push relay, and shared protocol.
-- Keep the repository as npm workspaces without a monorepo framework.
+- Use Bun for the server runtime, workspaces, and package management. Keep one `bun.lock` at the root. Do not add a monorepo framework.
 - Put the server in `apps/server`, the Apple app in `apps/apple`, and the push relay in `apps/push-relay`.
 - Keep the server as a feature-based modular monolith. A feature owns its routes, operations, and persistence.
 - Import another server feature only through its `index.ts` public interface.
@@ -37,7 +37,7 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing system boundaries.
 
 - Prefer established standards and familiar conventions when they reduce code, complexity, or the effort people and agents need to understand the system. Do not add machinery just to follow a convention.
 - Keep all server settings and persistent state in one Clef directory. Resolve the directory once at startup. Do not write runtime files to the source tree.
-- Keep dependencies to the minimum needed for the product. Prefer Node and platform APIs before third-party packages.
+- Keep dependencies to the minimum needed for the product. Prefer built-in runtime and platform APIs before third-party packages.
 - Add a dependency only when it removes meaningful complexity that the project would otherwise need to own. Record the reason in the change that adds it.
 - Do not add a package for behavior that is small, stable, and easy to implement and test locally.
 - Make the repository tree the primary explanation of the system. Use precise names, cohesive directories, and small public interfaces so a reader can discover the design by walking the code.
@@ -51,6 +51,12 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing system boundaries.
 - Keep one blank line between distinct logical steps and between functions.
 - Ask a maintainer before changing architecture, security policy, or quality gates.
 
+## Performance
+
+- Treat performance as a product requirement. Keep startup fast, idle memory low, and chat responsive as history grows.
+- For changes that can affect performance, compare the relevant measurements before and after on the same machine and workload. Check time to first visible text for streaming changes.
+- Report regressions and tradeoffs. Fix unnecessary work before adding caches, dependencies, or more infrastructure. Do not trade correctness, durability, or security for speed.
+
 ## Releases
 
 - Use Semantic Versioning for every release.
@@ -58,7 +64,7 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing system boundaries.
 - Pure wording and agent-policy edits do not consume a version unless they change user-visible behavior or release contents.
 - Keep the root package and all workspace package versions identical.
 - Use prerelease versions until the project is ready for general use.
-- Before reporting a system change as complete, bump the version, run `npm run check` and `docker build .`, commit, push `main`, tag the version, and publish GitHub release notes.
+- Before reporting a system change as complete, bump the version, run `bun run check` and `docker build .`, commit, push `main`, tag the version, and publish GitHub release notes.
 - Release only from a clean `main` branch after the required checks pass.
 - Tag releases as `v<version>` and publish them as GitHub releases. Mark development releases as prereleases.
 - Keep release notes in GitHub. Do not add a changelog file.
