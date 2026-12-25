@@ -111,7 +111,7 @@ struct ChatView: View {
             .padding(.horizontal)
             .padding(.vertical, 8)
         }
-        .id(ObjectIdentifier(draft))
+        .id(messages.first?.id)
         .defaultScrollAnchor(.bottom)
         .scrollDismissesKeyboard(.interactively)
     }
