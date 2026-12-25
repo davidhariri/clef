@@ -2,6 +2,9 @@ import dns from "node:dns/promises";
 import { isIP } from "node:net";
 import ipaddr from "ipaddr.js";
 
+const connect = globalThis.fetch;
+let remaining = 3;
+
 export function publicPage(value: string) {
   const url = new URL(value);
   const host = url.hostname.replace(/\.$/, "");
@@ -31,7 +34,11 @@ function publicAddress(address: string) {
   );
 }
 
-async function request(page: URL, signal: AbortSignal) {
+async function request(page: URL, signal: AbortSignal, searchBody?: string) {
+  if (--remaining < 0) {
+    throw new Error("Request limit reached");
+  }
+
   const addresses = await dns.lookup(page.hostname, {
     all: true,
   });
@@ -44,7 +51,20 @@ async function request(page: URL, signal: AbortSignal) {
   target.hostname = destination.family === 4 ? destination.address : `[${destination.address}]`;
   const options = {
     signal,
+    ...(searchBody
+      ? {
+          method: "POST",
+          body: searchBody,
+        }
+      : {}),
     headers: {
+      ...(searchBody
+        ? {
+            "content-type": "application/json",
+            accept: "application/json, text/event-stream",
+            "x-exa-source": "pi-web-access",
+          }
+        : {}),
       host: page.hostname,
       "accept-encoding": "identity",
     },
@@ -57,10 +77,10 @@ async function request(page: URL, signal: AbortSignal) {
     credentials: "omit" as const,
   };
 
-  return fetch(target, options);
+  return connect(target, options);
 }
 
-async function readBody(response: Response, limit: number) {
+async function readBody(response: Response, limit: number, stream = false) {
   if (!response.ok || !response.body) {
     throw new Error(`Page returned HTTP ${response.status}. Try another source.`);
   }
@@ -73,13 +93,14 @@ async function readBody(response: Response, limit: number) {
   const type = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
   if (
     !type ||
-    ![
-      "text/html",
-      "application/xhtml+xml",
-      "text/plain",
-      "text/markdown",
-      "application/json",
-    ].includes(type)
+    (!(stream && type === "text/event-stream") &&
+      ![
+        "text/html",
+        "application/xhtml+xml",
+        "text/plain",
+        "text/markdown",
+        "application/json",
+      ].includes(type))
   ) {
     throw new Error("Expected an HTML or text page");
   }
@@ -119,7 +140,29 @@ async function readBody(response: Response, limit: number) {
   };
 }
 
-export async function download(url: URL, limit: number, signal: AbortSignal, consume: () => void) {
+export async function searchRequest(input: RequestInfo | URL, init?: RequestInit) {
+  if (
+    typeof input !== "string" ||
+    !/^https:\/\/mcp\.exa\.ai\/mcp\?tools=web_search_(advanced_)?exa$/.test(input) ||
+    init?.method !== "POST" ||
+    typeof init.body !== "string" ||
+    !init.signal
+  ) {
+    throw new Error("Unsupported search request");
+  }
+
+  const response = await request(new URL(input), init.signal, init.body);
+  try {
+    const { text } = await readBody(response, 512_000, true);
+    return new Response(text);
+  } finally {
+    if (!response.bodyUsed) {
+      await response.body?.cancel();
+    }
+  }
+}
+
+export async function download(url: URL, limit: number, signal: AbortSignal) {
   const deadline = AbortSignal.any([
     signal,
     AbortSignal.timeout(10_000),
@@ -139,7 +182,6 @@ export async function download(url: URL, limit: number, signal: AbortSignal, con
           308,
         ].includes(response.status)
       ) {
-        consume();
         page = publicPage(new URL(location, page).href);
         continue;
       }

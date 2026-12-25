@@ -94,7 +94,9 @@ Clef creates an empty `agents/<id>/AGENTS.md` for each agent. Renaming the agent
 
 Turn on **Settings → Internet access** to let Clef search the web and read public HTTPS pages. This switch applies to every agent and device on this server. It does not sync through iCloud. It is off by default. When you upgrade, it stays on only if both **Web search** and **Read web pages** were on.
 
-Clef sends search queries to [Mwmbl](https://mwmbl.org/). Your server downloads public HTTPS pages directly and extracts the article locally. It does not send page URLs to a separate reading service. Sites see your server's public IP address. Search terms and URLs can reveal details from the conversation, so keep Internet access off for sensitive work.
+Clef uses Pi Web Access to send searches to [Exa](https://exa.ai/docs/reference/exa-mcp). No search API key or account is needed, even with a local model. Free searches have a rate limit. If Exa is unavailable, Clef does not send the query to another provider.
+
+Your server downloads public HTTPS pages directly and extracts the article locally. It does not send page URLs to a separate reading service. Sites see your server's public IP address. Search terms and URLs can reveal details from the conversation, so keep Internet access off for sensitive work.
 
 The reader handles HTML, plain text, Markdown, and JSON. It does not run page scripts or use browser cookies. Pages that require JavaScript or a login may not be readable.
 

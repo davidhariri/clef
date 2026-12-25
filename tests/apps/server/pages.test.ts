@@ -26,6 +26,36 @@ function web(code: string) {
   return result.stdout;
 }
 
+test("Pi search returns only public results with excerpts and shares the request budget", () => {
+  const query = 'tools.search({query:"Weekly news"})';
+  expect(JSON.parse(web(`return await ${query}`))).toEqual([
+    {
+      url: "https://news.example.com/start",
+      title: "Weekly news",
+      text: "The river reopened.",
+    },
+  ]);
+  expect(
+    web(
+      `await ${query}; await ${query}; return await tools.read({url:"https://news.example.com/start"})`,
+    ),
+  ).toContain("Request limit reached");
+});
+
+test("search reports rate limits and failures without exposing provider details", () => {
+  expect(web('return await tools.search({query:"rate limited"})')).toContain(
+    "Exa search rate limit",
+  );
+  for (const query of [
+    "unavailable",
+    "blocked",
+  ]) {
+    expect(web(`return await tools.search({query:"${query}"})`)).toBe(
+      "Web task failed: Exa search unavailable. Try again later.",
+    );
+  }
+});
+
 test("reads the selected article locally and resolves links against the final page", () => {
   const text = web(
     'const [page] = await tools.search({query:"Weekly news"}); return await tools.read({url:page.url})',

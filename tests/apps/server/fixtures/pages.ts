@@ -35,7 +35,7 @@ Object.assign(dns, {
       ];
     }
 
-    if (host !== "news.example.com" && host !== "api.mwmbl.org") {
+    if (host !== "news.example.com" && host !== "mcp.exa.ai") {
       throw new Error("Unexpected host");
     }
 
@@ -44,6 +44,58 @@ Object.assign(dns, {
     ];
   },
 });
+
+function search(query: string) {
+  if (query === "rate limited") {
+    return Response.json({
+      result: {
+        _meta: {
+          "ai.exa/rateLimited": true,
+        },
+      },
+    });
+  }
+  if (query === "unavailable") {
+    return new Response("Private error detail", {
+      status: 503,
+    });
+  }
+  if (query === "blocked") {
+    return Response.redirect("https://news.example.com/start");
+  }
+  const pages = [
+    {
+      url: "https://news.example.com/start",
+      title: "Weekly news",
+      text: "The river reopened.",
+    },
+    {
+      url: "https://localhost/private",
+      title: "Local",
+      text: "Private page",
+    },
+  ];
+  const text = JSON.stringify({
+    results: pages,
+  });
+  const message = JSON.stringify({
+    jsonrpc: "2.0",
+    id: 1,
+    result: {
+      content: [
+        {
+          type: "text",
+          text,
+        },
+      ],
+    },
+  });
+  return new Response(`data: ${message}\n\n`, {
+    headers: {
+      "content-type": "text/event-stream",
+    },
+  });
+}
 
 const html = `<html><head><title>Weekly news</title></head>
 <body><nav>Site navigation</nav><article><h1>Weekly news</h1>
@@ -69,17 +121,19 @@ globalThis.fetch = Object.assign(
       throw new Error("Expected a pinned, credential-free request");
     }
 
-    if (host === "api.mwmbl.org") {
-      return Response.json([
-        {
-          url: "https://news.example.com/start",
-          title: [
-            {
-              value: "Weekly news",
-            },
-          ],
-        },
-      ]);
+    if (host === "mcp.exa.ai") {
+      const { method, params } = JSON.parse(String(options.body));
+      if (
+        options.method !== "POST" ||
+        method !== "tools/call" ||
+        params.name !== input.searchParams.get("tools") ||
+        new Headers(options.headers).has("authorization") ||
+        new Headers(options.headers).has("x-api-key")
+      ) {
+        throw new Error("Expected keyless Exa search");
+      }
+
+      return search(params.arguments.query);
     }
 
     switch (input.pathname) {

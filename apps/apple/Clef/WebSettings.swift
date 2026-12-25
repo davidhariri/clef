@@ -21,7 +21,7 @@ struct WebSettings: View {
             if failed {
                 Text("Couldn’t confirm Internet access. Check your connection and server version.")
             } else {
-                Text("Applies to all agents on this server. Mwmbl receives search queries. Your server reads public pages directly, so sites can see its IP address.")
+                Text("Applies to all agents on this server. Exa receives search queries. Your server reads public pages directly, so sites can see its IP address.")
             }
         }
         .disabled(saving)
