@@ -4,6 +4,8 @@ struct ChatView: View {
     let connection: Connection
     let connected: (Connection) -> Void
     @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.layoutDirection) private var direction
     @ScaledMetric(relativeTo: .body) private var readingWidth = 720
     @State private var composerHeight: CGFloat = 0
     @State private var settings = false
@@ -11,10 +13,6 @@ struct ChatView: View {
     @State private var api: ChatAPI?
     @State private var status: String?
     @State private var responding = false
-    @State private var sending = false
-    @State private var draft = ""
-    @State private var sendError: String?
-    @State private var sendKey = UUID()
 
     var body: some View {
         NavigationStack {
@@ -51,6 +49,8 @@ struct ChatView: View {
                 }
                 .arrangementViewStyle(.overlay)
             }
+        } else if #available(iOS 26, *) {
+            transcript.safeAreaBar(edge: .bottom, spacing: 0) { composer }
         } else {
             transcript.safeAreaInset(edge: .bottom, spacing: 0) { composer }
         }
@@ -59,19 +59,15 @@ struct ChatView: View {
     private var transcript: some View {
         ScrollViewReader { reader in
             ScrollView {
-                LazyVStack(spacing: 6) {
+                LazyVStack(spacing: 10) {
                     ForEach(messages) { message in
                         Bubble(message: message)
+                            .transition(entrance(outgoing: message.role == "user"))
                     }
 
                     if responding {
-                        Image(systemName: "ellipsis")
-                            .font(.title2)
-                            .foregroundStyle(.secondary)
-                            .padding(12)
-                            .background(Color(.secondarySystemBackground), in: Capsule())
-                            .accessibilityLabel("Clef is typing")
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        TypingIndicator()
+                            .transition(.asymmetric(insertion: .opacity.animation(movement?.delay(0.1)), removal: .opacity))
                     }
 
                     Color.clear.frame(height: 1).id("bottom")
@@ -83,66 +79,33 @@ struct ChatView: View {
             }
             .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
-            .onChange(of: messages.last?.id) { reader.scrollTo("bottom", anchor: .bottom) }
-            .onChange(of: responding) { reader.scrollTo("bottom", anchor: .bottom) }
+            .onChange(of: responding ? "typing" : messages.last?.id) {
+                reader.scrollTo("bottom", anchor: .bottom)
+            }
         }
+    }
+
+    private var movement: Animation? {
+        reduceMotion ? nil : .smooth(duration: 0.28)
+    }
+
+    private func entrance(outgoing: Bool) -> AnyTransition {
+        guard !reduceMotion else { return .identity }
+
+        let leading: CGFloat = direction == .leftToRight ? -1 : 1
+        let arrival = AnyTransition.offset(x: outgoing ? leading * 24 : 0, y: outgoing ? 72 : 8)
+            .combined(with: .scale(scale: 0.96, anchor: outgoing ? .bottomTrailing : .bottomLeading))
+            .combined(with: .opacity)
+
+        return .asymmetric(insertion: arrival, removal: .opacity)
     }
 
     private var composer: some View {
-        VStack(spacing: 8) {
-            if let note = sendError ?? status {
-                Text(note).font(.footnote).foregroundStyle(.secondary)
-            }
-
-            HStack(alignment: .bottom, spacing: 4) {
-                TextField("Message", text: $draft, axis: .vertical)
-                    .lineLimit(1...6)
-                    .padding(.vertical, 12)
-                    .disabled(sending)
-                    .onChange(of: draft) {
-                        sendKey = UUID()
-                        sendError = nil
-                    }
-
-                Button {
-                    Task { await send() }
-                } label: {
-                    Image(systemName: "arrow.up.circle.fill")
-                        .font(.system(size: 33))
-                        .frame(width: 44, height: 44)
-                }
-                .accessibilityLabel("Send")
-                .keyboardShortcut(.return, modifiers: .command)
-                .disabled(api == nil || sending || responding || text.isEmpty)
-            }
-            .padding(.leading, 16)
-            .background(.background, in: RoundedRectangle(cornerRadius: 23))
-            .overlay(RoundedRectangle(cornerRadius: 23).strokeBorder(.quaternary))
-        }
-        .frame(maxWidth: readingWidth)
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal)
-        .padding(.vertical, 6)
-        .background(.bar)
-    }
-
-    private var text: String {
-        draft.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private func send() async {
-        guard let api, !sending, !responding, !text.isEmpty else { return }
-
-        sending = true
-        sendError = nil
-        defer { sending = false }
-
-        do {
-            try await api.send(text, key: sendKey)
-            draft = ""
-        } catch {
-            sendError = (error as? ChatError)?.errorDescription ?? "Send not confirmed. Tap Send to retry."
-        }
+        MessageComposer(api: api, status: status, responding: responding)
+            .frame(maxWidth: readingWidth)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
     }
 
     private func listen() async {
@@ -157,13 +120,16 @@ struct ChatView: View {
                     guard !Task.isCancelled else { return }
 
                     delay = 1
+                    let animation = api == nil ? nil : movement
                     if api == nil {
                         api = client
                         status = nil
                     }
 
-                    messages = snapshot.messages
-                    responding = snapshot.status == "responding"
+                    withAnimation(animation) {
+                        messages = snapshot.messages
+                        responding = snapshot.status == "responding"
+                    }
                 }
             } catch {
                 guard !Task.isCancelled else { return }
@@ -175,6 +141,37 @@ struct ChatView: View {
                 delay = min(delay * 2, 15)
             }
         }
+    }
+}
+
+extension Color {
+    static let sendBlue = Color(red: 0.02, green: 0.38, blue: 0.83)
+}
+
+private struct TypingIndicator: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pulse = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(0..<3) { index in
+                Circle()
+                    .fill(.secondary)
+                    .frame(width: 7, height: 7)
+                    .opacity(pulse || reduceMotion ? 1 : 0.42)
+                    .animation(
+                        reduceMotion ? nil : .easeInOut(duration: 0.48).repeatForever().delay(0.14 * Double(index)),
+                        value: pulse
+                    )
+            }
+        }
+        .onChange(of: reduceMotion, initial: true) { pulse = !reduceMotion }
+        .padding(.horizontal, 14)
+        .frame(minHeight: 40)
+        .background(Color(.systemGray6), in: Capsule())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Clef is typing")
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -194,14 +191,16 @@ private struct Bubble: View {
             }
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 9)
+        .padding(.vertical, 10)
         .foregroundStyle(outgoing ? Color.white : .primary)
-        .background(outgoing ? Color(red: 0.02, green: 0.38, blue: 0.83) : Color(.secondarySystemBackground),
-                    in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(
+            outgoing ? Color.sendBlue : Color(.systemGray6),
+            in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+        )
         .accessibilityElement(children: .combine)
         .accessibilityLabel(outgoing ? "You" : "Clef")
         .accessibilityValue(message.state == "error" ? "Incomplete reply. " + message.text : message.text)
         .frame(maxWidth: .infinity, alignment: outgoing ? .trailing : .leading)
-        .padding(outgoing ? .leading : .trailing, 42)
+        .padding(outgoing ? .leading : .trailing, 48)
     }
 }
