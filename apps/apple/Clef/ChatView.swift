@@ -10,12 +10,11 @@ struct ChatView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.layoutDirection) private var direction
     @ScaledMetric(relativeTo: .body) private var readingWidth = 720
-    @Environment(\.colorScheme) private var scheme
     private let notifications = ReplyNotifications.shared
     private var nerdMode: Bool { Preferences.shared.nerdMode }
-    private var tint: ChatTint { Preferences.shared.tint }
     @State private var composerHeight: CGFloat = 0
     @State private var settings = false
+    @State private var agentSettings: Conversation?
     @State private var activityDetail: ActivityDetail?
     @State private var columns = NavigationSplitViewVisibility.all
     @State private var compactColumn = NavigationSplitViewColumn.detail
@@ -41,16 +40,21 @@ struct ChatView: View {
             if paused { disconnected }
         }
         .sheet(isPresented: $settings) {
-            SettingsView(connection: connection, agent: current, status: status, notice: connectionError,
+            SettingsView(connection: connection, status: status, notice: connectionError,
                          paused: paused, reconnecting: reconnecting, toggleConnection: toggleConnection) { next in
                 if next != connection { disconnectDrafts() }
                 connected(next)
             }
         }
+        .sheet(item: $agentSettings) { agent in
+            AgentSettingsView(api: ChatAPI(connection: connection, id: agent.id), agentName: agent.name) { tint in
+                updateTint(tint, for: agent.id)
+                agentSettings = nil
+            }
+        }
         .task(id: reconnecting) {
             if reconnecting { await reconnect() }
         }
-        .tint(tint.accent(in: scheme))
         .task(id: api != nil) {
             if api != nil { await connection.remember() }
         }
@@ -58,6 +62,7 @@ struct ChatView: View {
             if active { await notifications.connect(connection) }
         }
         .onChange(of: paused ? nil : current?.id, initial: true) { _, id in
+            if paused { agentSettings = nil }
             notifications.visibleChat = id
         }
         .task(id: active ? notifications.target : nil) {
@@ -172,12 +177,7 @@ struct ChatView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .principal) {
-                        Text(verbatim: agentName)
-                            .font(.headline)
-                            .lineLimit(1)
-                            .accessibilityAddTraits(.isHeader)
-                            .padding(.horizontal, 30)
-                            .overlay(alignment: .trailing) { activity.frame(width: 22) }
+                        agentButton
                     }
 
                     settingsButton
@@ -189,6 +189,30 @@ struct ChatView: View {
                 }
         }
         .navigationSplitViewStyle(.balanced)
+    }
+
+    private var agentButton: some View {
+        Button { agentSettings = current } label: {
+            HStack(spacing: 6) {
+                if let current { AgentAvatar(agent: current, size: 24) }
+                Text(verbatim: agentName)
+                    .font(.headline)
+                    .lineLimit(1)
+                if current != nil {
+                    Image(systemName: "chevron.down")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(current == nil)
+        .accessibilityLabel("\(agentName), agent settings")
+        .accessibilityAddTraits(.isHeader)
+        .padding(.horizontal, 30)
+        .overlay(alignment: .trailing) { activity.frame(width: 22) }
     }
 
     private struct Stream: Equatable {
@@ -240,7 +264,7 @@ struct ChatView: View {
             LazyVStack(spacing: 10) {
                 ForEach(rows, id: \.displayID) { message in
                     if message.isChat {
-                        Bubble(message: message, agentName: agentName, tint: tint, draft: draft, api: api)
+                        Bubble(message: message, agentName: agentName, tint: current?.tint ?? .blue, draft: draft, api: api)
                             .transition(entrance(outgoing: message.role == "user"))
                     } else {
                         ActivityRow(message: message) { activityDetail = $0 }
@@ -286,7 +310,7 @@ struct ChatView: View {
         if paused {
             Color.clear.frame(height: composerHeight)
         } else {
-            MessageComposer(draft: draft, api: api, tint: tint)
+            MessageComposer(draft: draft, api: api)
                 .id(ObjectIdentifier(draft))
                 .frame(maxWidth: readingWidth)
                 .frame(maxWidth: .infinity)
@@ -307,6 +331,7 @@ struct ChatView: View {
 
         if let selected = chats.first(where: { $0.id == current.id }) {
             if selected.title != current.title { self.current?.title = selected.title }
+            if selected.tint != current.tint { self.current?.tint = selected.tint }
         } else if let replacement = summaries.first {
             open(replacement, created: false)
         }
@@ -335,7 +360,16 @@ struct ChatView: View {
         current = chat
     }
 
+    private func updateTint(_ tint: ChatTint?, for id: String) {
+        if current?.id == id, current?.tint != tint { current?.tint = tint }
+        if let index = summaries.firstIndex(where: { $0.id == id }), summaries[index].tint != tint {
+            summaries[index].tint = tint
+        }
+    }
+
     private func receive(_ snapshot: Snapshot, from client: ChatAPI) {
+        if snapshot.tint != current?.tint { updateTint(snapshot.tint, for: client.id) }
+
         let animation = api == nil && draft.pending.isEmpty ? nil : movement
         if api == nil, snapshot.canGreet == true, snapshot.messages.isEmpty, snapshot.status == "idle", draft.pending.isEmpty {
             Task { try? await client.greet() }

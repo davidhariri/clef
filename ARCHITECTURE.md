@@ -85,7 +85,7 @@ The server owns:
 - Push notification handles and preview keys.
 - User-approved files and workspace data.
 
-The server does not depend on Clef-operated hosting. It loads only the selected provider: OpenAI or Ollama on the host computer. For OpenAI, the server reads the API key from its process environment and does not save it. Encrypted provider credential storage is planned.
+The server does not depend on Clef-operated hosting. The server owner selects the available models. Clef supports OpenAI and Ollama on the host computer. For OpenAI, the server reads the API key from its process environment and does not save it. Encrypted provider credential storage is planned.
 
 ## Apple app
 
@@ -97,9 +97,9 @@ After a successful connection, the app saves a separate copy in iCloud Keychain 
 
 Settings shows the server address and connection status. It masks the saved token. Disconnect stops chat updates on this device and requests removal of its notification subscription. The device stays disconnected after restart. Reconnect checks the saved connection before the app resumes chat updates.
 
-The app lists agents and shows the selected conversation. It keeps drafts separate for each agent. It sends text and receives snapshots while the app is active. The navigation bar shows the connection status. By default, the transcript shows messages and a three-dot bubble while Clef prepares a reply. It does not show partial text.
+The app lists agents and shows the selected conversation. The agent avatar and outgoing messages use the agent color. The app uses system colors for controls. It keeps drafts separate for each agent. It sends text and receives snapshots while the app is active. The navigation bar shows the connection status. By default, the transcript shows messages and a three-dot bubble while Clef prepares a reply. It does not show partial text.
 
-The app keeps local preferences in UserDefaults. Tint color and Nerd Mode have separate keys in the iCloud key-value store. The app uploads only user changes. It saves the last tint color when the user stops adjusting it or the app enters the background. It checks for changes when the app becomes active and listens for updates while it runs. iCloud resolves conflicts for each key. When iCloud reports an account change, the app cancels any pending tint change. It loads the new account's values or uses the defaults. The store does not contain credentials or server permissions.
+The app keeps a local copy of the Nerd Mode preference in UserDefaults. It sends only explicit user changes to the iCloud key-value store. When the app becomes active, it checks for changes. It also receives updates while it runs. The store does not contain credentials, agent settings, or server permissions.
 
 Nerd Mode is off by default. When it is on, the app requests diagnostic rows for the selected chat. The server reads the rows from saved entries. The app requests paired tools with `?nerd=1&tools=paired`. The server uses the tool call ID to add the result to the original row. Older clients get separate rows. The server does not send system instructions, redacted thinking, or provider signatures.
 
@@ -120,6 +120,8 @@ The basic text chat API is versioned under `/v1`:
 ```text
 GET    /v1/status
 PUT    /v1/notifications
+GET    /v1/conversations/:id/settings
+PATCH  /v1/conversations/:id/settings
 GET    /v1/conversations/:id/custom-instructions
 PUT    /v1/conversations/:id/custom-instructions
 GET    /v1/permissions
@@ -135,7 +137,7 @@ POST   /v1/conversations/:id/stop
 GET    /v1/conversations/:id/events
 ```
 
-A new server creates an agent named Chief. Pi Durable stores one conversation for each agent. All agents use the same model. A session document stores their names and creation keys. Only a rename request changes a name. An empty, idle conversation has `canGreet: true` in its snapshot. The app requests a greeting when it opens this conversation.
+A new server creates an agent named Chief. Pi Durable stores one conversation for each agent. Each agent starts with the default model. The server accepts a different model only from the configured list. A model change keeps the conversation and instructions. A session document stores their names and creation keys. Only a rename request changes a name. An empty, idle conversation has `canGreet: true` in its snapshot. The app requests a greeting when it opens this conversation.
 
 The server submits a hidden user message with the date, time, UTC offset, and `<%GREET_ME%>` signal. It adds system instructions for a short greeting and blocks tools for this turn. Pi Durable retains the user message and the answer. The app receives the answer and can request usage data. The user can still send the same text as a visible message. Sending a message interrupts an unfinished greeting.
 

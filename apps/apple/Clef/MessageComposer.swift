@@ -89,7 +89,6 @@ final class MessageDraft {
 struct MessageComposer: View {
     @Bindable var draft: MessageDraft
     let api: ChatAPI?
-    let tint: ChatTint
     @State private var sendError: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -110,9 +109,9 @@ struct MessageComposer: View {
             Button(action: submit) {
                 Image(systemName: "arrow.up")
                     .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(enabled ? tint.foreground : Color(.secondaryLabel))
+                    .foregroundStyle(enabled ? .white : Color(.secondaryLabel))
                     .frame(width: 36, height: 36)
-                    .modifier(SendSurface(tint: enabled ? tint.color : nil))
+                    .modifier(GlassCircle(tint: enabled ? .accentColor : nil, interactive: enabled))
                     .animation(reduceMotion ? nil : .smooth(duration: 0.18)) { button in
                         button.scaleEffect(enabled || reduceMotion ? 1 : 0.9)
                     }
@@ -248,35 +247,6 @@ private struct ComposerSurface: ViewModifier {
             content
                 .background(.regularMaterial, in: shape)
                 .overlay(shape.strokeBorder(.quaternary))
-        }
-    }
-}
-
-private struct SendSurface: ViewModifier {
-    let tint: Color?
-
-    func body(content: Content) -> some View {
-        surface(content)
-            .overlay {
-                Circle().fill(
-                    LinearGradient(
-                        colors: [.white.opacity(0.26), .clear, .black.opacity(0.08)],
-                        startPoint: .top, endPoint: .bottom
-                    )
-                )
-                .allowsHitTesting(false)
-            }
-    }
-
-    @ViewBuilder
-    private func surface(_ content: Content) -> some View {
-        if #available(iOS 26, *) {
-            content.glassEffect(.regular.tint(tint).interactive(tint != nil), in: Circle())
-        } else {
-            content
-                .background((tint ?? Color(.quaternarySystemFill)).opacity(0.94), in: Circle())
-                .background(.regularMaterial, in: Circle())
-                .overlay(Circle().strokeBorder(.white.opacity(0.3)))
         }
     }
 }

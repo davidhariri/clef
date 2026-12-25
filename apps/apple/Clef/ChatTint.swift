@@ -1,6 +1,6 @@
 import SwiftUI
 
-struct ChatTint: RawRepresentable {
+struct ChatTint: RawRepresentable, Decodable, Equatable, Sendable {
     var rawValue: Int
 
     static let blue = ChatTint(rawValue: 0x0561D4)
@@ -29,10 +29,54 @@ struct ChatTint: RawRepresentable {
     var foreground: Color {
         luminance > 0.179 ? .black : .white
     }
+}
 
-    func accent(in scheme: ColorScheme) -> Color {
-        if scheme == .dark, luminance < 0.2 { return color.mix(with: .white, by: 0.5) }
-        if scheme == .light, luminance > 0.18 { return color.mix(with: .black, by: 0.5) }
-        return color
+struct AgentAvatar: View {
+    let agent: Conversation
+    let size: CGFloat
+
+    var body: some View {
+        let tint = agent.tint ?? .blue
+
+        Text(verbatim: agent.name.prefix(1).uppercased())
+            .font(.system(size: size * 0.48, weight: .semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+            .foregroundStyle(tint.foreground)
+            .frame(width: size, height: size)
+            .background {
+                Color.clear.modifier(GlassCircle(tint: tint.color, interactive: false))
+            }
+            .accessibilityHidden(true)
+    }
+}
+
+struct GlassCircle: ViewModifier {
+    let tint: Color?
+    let interactive: Bool
+
+    func body(content: Content) -> some View {
+        surface(content)
+            .overlay {
+                Circle().fill(
+                    LinearGradient(
+                        colors: [.white.opacity(0.26), .clear, .black.opacity(0.08)],
+                        startPoint: .top, endPoint: .bottom
+                    )
+                )
+                .allowsHitTesting(false)
+            }
+    }
+
+    @ViewBuilder
+    private func surface(_ content: Content) -> some View {
+        if #available(iOS 26, *) {
+            content.glassEffect(.regular.tint(tint).interactive(interactive), in: Circle())
+        } else {
+            content
+                .background((tint ?? Color(.quaternarySystemFill)).opacity(0.94), in: Circle())
+                .background(.regularMaterial, in: Circle())
+                .overlay(Circle().strokeBorder(.white.opacity(0.3)))
+        }
     }
 }

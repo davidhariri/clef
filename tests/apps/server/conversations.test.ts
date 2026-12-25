@@ -11,11 +11,12 @@ const http = globalThis.fetch;
 let directory: string;
 let server: RunningServer;
 
-async function start() {
+async function start(additionalModelIds: string[] = [], modelId = "ollama/example") {
   server = await startServer({
     dataDirectory: directory,
     host: "127.0.0.1",
-    modelId: "ollama/example",
+    modelId,
+    additionalModelIds,
     port: 0,
     token,
   });
@@ -116,6 +117,10 @@ async function expectMissing(id: string) {
     greet(id),
     request(`${route}/stop`, "POST"),
     request(`${route}/events`),
+    request(`${route}/settings`),
+    request(`${route}/settings`, "PATCH", {
+      tint: 10,
+    }),
     request(`${route}/custom-instructions`),
     request(`${route}/custom-instructions`, "PUT", {
       text: "Rejected",
@@ -335,6 +340,7 @@ test("new chats wait for input and pending replies prevent deletion", async () =
     expect(chat).toEqual({
       id: chat.id,
       title: chat === root ? "Chief" : "Research",
+      tint: null,
       activity: Number(chat.id),
       lastMessage: "",
       status: "idle",
@@ -343,6 +349,7 @@ test("new chats wait for input and pending replies prevent deletion", async () =
     expect(initial).toEqual({
       id: chat.id,
       title: chat.title,
+      tint: null,
       status: "idle",
       messages: [],
       canGreet: true,
@@ -529,6 +536,7 @@ test("only the greeting control input is hidden, even during generation, retries
     expect((await request(`/${id}`, "DELETE")).status).toBe(409);
     const running = {
       id,
+      tint: null,
       title: "Chief",
       status: "responding",
       messages: [],
@@ -802,3 +810,596 @@ test("unsafe folders prevent creation and last-agent deletion without consuming 
     created,
   ]);
 });
+
+const local = {
+  provider: "ollama",
+  model: "example",
+};
+const secondLocal = {
+  provider: "ollama",
+  model: "qwen3.5:35b",
+};
+const cloud = {
+  provider: "openai",
+  model: "gpt-4.1-mini",
+};
+const extraLocal = "ollama/qwen3.5:35b";
+
+async function settings(id: string, change?: unknown) {
+  const response = await request(`/${id}/settings`, change === undefined ? "GET" : "PATCH", change);
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  expect(response.status).toBe(200);
+  return response.json();
+}
+
+test("settings require authentication and reject unknown fields, malformed colors and unapproved model pairs without changing anything", async () => {
+  const model = holdReplies();
+  model.release();
+  await start([
+    extraLocal,
+  ]);
+  const [{ id }] = await list();
+  const route = `/${id}/settings`;
+  for (const method of [
+    "GET",
+    "PATCH",
+  ]) {
+    expect(
+      (
+        await http(new URL(path + route, server.url), {
+          method,
+        })
+      ).status,
+    ).toBe(401);
+  }
+  expect((await request(route, "PUT", local)).status).toBe(405);
+  const original = await settings(id);
+  expect(original).toEqual({
+    ...local,
+    models: [
+      local,
+      secondLocal,
+    ],
+    tint: null,
+  });
+
+  for (const change of [
+    null,
+    [],
+    {},
+    "tint",
+    {
+      model: "example",
+    },
+    {
+      provider: "ollama",
+    },
+    {
+      tint: 0,
+      model: "example",
+    },
+    {
+      provider: 1,
+      model: "example",
+    },
+    {
+      provider: "ollama",
+      model: null,
+    },
+    {
+      ...local,
+      provider: "Ollama",
+    },
+    {
+      ...local,
+      provider: "openai",
+    },
+    {
+      ...local,
+      model: "ollama/example",
+    },
+    {
+      ...local,
+      model: "arbitrary",
+    },
+    {
+      ...local,
+      model: "example ",
+    },
+    cloud,
+    {
+      ...local,
+      host: "other",
+    },
+    {
+      ...local,
+      apiKey: "secret",
+    },
+    {
+      ...local,
+      baseUrl: "http://other",
+    },
+    {
+      tint: 42,
+      title: "other",
+    },
+    {
+      tint: 42,
+      models: [],
+    },
+    {
+      tint: 42,
+      text: "guidance",
+    },
+    {
+      ...cloud,
+      tint: 42,
+    },
+    ...[
+      -1,
+      0x1000000,
+      0.5,
+      "1",
+      true,
+      [],
+      {},
+    ].map((tint) => ({
+      tint,
+    })),
+  ]) {
+    const response = await request(route, "PATCH", change);
+    expect(response.status).toBe(400);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.text()).not.toContain("secret");
+  }
+  expect(await settings(id)).toEqual(original);
+  expect(model.calls).toHaveLength(0);
+});
+
+test("tint changes reach other regular and Nerd Mode clients without exposing the model catalog", async () => {
+  await start([
+    extraLocal,
+  ]);
+  const [root] = await list();
+  const { id } = await create();
+  const regular = await stream(id);
+  const nerd = await stream(id, "?nerd=1&tools=paired");
+  await settings(root.id, {
+    tint: 20,
+  });
+  for (const tint of [
+    0,
+    0xffffff,
+    null,
+  ]) {
+    const response = await settings(
+      id,
+      tint === 0
+        ? {
+            ...secondLocal,
+            tint,
+          }
+        : {
+            tint,
+          },
+    );
+    expect(response).toEqual({
+      ...secondLocal,
+      tint,
+      models: [
+        local,
+        secondLocal,
+      ],
+    });
+    const initial = await snapshot(id);
+    expect(initial).toEqual({
+      id,
+      title: "Research",
+      tint,
+      status: "idle",
+      canGreet: true,
+      messages: [],
+    });
+    for (const reader of [
+      regular,
+      nerd,
+    ]) {
+      expect(new TextDecoder().decode((await reader.read()).value)).toBe(
+        `event: snapshot\ndata: ${JSON.stringify(initial)}\n\n`,
+      );
+    }
+    const [other, changed] = await list();
+    expect(other).toEqual({
+      ...root,
+      tint: 20,
+    });
+    expect(changed.tint).toBe(tint);
+    expect(changed).not.toHaveProperty("models");
+  }
+  await regular.cancel();
+  await nerd.cancel();
+});
+
+test("agent model and tint survive restarts, concurrent edits, creation retries and changes to the default", async () => {
+  const model = holdReplies();
+  model.release();
+  await start([
+    extraLocal,
+    extraLocal,
+    "ollama/example",
+  ]);
+  const [{ id: chief }] = await list();
+  const key = randomUUID();
+  const { id } = await create(key);
+  expect((await message(id, "Earlier", randomUUID())).status).toBe(202);
+  const before = await completed(id, 2);
+  const updates = await Promise.all([
+    settings(id, secondLocal),
+    settings(id, {
+      tint: 123,
+    }),
+    request(`/${id}`, "PATCH", {
+      title: "Named",
+    }),
+    request(`/${id}/custom-instructions`, "PUT", {
+      text: "My guidance",
+    }),
+  ]);
+  expect(updates[2].status).toBe(200);
+  expect(updates[3].status).toBe(200);
+  const selected = await settings(id);
+  expect(selected).toEqual({
+    ...secondLocal,
+    tint: 123,
+    models: [
+      local,
+      secondLocal,
+    ],
+  });
+  expect(await settings(chief)).toEqual({
+    ...local,
+    tint: null,
+    models: [
+      local,
+      secondLocal,
+    ],
+  });
+  await server.close();
+  await start(
+    [
+      extraLocal,
+      "ollama/example",
+    ],
+    "ollama/new",
+  );
+  expect(await settings(id)).toMatchObject({
+    ...secondLocal,
+    tint: 123,
+  });
+  expect(await settings(chief)).toMatchObject(local);
+  expect(await create(key)).toMatchObject({
+    id,
+    tint: 123,
+    title: "Named",
+  });
+  expect(await snapshot(id)).toEqual({
+    ...before,
+    title: "Named",
+    tint: 123,
+  });
+  expect((await message(id, "Later", randomUUID())).status).toBe(202);
+  await completed(id, 4);
+  expect((await greet(chief)).status).toBe(204);
+  await completed(chief, 1);
+  expect(model.calls.map((body) => JSON.parse(body).model)).toEqual([
+    local.model,
+    secondLocal.model,
+    local.model,
+  ]);
+  expect(model.calls[1]).toContain("My guidance");
+  expect(model.calls[1]).toContain("Earlier");
+  expect(model.calls[2]).not.toContain("My guidance");
+  const another = await create();
+  expect(await settings(another.id)).toMatchObject({
+    tint: null,
+    model: "new",
+  });
+  for (const chat of [
+    another.id,
+    chief,
+    id,
+  ])
+    expect((await request(`/${chat}`, "DELETE")).status).toBe(200);
+  const [replacement] = await list();
+  expect(await settings(replacement.id)).toMatchObject({
+    tint: null,
+    model: "new",
+  });
+});
+
+test("a busy agent cannot switch model or partially apply a combined edit, but can change tint and steer", async () => {
+  const model = holdReplies();
+  await start([
+    extraLocal,
+  ]);
+  const [{ id }] = await list();
+  const change = () =>
+    request(`/${id}/settings`, "PATCH", {
+      ...secondLocal,
+      tint: 7,
+    });
+  try {
+    expect((await greet(id)).status).toBe(204);
+    expect((await change()).status).toBe(409);
+    expect((await settings(id)).tint).toBeNull();
+    expect((await message(id, "Question", randomUUID())).status).toBe(202);
+    expect((await message(id, "Steer", randomUUID())).status).toBe(202);
+    expect(
+      (
+        await settings(id, {
+          tint: 3,
+        })
+      ).tint,
+    ).toBe(3);
+    expect((await change()).status).toBe(409);
+    expect(await settings(id)).toMatchObject({
+      ...local,
+      tint: 3,
+    });
+    expect((await settings((await create()).id, secondLocal)).model).toBe(secondLocal.model);
+  } finally {
+    model.release();
+  }
+  await completed(id, 4);
+  expect((await change()).status).toBe(200);
+  expect(await settings(id)).toMatchObject({
+    ...secondLocal,
+    tint: 7,
+  });
+});
+
+test("a model edit racing input either wins before submission or leaves the old model in use", async () => {
+  const model = holdReplies();
+  await start([
+    extraLocal,
+  ]);
+  const [{ id }] = await list();
+  const [sent, updated] = await Promise.all([
+    message(id, "Race", randomUUID()),
+    request(`/${id}/settings`, "PATCH", secondLocal),
+  ]);
+  model.release();
+  expect(sent.status).toBe(202);
+  expect([
+    200,
+    409,
+  ]).toContain(updated.status);
+  await completed(id, 2);
+  const expected = updated.ok ? secondLocal : local;
+  expect(await settings(id)).toMatchObject(expected);
+  expect(JSON.parse(model.calls[0]).model).toBe(expected.model);
+});
+
+async function withTestKey(operation: () => Promise<void>) {
+  const saved = process.env.OPENAI_API_KEY;
+  process.env.OPENAI_API_KEY = `sk-${randomUUID()}`;
+  try {
+    await operation();
+  } finally {
+    if (saved === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = saved;
+  }
+}
+
+function openAIReply() {
+  const item = {
+    type: "message",
+    id: "msg_1",
+    role: "assistant",
+    content: [
+      {
+        type: "output_text",
+        text: "Cloud reply",
+      },
+    ],
+  };
+  const events = [
+    {
+      type: "response.output_item.done",
+      output_index: 0,
+      item,
+    },
+    {
+      type: "response.completed",
+      response: {
+        id: "test",
+        status: "completed",
+        output: [
+          item,
+        ],
+      },
+    },
+  ];
+  return new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""), {
+    headers: {
+      "content-type": "text/event-stream",
+    },
+  });
+}
+
+test("only the selected approved provider gets the next request and only OpenAI gets the environment key", () =>
+  withTestKey(async () => {
+    const localStub = holdReplies();
+    localStub.release();
+    const ollama = globalThis.fetch;
+    const calls: Request[] = [];
+    globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init);
+      calls.push(request.clone());
+      return request.url.endsWith("/responses") ? openAIReply() : ollama(request);
+    }, http);
+
+    await start([
+      cloud.model,
+    ]);
+    const [{ id }] = await list();
+    const another = await create();
+    const route = `/${id}/settings`;
+    expect(
+      (
+        await request(route, "PATCH", {
+          ...cloud,
+          model: "gpt-4o",
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await request(route, "PATCH", {
+          ...cloud,
+          provider: "ollama",
+        })
+      ).status,
+    ).toBe(400);
+    expect(await settings(id, cloud)).toEqual({
+      ...cloud,
+      tint: null,
+      models: [
+        local,
+        cloud,
+      ],
+    });
+    expect(await settings(another.id)).toMatchObject(local);
+    expect(calls).toHaveLength(0);
+    await server.close();
+    await start([
+      cloud.model,
+    ]);
+    expect((await greet(id)).status).toBe(204);
+    const greeting = await completed(id, 1);
+    expect(greeting.messages[0].text).toBe("Cloud reply");
+    await settings(id, local);
+    expect((await message(id, "Follow up", randomUUID())).status).toBe(202);
+    const chat = await completed(id, 3);
+    expect(chat.messages[2].text).toBe("Answer");
+    expect(calls).toHaveLength(2);
+    expect(calls[0].url).toBe("https://api.openai.com/v1/responses");
+    expect(calls[0].headers.get("authorization")).toBe(`Bearer ${process.env.OPENAI_API_KEY}`);
+    expect((await calls[0].json()).model).toBe(cloud.model);
+    expect(calls[1].url).toBe("http://127.0.0.1:11434/v1/chat/completions");
+    expect(calls[1].headers.get("authorization")).toBe("Bearer ollama");
+    expect((await calls[1].json()).model).toBe(local.model);
+    expect(localStub.calls[0]).toContain("Cloud reply");
+    expect(localStub.calls[0]).not.toContain(process.env.OPENAI_API_KEY);
+    expect(JSON.stringify(chat)).not.toContain(process.env.OPENAI_API_KEY);
+  }));
+
+test("a removed local model blocks new work until an explicit selection, never falling back to the new cloud default", () =>
+  withTestKey(async () => {
+    const model = holdReplies();
+    model.release();
+    await start([
+      extraLocal,
+    ]);
+    const [{ id }] = await list();
+    await settings(id, {
+      ...secondLocal,
+      tint: 10,
+    });
+    await server.close();
+    await start(
+      [
+        "ollama/example",
+      ],
+      cloud.model,
+    );
+    expect(await settings(id)).toEqual({
+      ...secondLocal,
+      tint: 10,
+      models: [
+        cloud,
+        local,
+      ],
+    });
+    expect((await greet(id)).status).toBe(409);
+    const sent = await message(id, "Stay local", randomUUID());
+    expect(sent.status).toBe(409);
+    expect((await sent.json()).error).toBe("model_unavailable");
+    expect((await snapshot(id)).messages).toEqual([]);
+    expect(
+      await settings(id, {
+        tint: 0,
+      }),
+    ).toMatchObject({
+      ...secondLocal,
+      tint: 0,
+    });
+    expect((await request(`/${id}/settings`, "PATCH", secondLocal)).status).toBe(400);
+    expect(model.calls).toHaveLength(0);
+    await settings(id, local);
+    expect((await message(id, "Stay local", randomUUID())).status).toBe(202);
+    await completed(id, 2);
+    expect(model.calls).toHaveLength(1);
+    expect(JSON.parse(model.calls[0]).model).toBe(local.model);
+  }));
+
+test("resumed work cannot contact a revoked OpenAI model even if another OpenAI model is still approved", () =>
+  withTestKey(async () => {
+    const stub = holdReplies();
+    await start([
+      cloud.model,
+    ]);
+    const [{ id }] = await list();
+    await settings(id, cloud);
+    try {
+      expect((await message(id, "Do not forward", randomUUID())).status).toBe(202);
+      for (let attempt = 0; attempt < 100 && !stub.calls.length; attempt++) await Bun.sleep(10);
+      expect(stub.calls).toHaveLength(1);
+      await server.close();
+    } finally {
+      stub.release();
+    }
+    await start([
+      "gpt-4o",
+    ]);
+    const chat = await completed(id, 1);
+    expect(chat.messages[0].text).toBe("Do not forward");
+    expect(await settings(id)).toMatchObject(cloud);
+    expect((await message(id, "Next", randomUUID())).status).toBe(409);
+    expect(stub.calls).toHaveLength(1);
+  }));
+
+test("an OpenAI authentication error cannot return or persist the provider key", () =>
+  withTestKey(async () => {
+    globalThis.fetch = Object.assign(
+      async () =>
+        Response.json(
+          {
+            error: {
+              message: `Incorrect key: ${process.env.OPENAI_API_KEY}`,
+            },
+          },
+          {
+            status: 401,
+          },
+        ),
+      http,
+    );
+    await start([
+      cloud.model,
+    ]);
+    const [{ id }] = await list();
+    await settings(id, cloud);
+    expect((await message(id, "Hello", randomUUID())).status).toBe(202);
+    const chat = await completed(id, 2);
+    expect(chat.messages[1].state).toBe("error");
+    expect(JSON.stringify(chat)).not.toContain(process.env.OPENAI_API_KEY);
+    expect(JSON.stringify(await snapshot(id, "?nerd=1"))).not.toContain(process.env.OPENAI_API_KEY);
+    await server.close();
+    expect(
+      (await readFile(join(directory, "conversations.sqlite"))).includes(
+        process.env.OPENAI_API_KEY,
+      ),
+    ).toBe(false);
+    await start();
+  }));

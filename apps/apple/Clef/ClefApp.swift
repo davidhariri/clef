@@ -19,7 +19,6 @@ struct ClefApp: App {
         }
         .onChange(of: phase, initial: true) {
             if phase == .active { Preferences.shared.refresh() }
-            if phase == .background { Preferences.shared.flushTint() }
         }
     }
 

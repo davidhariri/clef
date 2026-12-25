@@ -20,7 +20,10 @@ export function measureModelTiming(provider: Provider): Provider {
       };
 
       return lazyStream(model, async () =>
-        timedEvents(provider.streamSimple(model, request, options)),
+        timedEvents(
+          provider.streamSimple(model, request, options),
+          model.provider === "openai" ? options?.apiKey : undefined,
+        ),
       );
     },
   };
@@ -41,7 +44,7 @@ function withoutTiming(message: Message): Message {
     : rest;
 }
 
-async function* timedEvents(events: AsyncIterable<AssistantMessageEvent>) {
+async function* timedEvents(events: AsyncIterable<AssistantMessageEvent>, apiKey?: string) {
   let first: number | undefined;
   let deltaSpanMs = 0;
   let thinking = false;
@@ -76,8 +79,20 @@ async function* timedEvents(events: AsyncIterable<AssistantMessageEvent>) {
       continue;
     }
 
-    yield event;
+    yield withoutApiKey(event, apiKey);
   }
+}
+
+function withoutApiKey(event: AssistantMessageEvent, apiKey?: string): AssistantMessageEvent {
+  if (event.type !== "error" || !apiKey || !event.error.errorMessage) return event;
+
+  return {
+    ...event,
+    error: {
+      ...event.error,
+      errorMessage: event.error.errorMessage.replaceAll(apiKey, "[redacted]"),
+    },
+  };
 }
 
 function outputRate(message: AssistantMessage, elapsedMs: number, thinking: boolean) {

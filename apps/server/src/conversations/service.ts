@@ -1,7 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import { createRegistry, Harness, type Storage } from "@earendil-works/pi-durable";
+import { createRegistry, Harness, type JsonObject, type Storage } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import {
   type CustomInstructions,
@@ -14,7 +14,7 @@ import { type Notifications, notifications } from "../notifications/index.ts";
 import { openWeb, type WebAccess } from "../web/index.ts";
 import { type Catalog, type ConversationSummary, openCatalog } from "./catalog.ts";
 import { greetingExtension, isGreetingRunning, submitGreeting } from "./greeting.ts";
-import { selectModel } from "./model.ts";
+import { selectModels } from "./model.ts";
 import {
   type ConversationSnapshot,
   createSnapshot,
@@ -33,6 +33,7 @@ export type Conversations = {
   close(): Promise<void>;
   create(key: string, title: string): Promise<ConversationSummary | undefined>;
   remove: Catalog["remove"];
+  settings: Catalog["settings"];
   rename(id: string, title: string): Promise<ConversationSummary | undefined>;
   get(id: string, nerd: NerdMode): Promise<ConversationSnapshot | undefined>;
   has(id: string): boolean;
@@ -59,6 +60,7 @@ export type Conversations = {
 export type ConversationOptions = {
   dataDirectory: string;
   modelId: string;
+  additionalModelIds: readonly string[];
 };
 
 export async function openConversations(options: ConversationOptions): Promise<Conversations> {
@@ -67,7 +69,7 @@ export async function openConversations(options: ConversationOptions): Promise<C
     mode: 0o700,
   });
 
-  const { models, model } = selectModel(options.modelId);
+  const { models, model, choices } = selectModels(options.modelId, options.additionalModelIds);
   const instructions = "You are a Clef agent. Answer clearly and concisely.";
 
   const storage = await openNodeSqliteStorage(join(options.dataDirectory, "conversations.sqlite"));
@@ -89,10 +91,12 @@ export async function openConversations(options: ConversationOptions): Promise<C
   };
   registry.install(greetingExtension(harness));
   const files = instructionFiles(options.dataDirectory);
-  const catalog = await openCatalog(harness, agent, files).catch(async (error: unknown) => {
-    await harness.close(BACKGROUND_CONTEXT);
-    throw error;
-  });
+  const catalog = await openCatalog(harness, agent, files, choices).catch(
+    async (error: unknown) => {
+      await harness.close(BACKGROUND_CONTEXT);
+      throw error;
+    },
+  );
   installCustomInstructions(registry, files, (id) => catalog.find(id)?.title);
   const web = await openWeb(harness, registry);
 
@@ -103,12 +107,14 @@ export async function openConversations(options: ConversationOptions): Promise<C
     }
 
     const current = await conversation.agent(BACKGROUND_CONTEXT);
-    if (
-      current.model?.provider !== model.provider ||
-      current.model.modelId !== model.modelId ||
-      current.instructions !== instructions
-    ) {
-      await conversation.configure(agent, BACKGROUND_CONTEXT);
+    if (!current.model || current.instructions !== instructions) {
+      await conversation.configure(
+        {
+          instructions,
+          model: current.model ?? model,
+        },
+        BACKGROUND_CONTEXT,
+      );
     }
   }
 
@@ -185,6 +191,9 @@ function createConversations(
       const chat = await catalog.create(key, title);
       return chat && catalog.summary(chat);
     },
+    settings(id, change) {
+      return mutate(id, () => catalog.settings(id, change));
+    },
     remove(id) {
       return mutate(id, () => catalog.remove(id));
     },
@@ -215,7 +224,7 @@ function createConversations(
     },
     greet(id, utcOffsetMinutes) {
       return mutate(id, async () => {
-        const conversation = await catalog.get(id);
+        const conversation = await catalog.forInput(id);
         if (!conversation) return false;
 
         await submitGreeting(conversation, utcOffsetMinutes);
@@ -225,7 +234,7 @@ function createConversations(
     },
     send(id, { text, utcOffsetMinutes, installation }, requestId) {
       return mutate(id, async () => {
-        const conversation = await catalog.get(id);
+        const conversation = await catalog.forInput(id);
 
         if (conversation === undefined) {
           return undefined;
@@ -294,30 +303,26 @@ function subscribe(
 
   let current = chat;
   let lastEntry: number | undefined;
-  let responding: boolean | undefined;
+  let lastActivity: boolean | JsonObject | undefined;
   const unsubscribe = state.subscribe((view) => {
     if (!catalog.has(id)) {
       return;
     }
 
-    if (nerd) {
-      const entry = view.entries.at(-1)?.id;
-      const active = Boolean(view.docs["pi.live"]?.run);
-      if (entry === lastEntry && active === responding) {
-        return;
-      }
+    const entry = view.entries.at(-1)?.id;
+    const live = view.docs["pi.live"];
+    const activity = nerd ? Boolean(live?.run) : (live ?? false);
+    if (entry === lastEntry && activity === lastActivity) return;
 
-      lastEntry = entry;
-      responding = active;
-    }
-
+    lastEntry = entry;
+    lastActivity = activity;
     return listener(createSnapshot(view, current, nerd, requestIds));
   });
   const unwatch = catalog.state.subscribe(async () => {
     const next = catalog.find(id);
     if (!next) {
       onRemoved();
-    } else if (current.title !== next.title) {
+    } else if (current.title !== next.title || current.tint !== next.tint) {
       current = next;
       await listener(createSnapshot(state.value, current, nerd, requestIds));
     }

@@ -20,11 +20,13 @@ bun start
 
 The server listens on `127.0.0.1:8787` by default. On Linux and macOS, it keeps `config.env`, `conversations.sqlite`, and `notifications.sqlite` together in `~/.config/clef/`. If `XDG_CONFIG_HOME` is an absolute path, Clef uses `$XDG_CONFIG_HOME/clef/` instead. Set `CLEF_HOME` to override the entire directory. Docker uses `/data`.
 
-On first start, Clef creates `config.env` with default settings. Edit `CLEF_HOST`, `CLEF_PORT`, or `CLEF_MODEL` in this file and restart the server. Environment variables take priority. Supply `CLEF_TOKEN` and `OPENAI_API_KEY` only through the process environment.
+On first start, Clef creates `config.env` with default settings. Edit `CLEF_HOST`, `CLEF_PORT`, `CLEF_MODEL`, or `CLEF_MODELS` in this file and restart the server. Environment variables take priority. Supply `CLEF_TOKEN` and `OPENAI_API_KEY` only through the process environment.
 
 If you used the previous default directory, stop Clef and set `CLEF_HOME="$HOME/.clef"` to keep your history. To use the new location, move the old directory there while Clef is stopped. Do not overwrite an existing directory.
 
 To use Ollama instead of OpenAI, set `CLEF_MODEL=ollama/<model>` in `config.env`. Replace `<model>` with an installed model name from `ollama list`. Restart Clef. Omit `OPENAI_API_KEY`. Clef connects to Ollama on port `11434` and does not fall back to OpenAI.
+
+To offer additional models, set `CLEF_MODELS` to a comma-separated list in the same format as `CLEF_MODEL`. For example, with `CLEF_MODEL=ollama/llama3.2`, add `CLEF_MODELS=ollama/gemma3` to offer a second installed model. Restart the server after changing the list. The default applies to new agents. Existing agents keep their selection. If you remove a model, select another one for each affected agent before sending more messages. To offer an OpenAI model, specify its model ID without a prefix and supply `OPENAI_API_KEY` in the server environment.
 
 Use `bun run dev` to restart the server when source files change.
 
@@ -64,7 +66,11 @@ Messages appear as soon as you send them. You can send more while the agent work
 
 Swipe left on an agent to **Rename** or **Delete** it. Wait for any reply to finish before deleting. Deletion removes the agent from Clef on all devices. The server keeps its history and files. If you delete the last agent, Clef creates a new Chief with an empty history and blank instructions.
 
-Open **Settings** in the conversation to choose a tint color for outgoing messages, the send button, and controls. Changes to tint color and Nerd Mode sync through iCloud on the same Apple Account. Sync can take time. You can still change preferences without iCloud. When you upgrade, Clef keeps your existing settings on each device until you change them or iCloud delivers an update.
+Tap the agent’s name or avatar above the conversation to open **Agent Settings**. Choose a provider and model, edit the instructions, or pick a color for the avatar and your outgoing bubbles. Agent settings are saved on the server and apply across devices. App controls use standard iOS colors.
+
+Changing models keeps the conversation. The next request sends the conversation context and instructions to the selected provider. Wait until the agent finishes replying before changing models.
+
+Nerd Mode syncs through iCloud on the same Apple Account. You can also use it without iCloud.
 
 **Settings → Advanced → Nerd Mode** is off by default. Turn it on to inspect tool calls, results, and any thinking blocks the model shares. Tap a tool row to switch between **Call** and **Result** in one sheet. **Copy** copies the selected tab. This also works for saved chats and does not turn on model thinking or Internet access.
 
@@ -80,7 +86,7 @@ In **Settings → Server**, check the connection status or choose **Change Serve
 
 ### Custom instructions
 
-Select an agent, open **Settings → Custom instructions**, enter guidance, then tap **Save**. To remove it, tap **Clear** and then **Save**. Changes apply to this agent’s next model request, not one already in progress.
+Tap the agent’s name, open **Custom instructions**, enter guidance, then tap **Save**. To remove it, tap **Clear** and then **Save**. Changes apply to this agent’s next model request, not one already in progress.
 
 Clef creates an empty `agents/<id>/AGENTS.md` for each agent. Renaming the agent does not move this file. Clef saves the text there, under the server’s config directory (normally `~/.config/clef/` or `/data` in Docker), not in iCloud. It reads the file again for each request, so edits on the server do not require a restart. Use up to 8,192 bytes of UTF-8 text. The selected model receives these instructions. Do not include secrets. The agent cannot edit them or use them to grant itself permissions.
 
@@ -132,7 +138,7 @@ Use `Content-Type: application/json`. Discard a rejected or expired handle (401 
 
 Every request requires `Authorization: Bearer <token>`. Check the server with `GET /v1/status`. It returns `{"status":"ok","version":1}`.
 
-1. `GET /v1/conversations` lists summaries with `id`, `title`, `status`, `lastMessage`, and `activity`. Each ID identifies one agent and its conversation. Sort by descending activity for recent conversations.
+1. `GET /v1/conversations` lists summaries with `id`, `title`, `tint`, `status`, `lastMessage`, and `activity`. Each ID identifies one agent and its conversation. Sort by descending activity for recent conversations.
 2. `GET /v1/conversations/:id/events` streams complete conversation snapshots.
 3. `POST /v1/conversations/:id/messages` can include `X-Clef-Installation` with the installation UUID from the notification subscription. Without it, the server sends no alert for this message. It accepts `{"text":"Hello","utcOffsetMinutes":-300}` and requires an `Idempotency-Key` header. The server adds the date and time above the text for the model only. The optional offset defaults to UTC. With a UUID key, the matching user row includes that key as `requestId` when the message enters the conversation.
 4. `POST /v1/conversations/:id/stop` stops the active response.
@@ -144,3 +150,4 @@ Every request requires `Authorization: Bearer <token>`. Check the server with `G
 10. `PUT /v1/notifications` accepts `{"installation":"<UUID>","handle":"<encrypted handle>"}`. The optional `previewKey` is a 32-byte key in Base64. Send it only to your Clef server. Set `handle` to `null` to stop notifications for that installation.
 11. `GET /v1/conversations/:id/custom-instructions` returns `{"text":""}` if no instructions exist. Send `PUT /v1/conversations/:id/custom-instructions` with only `{"text":"Use short paragraphs."}` to replace them or `{"text":""}` to clear them. The response contains the saved text.
 12. `POST /v1/conversations/:id/greeting` accepts `{"utcOffsetMinutes":-300}`. It returns 204 for a submitted greeting or a chat that already has entries.
+13. `GET /v1/conversations/:id/settings` returns `provider`, `model`, the available `models` (provider and model pairs), and `tint` (a 24-bit RGB integer or `null` for the default). Use `PATCH` on the same path to change the tint, select a provider and model together, or both. Model changes return 409 while the agent is busy.

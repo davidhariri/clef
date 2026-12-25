@@ -8,6 +8,7 @@ export type ServerOptions = {
   dataDirectory: string;
   host: string;
   modelId?: string;
+  additionalModelIds?: readonly string[];
   port: number;
   token: string;
 };
@@ -22,6 +23,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const conversations = await openConversations({
     dataDirectory: options.dataDirectory,
     modelId: options.modelId ?? defaultModel,
+    additionalModelIds: options.additionalModelIds ?? [],
   });
   const app = createApp(access, conversations);
 

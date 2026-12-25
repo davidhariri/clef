@@ -1,6 +1,7 @@
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import {
   type AgentChange,
+  AgentDoc,
   type ConversationId,
   configure,
   defineDoc,
@@ -10,11 +11,14 @@ import {
   type Tx,
 } from "@earendil-works/pi-durable";
 import type { InstructionFiles } from "../custom-instructions/index.ts";
+import { HttpError } from "../http/index.ts";
+import { type ModelChoice, modelRef } from "./model.ts";
 import { isChatMessage, messageText } from "./snapshot.ts";
 
 export type Chat = {
   id: number;
   key: string;
+  tint?: number | null;
   title: string;
 };
 
@@ -33,6 +37,7 @@ const catalog = defineDoc<{
 export type ConversationSummary = {
   id: string;
   title: string;
+  tint: number | null;
   activity: number;
   lastMessage: string;
   status: "idle" | "responding";
@@ -61,7 +66,38 @@ async function initializeCatalog(harness: Harness, agent: AgentChange, files: In
   }, context);
 }
 
-export async function openCatalog(harness: Harness, agent: AgentChange, files: InstructionFiles) {
+export type SettingsChange = {
+  tint?: number | null;
+  selection?: ModelChoice;
+};
+
+async function busy(tx: Tx, id: ConversationId, includeCompactions = false) {
+  const live = await tx.doc(LiveDoc, id);
+  const inbox = await tx.doc(InboxDoc, id);
+  return Boolean(
+    live.run || inbox.items.length || (includeCompactions && live.compactions?.length),
+  );
+}
+
+async function changeModel(tx: Tx, conversationId: ConversationId, selection: ModelChoice) {
+  const { model } = await tx.doc(AgentDoc, conversationId);
+  if (model?.provider === selection.provider && model.modelId === selection.model) return;
+
+  if (await busy(tx, conversationId, true)) {
+    throw new HttpError(409, "conversation_busy", "Wait for the reply before changing models");
+  }
+
+  await configure(tx, conversationId, {
+    model: modelRef(selection),
+  });
+}
+
+export async function openCatalog(
+  harness: Harness,
+  agent: AgentChange,
+  files: InstructionFiles,
+  choices: ModelChoice[],
+) {
   await initializeCatalog(harness, agent, files);
   const state = await harness.documentState(catalog, context);
   if (!state?.value) {
@@ -75,6 +111,59 @@ export async function openCatalog(harness: Harness, agent: AgentChange, files: I
     const chat = find(id);
     return chat && harness.conversation(chat.id as ConversationId, context);
   };
+
+  function approved(selection: ModelChoice) {
+    return choices.find(
+      ({ provider, model }) => provider === selection.provider && model === selection.model,
+    );
+  }
+
+  async function currentModel(id: ConversationId) {
+    const agent = await harness.snapshot(AgentDoc, id, context);
+    if (!agent?.model) throw new Error("Missing agent model");
+
+    return {
+      provider: agent.model.provider,
+      model: agent.model.modelId,
+    };
+  }
+
+  async function forInput(id: string) {
+    const conversation = await get(id);
+    if (conversation && !approved(await currentModel(conversation.id))) {
+      throw new HttpError(409, "model_unavailable", "Choose an available model in Agent Settings");
+    }
+
+    return conversation;
+  }
+
+  function changeSettings(id: string, change: SettingsChange) {
+    return harness.commit(async (tx) => {
+      const chat = (await tx.doc(catalog)).chats.find((item) => String(item.id) === id);
+      if (!chat) throw new HttpError(404, "not_found", "Conversation was not found");
+
+      if (change.tint !== undefined) chat.tint = change.tint;
+      if (!change.selection) return;
+
+      const selection = approved(change.selection);
+      if (!selection) throw new HttpError(400, "invalid_model", "Choose an available model");
+
+      await changeModel(tx, chat.id as ConversationId, selection);
+    }, context);
+  }
+
+  async function settings(id: string, change?: SettingsChange) {
+    if (change) await changeSettings(id, change);
+
+    const chat = find(id);
+    if (!chat) throw new HttpError(404, "not_found", "Conversation was not found");
+
+    return {
+      ...(await currentModel(chat.id as ConversationId)),
+      tint: chat.tint ?? null,
+      models: choices,
+    };
+  }
 
   function setTitle(id: string, title: string) {
     return harness.commit(async (tx) => {
@@ -130,10 +219,7 @@ export async function openCatalog(harness: Harness, agent: AgentChange, files: I
         return "missing";
       }
 
-      const conversationId = chat.id as ConversationId;
-      const live = await tx.doc(LiveDoc, conversationId);
-      const inbox = await tx.doc(InboxDoc, conversationId);
-      if (live.run || inbox.items.length) {
+      if (await busy(tx, chat.id as ConversationId)) {
         return "busy";
       }
 
@@ -166,6 +252,7 @@ export async function openCatalog(harness: Harness, agent: AgentChange, files: I
     return {
       id: String(chat.id),
       title: chat.title,
+      tint: chat.tint ?? null,
       activity: latest.items[0]?.id ?? conversation.id,
       lastMessage: last ? messageText(last).slice(0, 180) : "",
       status: live?.run ? "responding" : "idle",
@@ -177,6 +264,8 @@ export async function openCatalog(harness: Harness, agent: AgentChange, files: I
     find,
     has,
     get,
+    forInput,
+    settings,
     create,
     remove,
     setTitle,

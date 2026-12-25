@@ -1,0 +1,147 @@
+import SwiftUI
+
+struct AgentSettingsView: View {
+    let api: ChatAPI
+    let agentName: String
+    let onSave: (ChatTint?) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var saved: AgentSettings?
+    @State private var draft: AgentSettings?
+    @State private var saving = false
+    @State private var loadFailed = false
+    @State private var saveError: String?
+    @State private var confirmSharing = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    NavigationLink("Custom instructions") {
+                        CustomInstructions(api: api, agentName: agentName)
+                    }
+                    if let draft = Binding($draft) {
+                        ColorPicker("Tint color", selection: color(draft), supportsOpacity: false)
+                        if draft.wrappedValue.tint != nil {
+                            Button("Use default color") { draft.wrappedValue.tint = nil }
+                        }
+                    }
+                }
+
+                if let saved, let draft = Binding($draft) {
+                    modelChoices(draft, saved: saved)
+                } else if loadFailed {
+                    Button("Retry loading agent settings") { Task { await load() } }
+                } else {
+                    ProgressView("Loading agent settings")
+                }
+            }
+            .disabled(saving)
+            .navigationTitle(agentName)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }.disabled(saving)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(saving ? "Saving…" : "Save", action: requestSave)
+                        .disabled(saving || draft == saved)
+                }
+            }
+            .alert("Use OpenAI for \(agentName)?", isPresented: $confirmSharing) {
+                Button("Cancel", role: .cancel) {}
+                Button("Use OpenAI") { saving = true }
+            } message: {
+                Text("Future replies will send conversation history and custom instructions to OpenAI.")
+            }
+            .alert("Couldn’t save agent settings", isPresented: Binding(
+                get: { saveError != nil },
+                set: { if !$0 { saveError = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(saveError ?? "")
+            }
+            .task { await load() }
+            .task(id: saving) {
+                if saving { await save() }
+            }
+        }
+        .interactiveDismissDisabled(saving || draft != saved)
+    }
+
+    private func color(_ draft: Binding<AgentSettings>) -> Binding<Color> {
+        Binding {
+            (draft.wrappedValue.tint ?? .blue).color
+        } set: { color in
+            var tint = draft.wrappedValue.tint ?? .blue
+            tint.color = color
+            draft.wrappedValue.tint = tint
+        }
+    }
+
+    private func modelChoices(_ draft: Binding<AgentSettings>, saved: AgentSettings) -> some View {
+        let provider = draft.wrappedValue.provider
+        let choices = [saved.selection] + saved.models.filter { $0 != saved.selection }
+        let providers = Set(choices.map(\.provider))
+        let models = choices.filter { $0.provider == provider }.map(\.model)
+
+        return Section {
+            if !saved.models.contains(draft.wrappedValue.selection) {
+                Text("This model is no longer available. Choose another to continue.")
+                    .foregroundStyle(.secondary)
+            }
+            Picker("Provider", selection: Binding {
+                provider
+            } set: { next in
+                guard next != provider, let model = choices.first(where: { $0.provider == next }) else { return }
+                draft.wrappedValue.selection = model
+            }) {
+                ForEach(providers.sorted(by: { $0.name < $1.name }), id: \.self) { option in
+                    Text(option.name)
+                }
+            }
+            Picker("Model", selection: draft.model) {
+                ForEach(models, id: \.self) { model in
+                    Text(verbatim: model)
+                }
+            }
+        }
+    }
+
+    private func requestSave() {
+        if draft?.provider == .openai && draft?.selection != saved?.selection {
+            confirmSharing = true
+        } else {
+            saving = true
+        }
+    }
+
+    private func load() async {
+        guard saved == nil else { return }
+        loadFailed = false
+
+        do {
+            let settings = try await api.settings()
+            guard !Task.isCancelled else { return }
+
+            saved = settings
+            draft = settings
+        } catch {
+            loadFailed = true
+        }
+    }
+
+    private func save() async {
+        defer { saving = false }
+        guard let saved, let draft, draft != saved else { return }
+
+        do {
+            let settings = try await api.settings(change: draft.changes(from: saved))
+            guard !Task.isCancelled else { return }
+
+            onSave(settings.tint)
+        } catch {
+            saveError = (error as? ChatError ?? .unavailable).localizedDescription
+        }
+    }
+}

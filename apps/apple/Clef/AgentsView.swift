@@ -107,17 +107,21 @@ struct AgentsView: View {
         return Button {
             select(agent, false)
         } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: agent.name).font(.headline).lineLimit(1)
-                Group {
-                    if agent.status == "responding" {
-                        Text("Typing…")
-                    } else if let preview = agent.lastMessage, !preview.isEmpty {
-                        Text(verbatim: String(AttributedString.reply(preview).characters)).lineLimit(2)
+            HStack(spacing: 12) {
+                AgentAvatar(agent: agent, size: 42)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: agent.name).font(.headline).lineLimit(1)
+                    Group {
+                        if agent.status == "responding" {
+                            Text("Typing…")
+                        } else if let preview = agent.lastMessage, !preview.isEmpty {
+                            Text(verbatim: String(AttributedString.reply(preview).characters)).lineLimit(2)
+                        }
                     }
+                    .foregroundStyle(selected ? .primary : .secondary)
+                    .opacity(selected ? 0.75 : 1)
                 }
-                .foregroundStyle(selected ? .primary : .secondary)
-                .opacity(selected ? 0.75 : 1)
+                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             }
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .contentShape(Rectangle())

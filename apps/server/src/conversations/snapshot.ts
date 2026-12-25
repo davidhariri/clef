@@ -61,6 +61,7 @@ export type ConversationSnapshot = {
   messages: ConversationMessage[];
   canGreet?: true;
   title: string;
+  tint: number | null;
   status: "idle" | "responding";
 };
 
@@ -86,6 +87,7 @@ export function createSnapshot(
   return {
     id: String(view.conversation.id),
     title: chat.title,
+    tint: chat.tint ?? null,
     messages,
     ...(!view.entries.length && !live?.run
       ? {

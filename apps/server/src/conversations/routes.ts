@@ -2,10 +2,12 @@ import { once } from "node:events";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { HttpError, readJson, sendEmpty, sendJson } from "../http/index.ts";
 import { installationID } from "../notifications/index.ts";
+import type { SettingsChange } from "./catalog.ts";
 import type { Conversations } from "./service.ts";
 import type { ConversationSnapshot, NerdMode } from "./snapshot.ts";
 
-const conversationPath = /^\/v1\/conversations\/([1-9]\d*)(?:\/(messages|greeting|stop|events))?$/;
+const conversationPath =
+  /^\/v1\/conversations\/([1-9]\d*)(?:\/(messages|greeting|stop|events|settings))?$/;
 const maximumMessageCharacters = 32_000;
 const heartbeatMilliseconds = 15_000;
 
@@ -95,6 +97,11 @@ async function handleMember(
     return;
   }
 
+  if (action === "settings") {
+    await handleSettings(conversations, id, request, response);
+    return;
+  }
+
   if (action === "messages" && request.method === "POST") {
     const requestId = idempotencyKey(request);
     const input = userInput(await readJson(request), request.headers["x-clef-installation"]);
@@ -168,6 +175,62 @@ async function handleDetails(
   }
 
   sendJson(response, 200, chat);
+}
+
+async function handleSettings(
+  conversations: Conversations,
+  id: string,
+  request: IncomingMessage,
+  response: ServerResponse,
+) {
+  response.setHeader("cache-control", "no-store");
+  if (request.method !== "GET" && request.method !== "PATCH") {
+    throw new HttpError(405, "method_not_allowed", "Method is not allowed");
+  }
+
+  const change = request.method === "PATCH" ? settingsChange(await readJson(request)) : undefined;
+  sendJson(response, 200, await conversations.settings(id, change));
+}
+
+function settingsChange(body: unknown): SettingsChange {
+  const invalid = new HttpError(400, "invalid_settings", "Set tint or a provider and model pair");
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw invalid;
+
+  const change: SettingsChange = {};
+  const keys = Object.keys(body);
+  if (!keys.length || keys.some((key) => key !== "tint" && key !== "provider" && key !== "model")) {
+    throw invalid;
+  }
+
+  if ("tint" in body) {
+    const tint = body.tint;
+    if (
+      tint !== null &&
+      (typeof tint !== "number" || !Number.isInteger(tint) || tint < 0 || tint > 0xffffff)
+    ) {
+      throw invalid;
+    }
+    change.tint = tint;
+  }
+
+  if ("provider" in body || "model" in body) {
+    if (
+      !(
+        "provider" in body &&
+        typeof body.provider === "string" &&
+        "model" in body &&
+        typeof body.model === "string"
+      )
+    ) {
+      throw invalid;
+    }
+    change.selection = {
+      provider: body.provider,
+      model: body.model,
+    };
+  }
+
+  return change;
 }
 
 function idempotencyKey(request: IncomingMessage): string {

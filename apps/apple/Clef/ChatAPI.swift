@@ -3,6 +3,7 @@ import Foundation
 struct Conversation: Decodable, Identifiable, Sendable {
     let id: String
     var title: String?
+    var tint: ChatTint?
     let status: String
     let lastMessage: String?
     let activity: Double?
@@ -37,13 +38,56 @@ struct Snapshot: Decodable, Equatable, Sendable {
 
     let id: String
     let title: String?
+    let tint: ChatTint?
     var messages: [Message]
     let canGreet: Bool?
     let status: String
 }
 
+struct AgentSettings: Decodable, Equatable, Sendable {
+    enum Provider: String, Decodable, Sendable {
+        case ollama, openai
+
+        var name: String {
+            switch self {
+            case .ollama: "Ollama"
+            case .openai: "OpenAI"
+            }
+        }
+    }
+
+    struct Model: Decodable, Equatable, Sendable {
+        let provider: Provider
+        let model: String
+    }
+
+    var tint: ChatTint?
+    var provider: Provider
+    var model: String
+    let models: [Model]
+
+    var selection: Model {
+        get { Model(provider: provider, model: model) }
+        set {
+            provider = newValue.provider
+            model = newValue.model
+        }
+    }
+
+    func changes(from saved: AgentSettings) throws -> Data {
+        var fields: [String: Any] = [:]
+        if tint != saved.tint { fields["tint"] = tint?.rawValue as Any? ?? NSNull() }
+        if selection != saved.selection {
+            fields["provider"] = provider.rawValue
+            fields["model"] = model
+        }
+
+        return try JSONSerialization.data(withJSONObject: fields)
+    }
+}
+
 enum ChatError: LocalizedError {
-    case invalidAddress, unauthorized, unavailable, keychain, tooLong, missingChat, responding
+    case invalidAddress, unauthorized, unavailable, keychain, tooLong, missingChat, responding, modelBusy, modelUnavailable
 
     var errorDescription: String? {
         switch self {
@@ -54,6 +98,8 @@ enum ChatError: LocalizedError {
         case .tooLong: "This message is too long. Try a shorter one."
         case .missingChat: "This agent is no longer available."
         case .responding: "Wait for this agent to finish replying before deleting it."
+        case .modelBusy: "Wait for this agent to finish replying before changing its model."
+        case .modelUnavailable: "Tap the agent’s name and choose an available model."
         }
     }
 }
@@ -118,6 +164,25 @@ struct ChatAPI: Sendable {
         let (data, response) = try await session.data(for: request)
         try check(response, expected: 200)
         return try JSONDecoder().decode(Permissions.self, from: data).internet
+    }
+
+    func settings(change: Data? = nil) async throws -> AgentSettings {
+        var request = Self.request(connection, id: id, action: "settings")
+        request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
+        if let change {
+            request.httpMethod = "PATCH"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = change
+        }
+
+        let (data, response) = try await Self.session.data(for: request)
+        switch (response as? HTTPURLResponse)?.statusCode {
+        case 404: throw ChatError.missingChat
+        case 409: throw ChatError.modelBusy
+        default: try Self.check(response, expected: 200)
+        }
+
+        return try JSONDecoder().decode(AgentSettings.self, from: data)
     }
 
     func customInstructions(change: String? = nil) async throws -> String {
@@ -244,6 +309,7 @@ struct ChatAPI: Sendable {
         request.httpBody = body
 
         let (_, response) = try await Self.session.data(for: request)
+        if (response as? HTTPURLResponse)?.statusCode == 409 { throw ChatError.modelUnavailable }
         try Self.check(response, expected: 202)
     }
 

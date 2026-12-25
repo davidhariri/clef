@@ -9,6 +9,7 @@ const defaults = {
   CLEF_HOST: "127.0.0.1",
   CLEF_PORT: "8787",
   CLEF_MODEL: defaultModel,
+  CLEF_MODELS: "",
 };
 
 function serverDirectory(): string {
@@ -58,7 +59,7 @@ function readSettings(directory: string) {
   const settings = parseEnv(readFileSync(path, "utf8"));
 
   if (Object.keys(settings).some((key) => !Object.hasOwn(defaults, key))) {
-    throw new Error("config.env accepts only CLEF_HOST, CLEF_PORT, and CLEF_MODEL");
+    throw new Error("config.env accepts only CLEF_HOST, CLEF_PORT, CLEF_MODEL, and CLEF_MODELS");
   }
 
   return {
@@ -77,6 +78,7 @@ export function loadConfig() {
   const dataDirectory = serverDirectory();
   const settings = readSettings(dataDirectory);
   const host = process.env.CLEF_HOST ?? settings.CLEF_HOST;
+  const extraModels = process.env.CLEF_MODELS ?? settings.CLEF_MODELS;
   const port = Number(process.env.CLEF_PORT ?? settings.CLEF_PORT);
 
   if (!host.trim()) {
@@ -91,6 +93,7 @@ export function loadConfig() {
     dataDirectory,
     host,
     modelId: process.env.CLEF_MODEL ?? settings.CLEF_MODEL,
+    additionalModelIds: extraModels.trim() ? extraModels.split(",").map((id) => id.trim()) : [],
     port,
     token,
   };

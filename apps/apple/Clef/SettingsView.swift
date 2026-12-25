@@ -2,7 +2,6 @@ import SwiftUI
 
 struct SettingsView: View {
     let connection: Connection
-    let agent: Conversation?
     let status: String
     let notice: ChatError?
     let paused: Bool
@@ -17,39 +16,16 @@ struct SettingsView: View {
             Form {
                 server
                 if !paused {
-                    if let agent {
-                        Section {
-                            NavigationLink("Custom instructions", value: agent.id)
-                        } header: {
-                            Text(verbatim: agent.name).textCase(nil)
-                        }
-                    }
-
                     WebSettings(connection: connection)
+                    NotificationSettings()
                 }
-
-                Section {
-                    ColorPicker("Tint color", selection: $preferences.tint.color, supportsOpacity: false)
-                } footer: {
-                    Text("Tint color and Nerd Mode sync across your devices with iCloud.")
-                }
-
-                if !paused { NotificationSettings() }
 
                 Section {
                     Toggle("Nerd Mode", isOn: $preferences.nerdMode)
                 } header: {
                     Text("Advanced")
                 } footer: {
-                    Text("Show tool calls, results, available thinking blocks, and token and cache usage.")
-                }
-            }
-            .navigationDestination(for: String.self) { id in
-                if !paused, let agent, agent.id == id {
-                    CustomInstructions(api: ChatAPI(connection: connection, id: id), agentName: agent.name)
-                        .id(id)
-                } else {
-                    ContentUnavailableView("Agent unavailable", systemImage: "person.slash")
+                    Text("Show tool calls, results, available thinking blocks, and token and cache usage. Nerd Mode syncs with iCloud.")
                 }
             }
             .navigationTitle("Settings")

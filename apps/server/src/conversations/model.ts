@@ -1,30 +1,84 @@
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { createModels, createProvider } from "@earendil-works/pi-ai/models";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
+import type { ModelRef } from "@earendil-works/pi-durable";
 import { measureModelTiming } from "./model-timing.ts";
 
-export function selectModel(selection: string) {
+export type ModelChoice = {
+  provider: string;
+  model: string;
+};
+
+export function modelRef({ provider, model }: ModelChoice): ModelRef {
+  return {
+    provider,
+    modelId: model,
+  };
+}
+
+function choice(selection: string): ModelChoice {
+  if (selection.startsWith("ollama/")) {
+    const model = selection.slice("ollama/".length);
+    if (!/^[a-z0-9_][a-z0-9_.-]*(?:[/:][a-z0-9_][a-z0-9_.-]*)*$/i.test(model)) {
+      throw new Error("Invalid Ollama model in CLEF_MODEL or CLEF_MODELS");
+    }
+    return {
+      provider: "ollama",
+      model,
+    };
+  }
+
+  return {
+    provider: "openai",
+    model: selection,
+  };
+}
+
+export function selectModels(selection: string, additional: readonly string[]) {
   const models = createModels();
-  const local = selection.startsWith("ollama/");
-  const modelId = local ? selection.slice("ollama/".length) : selection;
-  const provider = local ? ollamaProvider(modelId) : openaiProvider();
+  const choices = Array.from(
+    new Set([
+      selection,
+      ...additional,
+    ]),
+    choice,
+  );
+  const local = choices.filter(({ provider }) => provider === "ollama");
+  const cloud = choices.filter(({ provider }) => provider === "openai");
 
-  models.setProvider(measureModelTiming(provider));
+  if (local.length) {
+    models.setProvider(measureModelTiming(ollamaProvider(local)));
+  }
 
-  if (!modelId || !models.getModel(provider.id, modelId)) {
-    throw new Error("Unknown CLEF_MODEL");
+  if (cloud.length) {
+    const provider = openaiProvider();
+    const approved = provider
+      .getModels()
+      .filter(({ id }) => cloud.some(({ model }) => model === id));
+    if (approved.length !== cloud.length) {
+      throw new Error("Unknown OpenAI model in CLEF_MODEL or CLEF_MODELS");
+    }
+    if (!process.env.OPENAI_API_KEY?.trim()) {
+      throw new Error("OPENAI_API_KEY is required for OpenAI models");
+    }
+
+    models.setProvider(
+      measureModelTiming({
+        ...provider,
+        getModels: () => approved,
+        getAllModels: () => approved,
+      }),
+    );
   }
 
   return {
     models,
-    model: {
-      provider: provider.id,
-      modelId,
-    },
+    choices,
+    model: modelRef(choice(selection)),
   };
 }
 
-function ollamaProvider(modelId: string) {
+function ollamaProvider(choices: ModelChoice[]) {
   const host = process.env.CLEF_OLLAMA_HOST ?? "127.0.0.1";
 
   if (host !== "127.0.0.1" && host !== "host.docker.internal") {
@@ -44,35 +98,33 @@ function ollamaProvider(modelId: string) {
         }),
       },
     },
-    models: [
-      {
-        id: modelId,
-        name: modelId,
-        provider: "ollama",
-        api: "openai-completions",
-        baseUrl: `http://${host}:11434/v1`,
-        contextWindow: 32768,
-        maxTokens: 4096,
-        input: [
-          "text",
-        ],
-        reasoning: true,
-        thinkingLevelMap: {
-          off: "none",
-        },
-        compat: {
-          supportsDeveloperRole: false,
-          supportsMidConvoSystemMessages: modelId.split(":")[0] === "qwen3.5",
-          supportsStore: false,
-          maxTokensField: "max_tokens",
-        },
-        cost: {
-          input: 0,
-          output: 0,
-          cacheRead: 0,
-          cacheWrite: 0,
-        },
+    models: choices.map(({ model: modelId }) => ({
+      id: modelId,
+      name: modelId,
+      provider: "ollama",
+      api: "openai-completions",
+      baseUrl: `http://${host}:11434/v1`,
+      contextWindow: 32768,
+      maxTokens: 4096,
+      input: [
+        "text",
+      ],
+      reasoning: true,
+      thinkingLevelMap: {
+        off: "none",
       },
-    ],
+      compat: {
+        supportsDeveloperRole: false,
+        supportsMidConvoSystemMessages: modelId.split(":")[0] === "qwen3.5",
+        supportsStore: false,
+        maxTokensField: "max_tokens",
+      },
+      cost: {
+        input: 0,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+      },
+    })),
   });
 }
