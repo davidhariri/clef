@@ -101,7 +101,7 @@ The app keeps local preferences in UserDefaults. Tint color and Nerd Mode have s
 
 Nerd Mode is off by default. When it is on, the app requests diagnostic rows for the selected chat. The server reads the rows from saved entries. The app requests paired tools with `?nerd=1&tools=paired`. The server uses the tool call ID to add the result to the original row. Older clients get separate rows. The server does not send system instructions, redacted thinking, or provider signatures.
 
-Settings controls web search and page reading for the server. The app requests notification permission after the first accepted message. Settings shows the permission on this device and links to iOS Settings. Cancellation from the app is planned.
+The Internet access switch in Settings controls web search and page reading for all chats on the server. The app requests notification permission after the first accepted message. Settings shows the permission on this device and links to iOS Settings. Cancellation from the app is planned.
 
 When the app reconnects, it requests a complete server snapshot. It does not try to repair state from a partial local transcript.
 
@@ -169,10 +169,11 @@ The relay source is open. The official Apple app uses the official relay because
 - The relay never receives chat content.
 - The Apple app never receives the server's local administrator credential.
 - The server rejects remote plaintext HTTP.
-- The server denies tool access by default. An authenticated client can enable web search and page reading separately. A session document stores these permissions.
-- The model receives the current permissions. The server makes only the permitted operations available to Pi Codemode. A change stops active web tasks.
+- The server denies tool access by default. An authenticated client can read or change the `internet` Boolean at `/v1/permissions`. A session document stores this permission. An upgrade keeps Internet access on only if both previous permissions were on.
+- The model receives the current permission. When Internet access is on, Pi Codemode makes `tools.search` and `tools.read` available. When a client turns access off, the server stops active web tasks and removes the `codemode` tool.
 - Pi Codemode runs JavaScript in QuickJS in a separate process without server credentials. The server limits memory, time, concurrent tasks, requests, and output.
 - The process sends searches to Mwmbl and public HTTPS page addresses to Jina Reader. It does not connect directly to addresses from the model. Search terms and addresses can contain private information.
+- The worker returns only public HTTPS search results. It can repeat a search once with fewer words. The retry counts toward the limit of three requests per task. A failed page read produces an error, even if the reader reports the failure in an HTTP 200 response.
 
 This is not end-to-end encryption. A selected cloud model receives the context sent to it. A compromised running server can read its own data.
 

@@ -60,15 +60,17 @@ Select a chat in the sidebar. On a narrow screen, tap Back to see the list. Tap 
 
 Open **Settings** in the conversation to choose a tint color for outgoing messages, the send button, and controls. Changes to tint color and Nerd Mode sync through iCloud on the same Apple Account. Sync can take time. You can still change preferences without iCloud. When you upgrade, Clef keeps your existing settings on each device until you change them or iCloud delivers an update.
 
-**Settings → Advanced → Nerd Mode** is off by default. Turn it on to inspect tool calls, results, and any thinking blocks the model shares. Tap a tool row to switch between **Call** and **Result** in one sheet. **Copy** copies the selected tab. This also works for saved chats and does not turn on model thinking or web access.
+**Settings → Advanced → Nerd Mode** is off by default. Turn it on to inspect tool calls, results, and any thinking blocks the model shares. Tap a tool row to switch between **Call** and **Result** in one sheet. **Copy** copies the selected tab. This also works for saved chats and does not turn on model thinking or Internet access.
 
 Each model call shows total input tokens, output tokens, and the percentage of input read from cache. A yellow **Cache break** means the model reused fewer tokens than on its previous measured call in that chat. A longer prompt can lower the percentage without breaking the cache.
 
 On a hardware keyboard, press Return to send or Shift-Return for a new line. Command-Return also sends. On the iPad onscreen keyboard, tap **Send**.
 
-### Optional web access
+### Optional Internet access
 
-**Web search** and **Read web pages** are off by default. Each switch in Settings applies to every chat and device on this server. Search sends the query to [Mwmbl](https://mwmbl.org/). Reading sends a public HTTPS URL to [Jina Reader](https://jina.ai/reader/). These public services can return incomplete or cached results and can limit requests. Keep the switches off for sensitive work: the model chooses queries and URLs, and they can reveal information from the conversation.
+Turn on **Settings → Internet access** to let Clef search the web and read public HTTPS pages. This switch applies to every chat and device on this server. It does not sync through iCloud. It is off by default. When you upgrade, it stays on only if both **Web search** and **Read web pages** were on.
+
+Clef sends search queries to [Mwmbl](https://mwmbl.org/) and page URLs to [Jina Reader](https://jina.ai/reader/). These services can return incomplete or cached results and can limit requests. Keep Internet access off for sensitive work. The model chooses queries and URLs, which can reveal information from the conversation.
 
 ## Reply notifications
 
@@ -109,5 +111,5 @@ Every request requires `Authorization: Bearer <token>`.
 5. `GET /v1/conversations/:id` returns the current snapshot. Add `?nerd=1` to this URL or the events URL to include `thinking`, `toolCall`, `toolResult`, `usage`, and `cacheBreak` rows in `messages` instead of streaming fragments.
 6. `POST /v1/conversations` accepts `{}` with an `Idempotency-Key` header and returns a chat summary.
 7. `PATCH /v1/conversations/:id` accepts `{"title":"Trip planning"}` and returns the updated summary. Titles must fit on one line and use 1 to 80 UTF-16 code units.
-8. `GET /v1/permissions` returns `webSearch` and `webRead`. To change one, send `PATCH /v1/permissions` with one Boolean, such as `{"webRead":false}`.
+8. `GET /v1/permissions` returns `{"internet":false}` or `{"internet":true}`. Send `PATCH /v1/permissions` with exactly one Boolean field, `internet`, to change the setting. The response shows the new value.
 9. `PUT /v1/notifications` accepts `{"installation":"<UUID>","handle":"<encrypted handle>"}`. Set `handle` to `null` to stop notifications for that installation.

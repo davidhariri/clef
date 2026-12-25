@@ -5,7 +5,6 @@ import {
   InlineCodemodeSandbox,
   loadQuickJSWasm,
 } from "@earendil-works/pi-codemode";
-import type { Permissions } from "./index.ts";
 
 const maximumOutput = 12_000;
 let remaining = 3;
@@ -59,7 +58,7 @@ async function download(url: URL, limit: number, signal: AbortSignal) {
     credentials: "omit",
   });
   if (!response.ok || !response.body) {
-    throw new Error("Web service unavailable");
+    throw new Error(`Web service returned HTTP ${response.status}. Try another source.`);
   }
 
   const reader = response.body.getReader();
@@ -94,29 +93,62 @@ function fragments(value: unknown) {
     .slice(0, 600);
 }
 
-const search: CodemodeTool = {
-  name: "search",
-  async execute(args, { signal }) {
-    const url = new URL("https://api.mwmbl.org/search/");
-    url.searchParams.set("s", argument(args, "query", 300));
-    const results: unknown = JSON.parse(await download(url, 512_000, signal));
-    if (!Array.isArray(results)) {
-      throw new Error("Search unavailable");
+async function lookup(query: string, signal: AbortSignal) {
+  const url = new URL("https://api.mwmbl.org/search/");
+  url.searchParams.set("s", query);
+  const results: unknown = JSON.parse(await download(url, 512_000, signal));
+  if (!Array.isArray(results)) {
+    throw new Error("Search unavailable");
+  }
+
+  return results.flatMap((page) => {
+    if (typeof page?.url !== "string" || page.url.length > 2048) {
+      return [];
     }
 
-    return results.slice(0, 6).flatMap((page) => {
-      if (typeof page?.url !== "string" || !/^https?:\/\//.test(page.url)) {
-        return [];
-      }
-
+    try {
       return [
         {
-          url: page.url.slice(0, 2048),
+          url: publicPage(page.url),
           title: fragments(page.title),
           text: fragments(page.extract),
         },
       ];
-    });
+    } catch {
+      return [];
+    }
+  });
+}
+
+const search: CodemodeTool = {
+  name: "search",
+  async execute(args, { signal }) {
+    const query = argument(args, "query", 300);
+    const keywords = query
+      .split(/[\s,?!]+/)
+      .filter(
+        (word) =>
+          word && !/^(a|an|the|of|for|in|on|is|what(['’]s)?|now|today|latest|current)$/i.test(word),
+      )
+      .slice(0, 2);
+    const shorter = keywords.join(" ");
+    const matches = (page: { title: string }) =>
+      keywords.every((word) => page.title.toLowerCase().includes(word.toLowerCase()));
+
+    let pages = await lookup(query, signal);
+    if (remaining > 0 && keywords.length === 2 && shorter !== query && !pages.some(matches)) {
+      remaining--;
+      const retry = await lookup(shorter, signal);
+      if (!pages.length || retry.some(matches)) {
+        pages = retry;
+      }
+    }
+
+    if (!pages.length) {
+      throw new Error("No readable search results. Try different keywords.");
+    }
+
+    return pages.sort((a, b) => Number(matches(b)) - Number(matches(a))).slice(0, 6);
   },
 };
 
@@ -124,22 +156,36 @@ const read: CodemodeTool = {
   name: "read",
   async execute(args, { signal }) {
     const page = publicPage(argument(args, "url", 2048));
-    return download(new URL(`https://r.jina.ai/${page}`), maximumOutput, signal);
+    const text = await download(new URL(`https://r.jina.ai/${page}`), maximumOutput, signal);
+    const [header = "", content] = text.split("Markdown Content:", 2);
+    const status =
+      header.match(/^Warning: Target URL returned error (\d{3})/im) ??
+      header.match(/^Title: (404|504)\b.*(?:not found|time-?out)/im);
+    if (status) {
+      throw new Error(`Page returned HTTP ${status[1]}. Try another search result.`);
+    }
+
+    if (
+      !(content ?? text).trim() ||
+      /^Warning: .*\b(captcha|timed out|timeout)\b/im.test(header) ||
+      /^Title: (Just a moment|Access denied|Attention required!.*Cloudflare|Gateway timeout)/im.test(
+        header,
+      )
+    ) {
+      throw new Error("Page blocked, timed out or empty. Try another search result.");
+    }
+
+    return text;
   },
 };
 
-async function run(code: string, access: Permissions) {
-  const tools = [];
-  if (access.webSearch === true) {
-    tools.push(search);
-  }
-  if (access.webRead === true) {
-    tools.push(read);
-  }
-
+async function run(code: string) {
   const sandbox = new InlineCodemodeSandbox({
     wasm: await loadQuickJSWasm(),
-    tools,
+    tools: [
+      search,
+      read,
+    ],
     interruptBudget: 10000,
     memoryLimitBytes: 8 * 1024 * 1024,
     timeoutMs: 15_000,
@@ -148,6 +194,7 @@ async function run(code: string, access: Permissions) {
   try {
     const result = await sandbox.execute(code);
     if (!result.ok) {
+      process.exitCode = 1;
       return `Web task failed: ${result.error.message}`;
     }
 
@@ -169,5 +216,5 @@ async function run(code: string, access: Permissions) {
 }
 
 const input = JSON.parse(readFileSync(0, "utf8"));
-const result = await run(input.code, input.access);
+const result = await run(input.code);
 process.stdout.write(result.slice(0, maximumOutput));

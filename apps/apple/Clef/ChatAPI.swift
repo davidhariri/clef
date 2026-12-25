@@ -92,17 +92,21 @@ struct ChatAPI: Sendable {
         }
     }
 
-    static func permissions(_ connection: Connection, change: [String: Bool]? = nil) async throws -> WebPermissions {
+    static func internetAccess(_ connection: Connection, change: Bool? = nil) async throws -> Bool {
+        struct Permissions: Codable {
+            let internet: Bool
+        }
+
         var request = request(connection, path: "v1/permissions")
         if let change {
             request.httpMethod = "PATCH"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try JSONEncoder().encode(change)
+            request.httpBody = try JSONEncoder().encode(Permissions(internet: change))
         }
 
         let (data, response) = try await session.data(for: request)
         try check(response, expected: 200)
-        return try JSONDecoder().decode(WebPermissions.self, from: data)
+        return try JSONDecoder().decode(Permissions.self, from: data).internet
     }
 
     static func conversations(_ connection: Connection) async throws -> [Conversation] {

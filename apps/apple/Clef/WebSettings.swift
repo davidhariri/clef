@@ -1,34 +1,27 @@
 import SwiftUI
 
-struct WebPermissions: Decodable, Sendable {
-    var webSearch: Bool
-    var webRead: Bool
-}
-
 struct WebSettings: View {
     let connection: Connection
     @Environment(\.scenePhase) private var phase
-    @State private var permissions: WebPermissions?
+    @State private var internet: Bool?
     @State private var saving = false
     @State private var failed = false
+    @State private var revision = 0
 
     var body: some View {
         Section {
-            if permissions != nil {
-                Toggle("Web search", isOn: setting("webSearch", \.webSearch))
-                Toggle("Read web pages", isOn: setting("webRead", \.webRead))
+            if internet != nil {
+                Toggle("Internet access", isOn: setting)
             } else if failed {
-                Button("Retry loading permissions") { Task { await refresh() } }
+                Button("Retry loading Internet access") { Task { await refresh() } }
             } else {
-                ProgressView("Loading permissions")
+                ProgressView("Loading Internet access")
             }
-        } header: {
-            Text("Web access")
         } footer: {
             if failed {
-                Text("Couldn’t confirm permissions. Check your connection and server version.")
+                Text("Couldn’t confirm Internet access. Check your connection and server version.")
             } else {
-                Text("Applies to all chats on this server. Searches send queries to Mwmbl. Reading pages sends public URLs to Jina Reader.")
+                Text("Applies to all chats on this server. Searches send queries to Mwmbl. Reading pages sends public HTTPS URLs to Jina Reader.")
             }
         }
         .disabled(saving)
@@ -37,32 +30,28 @@ struct WebSettings: View {
         }
     }
 
-    private func setting(_ key: String, _ field: WritableKeyPath<WebPermissions, Bool>) -> Binding<Bool> {
+    private var setting: Binding<Bool> {
         Binding {
-            permissions?[keyPath: field] ?? false
+            internet ?? false
         } set: { value in
-            guard !saving, permissions?[keyPath: field] != value else { return }
+            guard !saving, internet != value else { return }
 
-            permissions?[keyPath: field] = value
+            revision += 1
+            internet = value
             saving = true
-            Task { await refresh(change: [key: value]) }
+            Task { await refresh(change: value) }
         }
     }
 
-    private func refresh(change: [String: Bool]? = nil) async {
+    private func refresh(change: Bool? = nil) async {
         guard !saving || change != nil else { return }
         defer { if change != nil { saving = false } }
 
-        do {
-            let latest = try await ChatAPI.permissions(connection, change: change)
-            try Task.checkCancellation()
-            permissions = latest
-            failed = false
-        } catch {
-            guard !Task.isCancelled else { return }
+        let requestedRevision = revision
+        let latest = try? await ChatAPI.internetAccess(connection, change: change)
+        guard !Task.isCancelled, requestedRevision == revision else { return }
 
-            permissions = nil
-            failed = true
-        }
+        internet = latest
+        failed = latest == nil
     }
 }

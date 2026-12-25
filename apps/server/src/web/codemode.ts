@@ -2,15 +2,14 @@ import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { Type } from "@earendil-works/pi-ai";
 import { defineTool } from "@earendil-works/pi-durable";
-import type { Permissions } from "./index.ts";
 
 const worker = fileURLToPath(new URL("./worker.ts", import.meta.url));
 let running = 0;
 
-function execute(code: string, access: Permissions, signal: AbortSignal): Promise<string> {
+function execute(code: string, signal: AbortSignal): Promise<string> {
   signal.throwIfAborted();
   if (running >= 3) {
-    throw new Error("Web access is busy. Try again later.");
+    throw new Error("Internet access is busy. Try again later.");
   }
 
   running++;
@@ -29,7 +28,9 @@ function execute(code: string, access: Permissions, signal: AbortSignal): Promis
         maxBuffer: 65_536,
       },
       (error, output) => {
-        if (error || !output) {
+        if (error?.code === 1 && output) {
+          reject(new Error(output));
+        } else if (error || !output) {
           reject(new Error("Web request stopped or timed out"));
         } else {
           resolve(output);
@@ -40,7 +41,6 @@ function execute(code: string, access: Permissions, signal: AbortSignal): Promis
     child.stdin?.end(
       JSON.stringify({
         code,
-        access,
       }),
     );
   }).finally(() => {
@@ -48,19 +48,11 @@ function execute(code: string, access: Permissions, signal: AbortSignal): Promis
   });
 }
 
-export function codeMode(access: Permissions, permission: AbortSignal) {
-  const tools = [
-    access.webSearch &&
-      'return await tools.search({query: "..."}) returns an array of {url,title,text}',
-    access.webRead &&
-      'return await tools.read({url: "https://..."}) returns Markdown text directly, not HTML. No DOM or DOMParser',
-  ]
-    .filter(Boolean)
-    .join("; ");
-
+export function codeMode(permission: AbortSignal) {
   return defineTool({
     name: "codemode",
-    description: `Run a JavaScript function body in a restricted sandbox. Use return to provide results. Only available: ${tools}. At most three calls. No fetch, imports, filesystem, or secrets.`,
+    description:
+      'Run restricted JavaScript. Use return to provide results. Search: return await tools.search({query: "subject keywords"}) returns an array of {url,title,text}. Open a result: return await tools.read({url: "https://..."}) returns Markdown, not HTML. Three web requests maximum, including one possible shorter search retry. No fetch, imports, DOM, filesystem, or secrets.',
     parameters: Type.Object(
       {
         code: Type.String({
@@ -80,7 +72,7 @@ export function codeMode(access: Permissions, permission: AbortSignal) {
             context.abortSignal,
           ])
         : permission;
-      const output = await execute(code, access, signal);
+      const output = await execute(code, signal);
 
       return {
         content: [
