@@ -58,9 +58,6 @@ clef/
     server/       TypeScript server, installer, and local administration
     apple/        SwiftUI iOS app; macOS can follow
     push-relay/   Small public APNs relay
-  packages/
-    protocol/     API schemas, fixtures, and compatibility tests
-  docs/
 ```
 
 Do not add a monorepo framework. Use npm workspaces for TypeScript. Keep the Xcode project beside them.
@@ -133,7 +130,7 @@ DELETE /v1/clients/me/push
 
 SSE sends complete conversation snapshots. A reconnect replaces the client's local view. Mutating requests include an idempotency key.
 
-`packages/protocol` owns request and response schemas plus language-neutral JSON fixtures. Do not add code generation until maintaining the Swift types by hand becomes a real problem.
+Each server feature owns its request and response contract. The Apple app defines the matching Swift types. Add language-neutral fixtures only when they protect a real compatibility risk. Do not add code generation until maintaining the Swift types by hand becomes a real problem.
 
 ## Push
 

@@ -12,11 +12,11 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing system boundaries.
 
 - Use TypeScript for the server, push relay, and shared protocol.
 - Keep the repository as npm workspaces without a monorepo framework.
-- Put the server in `apps/server`, the Apple app in `apps/apple`, the push relay in `apps/push-relay`, and shared API contracts in `packages/protocol`.
+- Put the server in `apps/server`, the Apple app in `apps/apple`, and the push relay in `apps/push-relay`.
 - Keep the server as a feature-based modular monolith. A feature owns its routes, operations, and persistence.
 - Import another server feature only through its `index.ts` public interface.
 - Keep `app.ts` as HTTP composition and `main.ts` as process startup. Do not put business rules or persistence in either file.
-- Keep shared protocol contracts client-safe. Protocol code may depend on Zod but not on server code or Pi packages.
+- Keep each API contract with the server feature that owns it. Native clients define their own language-specific types from the public HTTP contract.
 - Pi Durable owns agent conversations, messages, tasks, and model execution.
 - Use SQLite for other structured server state and the filesystem for workspace files.
 - Keep the Apple app thin. It uses the Clef API and does not run the agent or own canonical conversation state.

@@ -3,7 +3,6 @@ import { mkdtemp, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { parseStatusResponse } from "@clef/protocol";
 import { startServer } from "../../apps/server/src/index.ts";
 
 const token = "test-token-with-at-least-thirty-two-characters";
@@ -29,7 +28,7 @@ test("the server opens Pi Durable on SQLite and serves authenticated status", as
     },
   });
   assert.equal(authorized.status, 200);
-  assert.deepEqual(parseStatusResponse(await authorized.json()), {
+  assert.deepEqual(await authorized.json(), {
     status: "ok",
     version: 1,
   });

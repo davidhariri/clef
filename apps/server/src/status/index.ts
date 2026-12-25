@@ -1,4 +1,7 @@
-import type { StatusResponse } from "@clef/protocol";
+export type StatusResponse = {
+  status: "ok";
+  version: 1;
+};
 
 export function getStatus(): StatusResponse {
   return {
