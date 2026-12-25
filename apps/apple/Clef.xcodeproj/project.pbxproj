@@ -13,16 +13,16 @@
 			preferredProjectObjectVersion = 77;
 			projectDirPath = "";
 			projectRoot = "";
-			targets = (CF0000000000000000000006);
+			targets = (CF0000000000000000000006, CF0000000000000000000020);
 		};
 		CF0000000000000000000002 = {
 			isa = PBXGroup;
-			children = (CF0000000000000000000004, CF0000000000000000000003);
+			children = (CF0000000000000000000004, CF0000000000000000000021, CF0000000000000000000003);
 			sourceTree = "<group>";
 		};
 		CF0000000000000000000003 = {
 			isa = PBXGroup;
-			children = (CF0000000000000000000005);
+			children = (CF0000000000000000000005, CF0000000000000000000022);
 			name = Products;
 			sourceTree = "<group>";
 		};
@@ -40,9 +40,9 @@
 		CF0000000000000000000006 = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = CF0000000000000000000010;
-			buildPhases = (CF0000000000000000000007, CF0000000000000000000008);
+			buildPhases = (CF0000000000000000000007, CF0000000000000000000008, CF0000000000000000000023);
 			buildRules = ();
-			dependencies = ();
+			dependencies = (CF0000000000000000000024);
 			fileSystemSynchronizedGroups = (CF0000000000000000000004);
 			name = Clef;
 			productName = Clef;
@@ -77,6 +77,14 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
+				CURRENT_PROJECT_VERSION = 17;
+				MARKETING_VERSION = 0.1.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 			};
@@ -86,6 +94,14 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
+				CURRENT_PROJECT_VERSION = 17;
+				MARKETING_VERSION = 0.1.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
 				SWIFT_COMPILATION_MODE = wholemodule;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				VALIDATE_PRODUCT = YES;
@@ -98,23 +114,16 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Clef/Clef.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 16;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = AppInfo.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Clef;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Scan a QR code to connect to your Clef server.";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 0.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = app.clef.chat;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
-				SUPPORTS_MACCATALYST = NO;
-				SWIFT_VERSION = 6.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
 		};
@@ -124,23 +133,93 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Clef/Clef.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 16;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = AppInfo.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Clef;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Scan a QR code to connect to your Clef server.";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 0.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = app.clef.chat;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
-				SUPPORTS_MACCATALYST = NO;
-				SWIFT_VERSION = 6.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		CF0000000000000000000020 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CF0000000000000000000027;
+			buildPhases = (CF0000000000000000000026);
+			fileSystemSynchronizedGroups = (CF0000000000000000000021);
+			name = Previews;
+			productName = Previews;
+			productReference = CF0000000000000000000022;
+			productType = "com.apple.product-type.app-extension";
+		};
+		CF0000000000000000000021 = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Previews;
+			sourceTree = "<group>";
+		};
+		CF0000000000000000000022 = {
+			isa = PBXFileReference;
+			explicitFileType = "wrapper.app-extension";
+			path = Previews.appex;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		CF0000000000000000000023 = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (CF0000000000000000000025);
+			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CF0000000000000000000024 = {
+			isa = PBXTargetDependency;
+			target = CF0000000000000000000020;
+		};
+		CF0000000000000000000025 = {
+			isa = PBXBuildFile;
+			fileRef = CF0000000000000000000022;
+			settings = { ATTRIBUTES = (RemoveHeadersOnCopy); };
+		};
+		CF0000000000000000000026 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CF0000000000000000000027 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (CF0000000000000000000028, CF0000000000000000000029);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		CF0000000000000000000028 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = PreviewInfo.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = app.clef.chat.previews;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		CF0000000000000000000029 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = PreviewInfo.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = app.clef.chat.previews;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
 			};
 			name = Release;
 		};

@@ -201,6 +201,37 @@ test("only accepts authorized, bounded, content-free operations", async () => {
   expect(relay.origins).toHaveLength(0);
 });
 
+test("forwards only a bounded sealed preview with a mutable fallback alert", async () => {
+  const relay = await setup();
+  const handle = await relay.register();
+  const send = (preview: unknown) =>
+    relay.post("notifications", handle, {
+      conversationId: "123",
+      preview,
+    });
+  for (const value of [
+    null,
+    "Reply contents",
+    "a".repeat(3004),
+    "a".repeat(69),
+  ]) {
+    expect((await send(value)).status).toBe(400);
+  }
+  const preview = "a".repeat(3000);
+  expect((await send(preview)).status).toBe(204);
+  expect(relay.requests[0]?.body).toEqual({
+    aps: {
+      alert: {
+        body: "Reply ready",
+      },
+      "mutable-content": 1,
+    },
+    conversationId: "123",
+    preview,
+  });
+  expect(Buffer.byteLength(JSON.stringify(relay.requests[0]?.body))).toBeLessThan(4096);
+});
+
 test("public registration requires a valid Apple proof and limits verification attempts", async () => {
   const relay = await setup();
   const first = await fetch(new URL("/v1/challenge", relay.url));

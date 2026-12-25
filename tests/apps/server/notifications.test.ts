@@ -1,11 +1,17 @@
 import { expect, test } from "bun:test";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startServer } from "../../../apps/server/src/index.ts";
 
-test("notifies only the sender after completion without forwarding chat data or replaying retries", async () => {
+test("notifies only the sender without replaying retries on existing installations", () =>
+  delivery(false));
+
+test("encrypts the matching title and answer for an upgraded installation", () => delivery(true));
+
+async function delivery(enabled: boolean) {
+  const key = enabled ? randomBytes(32) : undefined;
   const directory = await mkdtemp(join(tmpdir(), "clef-push-"));
   const token = randomUUID();
   const installation = randomUUID();
@@ -72,6 +78,7 @@ test("notifies only the sender after completion without forwarding chat data or 
       body: JSON.stringify({
         installation,
         handle,
+        previewKey: key?.toString("base64"),
       }),
     };
     expect(
@@ -92,6 +99,19 @@ test("notifies only the sender after completion without forwarding chat data or 
         })
       ).status,
     ).toBe(400);
+    expect(
+      (
+        await request("/v1/notifications", {
+          ...registration,
+          body: JSON.stringify({
+            installation,
+            handle,
+            previewKey: "invalid",
+          }),
+        })
+      ).status,
+    ).toBe(400);
+
     const { conversations } = await (
       await request("/v1/conversations", {
         headers,
@@ -111,6 +131,19 @@ test("notifies only the sender after completion without forwarding chat data or 
     };
     const path = `/v1/conversations/${id}/messages`;
     expect((await request(path, send)).status).toBe(202);
+    if (enabled) {
+      expect(
+        (
+          await request("/v1/notifications", {
+            ...registration,
+            body: JSON.stringify({
+              installation,
+              handle,
+            }),
+          })
+        ).status,
+      ).toBe(204);
+    }
     expect((await request("/v1/notifications", registration)).status).toBe(204);
     expect(
       (
@@ -131,9 +164,38 @@ test("notifies only the sender after completion without forwarding chat data or 
     ]);
     expect(urls).toContain("/v1/notifications");
     expect(calls[0]?.headers.get("authorization")).toBe(`Bearer ${handle}`);
-    expect(await calls[0]?.json()).toEqual({
-      conversationId: id,
-    });
+    const payload = await calls[0]?.json();
+    if (key) {
+      expect(Object.keys(payload).sort()).toEqual([
+        "conversationId",
+        "preview",
+      ]);
+      expect(payload.conversationId).toBe(id);
+      const sealed = Buffer.from(payload.preview, "base64");
+      const secret = await crypto.subtle.importKey("raw", key, "AES-GCM", false, [
+        "decrypt",
+      ]);
+      const open = (chat: string) =>
+        crypto.subtle.decrypt(
+          {
+            name: "AES-GCM",
+            iv: sealed.subarray(0, 12),
+            additionalData: Buffer.from(chat),
+          },
+          secret,
+          sealed.subarray(12),
+        );
+      const decoded = new TextDecoder().decode(await open(id));
+      expect(JSON.parse(decoded)).toEqual({
+        title: "Private question",
+        body: "Private answer",
+      });
+      await expect(open("wrong-chat")).rejects.toThrow();
+    } else {
+      expect(payload).toEqual({
+        conversationId: id,
+      });
+    }
     expect((await request(path, send)).status).toBe(202);
     expect(
       (
@@ -168,4 +230,4 @@ test("notifies only the sender after completion without forwarding chat data or 
       force: true,
     });
   }
-});
+}

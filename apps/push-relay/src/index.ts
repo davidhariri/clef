@@ -6,20 +6,15 @@ import { configuration } from "./config.ts";
 import { issue, open } from "./handles.ts";
 import { registration } from "./registration.ts";
 
-async function field(request: Request, name: string, pattern: RegExp) {
+async function fields(request: Request) {
   if (request.headers.get("content-type")?.split(";")[0] !== "application/json") {
     return;
   }
 
   try {
     const value = await request.json();
-    if (
-      value &&
-      Object.keys(value).length === 1 &&
-      typeof value[name] === "string" &&
-      pattern.test(value[name])
-    ) {
-      return value[name] as string;
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      return value as Record<string, unknown>;
     }
   } catch {
     return;
@@ -70,8 +65,14 @@ export function startRelay(
       return empty(401);
     }
 
-    const token = await field(request, "deviceToken", /^(?:[a-fA-F0-9]{2}){16,256}$/);
-    if (!token) {
+    const body = await fields(request);
+    const token = body?.deviceToken;
+    if (
+      !body ||
+      Object.keys(body).length !== 1 ||
+      typeof token !== "string" ||
+      !/^(?:[a-fA-F0-9]{2}){16,256}$/.test(token)
+    ) {
       return empty(400);
     }
 
@@ -93,8 +94,28 @@ export function startRelay(
       return empty(401);
     }
 
-    const id = await field(request, "conversationId", /^[0-9]{1,20}$/);
-    return id ? empty(await provider.send(token, id)) : empty(400);
+    const body = await fields(request);
+    const id = body?.conversationId;
+    const preview = body?.preview;
+    if (
+      typeof id !== "string" ||
+      !/^[0-9]{1,20}$/.test(id) ||
+      Object.keys(body ?? {}).length !== (preview === undefined ? 1 : 2)
+    ) {
+      return empty(400);
+    }
+
+    if (
+      preview !== undefined &&
+      (typeof preview !== "string" ||
+        preview.length > 3000 ||
+        preview.length % 4 !== 0 ||
+        !/^[A-Za-z0-9+/]{64,}={0,2}$/.test(preview))
+    ) {
+      return empty(400);
+    }
+
+    return empty(await provider.send(token, id, preview));
   }
 
   const server = serve({

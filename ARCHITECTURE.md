@@ -38,7 +38,7 @@ flowchart LR
     app <-->|"HTTPS · JSON · SSE"| server
     durable --> cloud
     app -->|"Device registration"| relay
-    server -->|"Reply ready · no content"| relay
+    server -->|"Chat ID + optional encrypted preview"| relay
     relay --> apns
     apns --> app
 ```
@@ -47,7 +47,7 @@ There are three running parts:
 
 1. **Clef server** runs on the user's Mac or Linux computer.
 2. **Apple app** connects directly to the user's server.
-3. **Push relay** sends generic APNs wake-up notifications.
+3. **Push relay** sends alerts through APNs.
 
 The push relay is not in the chat data path. If it is unavailable, chat still works when the app is open.
 
@@ -82,7 +82,7 @@ The server owns:
 - Model connections and encrypted provider credentials.
 - Tool permissions and approvals.
 - Client access tokens.
-- Push notification handles.
+- Push notification handles and preview keys.
 - User-approved files and workspace data.
 
 The server does not depend on Clef-operated hosting. It loads only the selected provider: OpenAI or Ollama on the host computer. For OpenAI, the server reads the API key from its process environment and does not save it. Encrypted provider credential storage is planned.
@@ -149,15 +149,19 @@ Registration:
 2. The app sends the token to the push relay. It repeats this step before the handle expires or when the device token changes.
 3. The relay returns an encrypted, expiring push handle.
 4. The app saves that handle on its Clef server. The server maps an installation ID to the handle in `notifications.sqlite`. The device token and App Attest data do not go to the Clef server.
+5. The app makes a random 256-bit preview key. It keeps this key in a device-only Keychain group that it shares with its notification extension. The extension cannot read the server login. The app replaces the key if the connection or installation changes.
+6. The app sends the key to its Clef server with the handle over HTTPS. The server stores the key with the handle. The app repeats registration on launch. An existing user does not get a second permission request.
 
 Delivery:
 
 1. The server records the installation ID with the submission ID. It waits for Pi Durable to complete the reply. It resumes pending waits after a restart. A failed or cancelled submission does not send an alert.
-2. The server sends the push handle and conversation ID to the relay.
-3. The relay decrypts the handle and sends `Reply ready` through APNs.
-4. The app opens the conversation and fetches it from the server.
+2. If the device has a preview key, the server reads the exact answer for the submission. It encrypts the title and a short excerpt with AES-256-GCM. It uses a new random 12-byte nonce and the conversation ID as authenticated data.
+3. The server sends the handle, conversation ID, and optional encrypted preview to the relay. The preview uses Base64 for the nonce, ciphertext, and authentication tag in that order.
+4. The relay decrypts only the handle. It sends the ID and a generic alert through APNs. If a preview is present, it includes the encrypted preview and sets `mutable-content`.
+5. The iOS notification service extension decrypts the preview on the device. iOS controls preview visibility. If the preview is absent or decryption fails, the alert says `Reply ready`.
+6. When the user taps the alert, the app opens the conversation and fetches it from the server.
 
-The relay is stateless. It stores no device registry, account, prompt, response, server URL, or Clef client token. The notification contains no conversation text.
+The relay is stateless. It stores no device registry, account, prompt, response, server URL, or Clef client token. Only the server and device have the preview key.
 
 The relay source is open. The official Apple app uses the official relay because APNs credentials are tied to its bundle ID. A custom-signed app can use another relay.
 
@@ -165,8 +169,8 @@ The relay source is open. The official Apple app uses the official relay because
 
 - The client token grants access to one Clef server and is revocable.
 - Clef does not persist provider credentials until encrypted storage exists.
-- The push handle can send only a generic notification to one app installation and expires.
-- The relay never receives chat content.
+- A push handle expires and permits delivery to one installation. The handle alone cannot create a valid preview.
+- The relay never receives readable chat content.
 - The Apple app never receives the server's local administrator credential.
 - The server rejects remote plaintext HTTP.
 - The server denies tool access by default. An authenticated client can read or change the `internet` Boolean at `/v1/permissions`. A session document stores this permission. An upgrade keeps Internet access on only if both previous permissions were on.
@@ -192,4 +196,4 @@ A small local command remains for install, start, stop, status, recovery, and cl
 
 Do not rewrite working code merely because the folders change. Move the current server into `apps/server`, keep behavior that matches this document, and delete behavior that does not. Reuse Counsel's good SwiftUI views, but replace its SwiftData, CloudKit, model-provider, and tool-execution architecture with the Clef protocol.
 
-The architecture is complete when an iPhone or iPad can start work on a home Clef server, leave the app, receive `Reply ready`, reopen the exact conversation, and continue without the relay ever seeing the conversation.
+The architecture is complete when an iPhone or iPad can start work on a home Clef server, leave the app, receive a reply notification, reopen the exact conversation, and continue without the relay ever seeing the conversation.

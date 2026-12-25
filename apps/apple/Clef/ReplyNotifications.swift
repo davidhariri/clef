@@ -112,9 +112,10 @@ final class ReplyNotifications {
             do {
                 let handle = try await PushRelay.shared.register(token)
                 try Task.checkCancellation()
-                try await ChatAPI.subscribe(connection, installation: id, handle: handle.handle)
+                let key = try? PreviewKey.register(connection, installation: id)
+                try await ChatAPI.subscribe(connection, installation: id, handle: handle.handle, previewKey: key)
                 try Task.checkCancellation()
-                readyUntil = handle.expiresAt
+                readyUntil = key == nil ? 0 : handle.expiresAt
                 failed = false
             } catch {
                 if !Task.isCancelled { failed = true }
@@ -176,7 +177,7 @@ struct NotificationSettings: View {
             if notifications.failed {
                 Text("iOS allows notifications, but Clef couldn’t finish setup. Open Clef again to retry.")
             } else {
-                Text("Alerts say “Reply ready” without showing your messages. Change this in Settings → Notifications → Clef.")
+                Text("Alerts can show the chat title and part of the reply. Choose when to show previews in Settings → Notifications → Clef → Show Previews.")
             }
         }
         .task { await notifications.refresh(connection) }

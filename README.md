@@ -76,7 +76,9 @@ Clef sends search queries to [Mwmbl](https://mwmbl.org/) and page URLs to [Jina 
 
 After your first successful send, iOS asks whether you want notifications. You can decline and keep chatting. Open **Settings → Reply notifications** to check the status on this device. Choose **Open Notification Settings** to change it. If Settings opens at the top level, choose **Notifications → Clef**.
 
-The official TestFlight app registers directly with the relay using Apple App Attest. Your server needs no Apple key or registration secret. An alert says **Reply ready**, not what you asked or what the agent said. Tap it to return to the chat. A reply that finishes before registration completes won't generate an alert.
+The official TestFlight app registers directly with the relay using Apple App Attest. Your server needs no Apple key or registration secret. Open the updated app once to enable encrypted previews. If you already allowed notifications, you don't need to grant permission again. Your phone shares a device-specific preview key with your own server over HTTPS. Your server encrypts the chat title and a short excerpt of the completed reply. Neither the relay nor Apple's push servers receive the text or key.
+
+Choose **Settings → Notifications → Clef → Show Previews** in iOS to control when text is visible. If a preview is unavailable, the alert says **Reply ready**. Tap it to return to the chat. A reply that finishes before registration completes won't generate an alert.
 
 ## Push relay on Railway
 
@@ -96,7 +98,7 @@ Set these variables on the relay only. Use the same values on all replicas.
 The app requests a short-lived challenge from `GET /v1/challenge` and signs it with the device token. For a manual test, use the following steps instead. Keep the registration token private. Do not put it in a distributed app. Never send a Clef server token or chat content to the relay.
 
 1. Send `POST /v1/handles` with the registration token as a bearer token and JSON `{"deviceToken":"<APNs token in hex>"}`. Save the returned `handle` as a secret. Renew it before `expiresAt` (Unix seconds, 30 days after registration).
-2. Send `POST /v1/notifications` with that handle as the bearer token and JSON `{"conversationId":"123"}`. The alert is always **Reply ready**. A 204 means Apple accepted the request, not that a device received it.
+2. Send `POST /v1/notifications` with that handle as the bearer token and JSON `{"conversationId":"123"}`. This test sends **Reply ready** without a preview. A 204 means Apple accepted the request, not that a device received it.
 
 Use `Content-Type: application/json`. Discard a rejected or expired handle (401 or 410). Respect `Retry-After` on 429 or 503. A lost connection can leave delivery uncertain.
 
@@ -112,4 +114,4 @@ Every request requires `Authorization: Bearer <token>`.
 6. `POST /v1/conversations` accepts `{}` with an `Idempotency-Key` header and returns a chat summary.
 7. `PATCH /v1/conversations/:id` accepts `{"title":"Trip planning"}` and returns the updated summary. Titles must fit on one line and use 1 to 80 UTF-16 code units.
 8. `GET /v1/permissions` returns `{"internet":false}` or `{"internet":true}`. Send `PATCH /v1/permissions` with exactly one Boolean field, `internet`, to change the setting. The response shows the new value.
-9. `PUT /v1/notifications` accepts `{"installation":"<UUID>","handle":"<encrypted handle>"}`. Set `handle` to `null` to stop notifications for that installation.
+9. `PUT /v1/notifications` accepts `{"installation":"<UUID>","handle":"<encrypted handle>"}`. The optional `previewKey` is a 32-byte key in Base64. Send it only to your Clef server. Set `handle` to `null` to stop notifications for that installation.

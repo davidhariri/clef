@@ -152,13 +152,13 @@ struct ChatAPI: Sendable {
         return chat
     }
 
-    static func subscribe(_ connection: Connection, installation: String, handle: String?) async throws {
+    static func subscribe(_ connection: Connection, installation: String, handle: String?, previewKey: Data? = nil) async throws {
         var request = request(connection, path: "v1/notifications")
         request.httpMethod = "PUT"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONSerialization.data(withJSONObject: [
-            "installation": installation, "handle": handle as Any? ?? NSNull()
-        ])
+        var body: [String: Any] = ["installation": installation, "handle": handle as Any? ?? NSNull()]
+        body["previewKey"] = previewKey?.base64EncodedString()
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
         let (_, response) = try await session.data(for: request)
         try check(response, expected: 204)

@@ -39,6 +39,7 @@ type Delivery = 204 | 410 | 429 | 502 | 503 | "apnsUnavailable";
 type Push = {
   token: string;
   conversationId: string;
+  preview: string | undefined;
   cancel?: () => void;
   finish: (status: Delivery) => void;
 };
@@ -162,9 +163,15 @@ export function apple(
     stream.end(
       JSON.stringify({
         aps: {
-          alert: "Reply ready",
+          alert: push.preview
+            ? {
+                body: "Reply ready",
+              }
+            : "Reply ready",
+          "mutable-content": push.preview ? 1 : undefined,
         },
         conversationId: push.conversationId,
+        preview: push.preview,
       }),
     );
   }
@@ -188,7 +195,7 @@ export function apple(
   }
 
   return {
-    send(token: string, conversationId: string): Promise<Delivery> {
+    send(token: string, conversationId: string, preview?: string): Promise<Delivery> {
       if (active + pending.length >= 128) {
         return Promise.resolve(503);
       }
@@ -198,6 +205,7 @@ export function apple(
         const push: Push = {
           token,
           conversationId,
+          preview,
           finish(status) {
             if (done) {
               return;

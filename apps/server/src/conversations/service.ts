@@ -11,6 +11,7 @@ import {
   automaticTitle,
   type ConversationSnapshot,
   createSnapshot,
+  messageText,
   type NerdMode,
   userContent,
 } from "./snapshot.ts";
@@ -95,7 +96,20 @@ export async function openConversations(options: ConversationOptions): Promise<C
 
   harness.resume();
 
-  return createConversations(harness, catalog, web, notifications(options.dataDirectory, harness));
+  const push = notifications(options.dataDirectory, harness, async (id, answer) => {
+    const record = await storage.entry(id, answer, BACKGROUND_CONTEXT);
+    const message = record?.entry.model?.[0];
+    if (message?.role !== "assistant" || message.stopReason === "toolUse") {
+      return;
+    }
+
+    return {
+      title: catalog.find(String(id))?.title || "New Chat",
+      body: messageText(message),
+    };
+  });
+
+  return createConversations(harness, catalog, web, push);
 }
 
 function createConversations(

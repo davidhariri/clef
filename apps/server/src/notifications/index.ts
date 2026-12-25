@@ -4,13 +4,14 @@ import { DatabaseSync } from "node:sqlite";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { Harness, Submission, SubmissionId } from "@earendil-works/pi-durable";
 import { HttpError, readJson, sendEmpty } from "../http/index.ts";
+import { encryptedPreview, type ReadPreview } from "./preview.ts";
 
 const relay = "https://push-relay-production-23060c6a.up.railway.app/v1/notifications";
 const installationPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
 export type Notifications = ReturnType<typeof notifications>;
 
-export function notifications(directory: string, harness: Harness) {
+export function notifications(directory: string, harness: Harness, readPreview: ReadPreview) {
   const db = new DatabaseSync(join(directory, "notifications.sqlite"));
   db.exec(`PRAGMA journal_mode=WAL;
   CREATE TABLE IF NOT EXISTS devices (
@@ -22,6 +23,10 @@ export function notifications(directory: string, harness: Harness) {
   DELETE FROM devices WHERE updated < unixepoch() - 2592000;
   DELETE FROM deliveries WHERE created < unixepoch() - 2592000;`);
 
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('devices') WHERE name = 'previewKey'").get()) {
+    db.exec("ALTER TABLE devices ADD COLUMN previewKey TEXT");
+  }
+
   const track = db.prepare(
     "INSERT OR IGNORE INTO deliveries (submission, installation) VALUES (?, ?)",
   );
@@ -29,10 +34,13 @@ export function notifications(directory: string, harness: Harness) {
     "UPDATE deliveries SET installation = NULL WHERE submission = ? AND installation IS NOT NULL",
   );
   const target = db.prepare(
-    "SELECT handle FROM devices JOIN deliveries USING (installation) WHERE submission = ?",
+    "SELECT installation, handle, previewKey FROM devices JOIN deliveries USING (installation) WHERE submission = ?",
   );
+  const registered = db.prepare("SELECT 1 FROM devices WHERE installation = ? AND handle = ?");
   const remove = db.prepare("DELETE FROM devices WHERE handle = ?");
-  const save = db.prepare("INSERT OR REPLACE INTO devices (installation, handle) VALUES (?, ?)");
+  const save = db.prepare(
+    "INSERT OR REPLACE INTO devices (installation, handle, previewKey) VALUES (?, ?, ?)",
+  );
   const forget = db.prepare("DELETE FROM devices WHERE installation = ?");
   let closed = false;
 
@@ -42,12 +50,36 @@ export function notifications(directory: string, harness: Harness) {
       return;
     }
 
-    const handle = target.get(submission.id)?.handle;
+    const device = target.get(submission.id);
+    const handle = device?.handle;
     const claimed = claim.run(submission.id).changes;
-    if (!claimed || result.status !== "done" || typeof handle !== "string") {
+    if (
+      !claimed ||
+      result.status !== "done" ||
+      result.type !== "input" ||
+      typeof handle !== "string"
+    ) {
       return;
     }
 
+    const preview =
+      typeof device?.previewKey === "string"
+        ? await encryptedPreview(
+            readPreview,
+            result.conversationId,
+            result.answer,
+            device.previewKey,
+          )
+        : undefined;
+
+    if (closed || !registered.get(device?.installation ?? null, handle)) {
+      return;
+    }
+
+    await send(handle, String(result.conversationId), preview);
+  }
+
+  async function send(handle: string, conversationId: string, preview: string | undefined) {
     const response = await fetch(relay, {
       method: "POST",
       headers: {
@@ -55,7 +87,8 @@ export function notifications(directory: string, harness: Harness) {
         "content-type": "application/json",
       },
       body: JSON.stringify({
-        conversationId: String(result.conversationId),
+        conversationId,
+        preview,
       }),
       redirect: "error",
       signal: AbortSignal.timeout(8000),
@@ -81,9 +114,9 @@ export function notifications(directory: string, harness: Harness) {
   }
 
   return {
-    register(installation: string, handle: string | null) {
+    register(installation: string, handle: string | null, previewKey: string | null) {
       if (handle) {
-        save.run(installation, handle);
+        save.run(installation, handle, previewKey);
       } else {
         forget.run(installation);
       }
@@ -139,7 +172,12 @@ export async function handleNotificationRequest(
     throw new HttpError(400, "invalid_handle", "Expected a push handle or null");
   }
 
-  push.register(installationID(installation), handle);
+  const key = "previewKey" in body ? body.previewKey : null;
+  if (key !== null && (typeof key !== "string" || !/^[A-Za-z0-9+/]{43}=$/.test(key))) {
+    throw new HttpError(400, "invalid_preview_key", "Expected a 32-byte preview key");
+  }
+
+  push.register(installationID(installation), handle, key);
   sendEmpty(response, 204);
   return true;
 }
