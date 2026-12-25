@@ -64,8 +64,13 @@ struct SettingsView: View {
                 }
             }
             .disabled(reconnecting)
-            Button(paused ? "Reconnect" : "Disconnect", action: toggleConnection)
-                .disabled(reconnecting)
+            if paused {
+                Button("Reconnect", action: toggleConnection)
+                    .disabled(reconnecting)
+            } else {
+                Button("Disconnect", action: toggleConnection)
+                    .tint(.red)
+            }
         } header: {
             Text("Server")
         } footer: {
