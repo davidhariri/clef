@@ -3,118 +3,86 @@ import SwiftUI
 import VisionKit
 
 struct ConnectionView: View {
-    var current: Connection?
-    var notice: ChatError?
+    var server: URL?
     let connected: (Connection) -> Void
-    @Environment(\.dismiss) private var dismiss
     @State private var address = ""
     @State private var token = ""
-    @State private var scannedAddress: String?
-    @Bindable private var preferences = Preferences.shared
     @State private var scanning = false
     @State private var checking = false
     @State private var error: String?
 
     var body: some View {
-        NavigationStack {
-            Form {
-                if let current {
-                    Section {
-                        ColorPicker("Tint color", selection: $preferences.tint.color, supportsOpacity: false)
-                    } footer: {
-                        Text("Tint color and Nerd Mode sync across your devices with iCloud.")
-                    }
-
-                    Section {
-                        NavigationLink("Custom instructions") {
-                            CustomInstructions(connection: current)
-                        }
-                    }
-
-                    NotificationSettings(connection: current)
-                    WebSettings(connection: current)
-                }
-
-                if DataScannerViewController.isSupported {
-                    Section {
-                        Button("Scan QR Code", systemImage: "qrcode.viewfinder") {
-                            scanning = true
-                        }
-                    } footer: {
-                        Text("Scan the code on your server computer to fill in both fields. If you use Tailscale, connect to it first.")
-                    }
-                }
-
+        Form {
+            if DataScannerViewController.isSupported {
                 Section {
-                    TextField("https://server.example.com", text: $address)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .keyboardType(.URL)
-                        .accessibilityLabel("Server address")
-                        .onChange(of: address) {
-                            if let scannedAddress, scannedAddress != address {
-                                token = ""
-                                self.scannedAddress = nil
-                            }
-                        }
-                    SecureField("Access token", text: $token)
-                        .privacySensitive()
-                } header: {
-                    Text("Server")
+                    Button("Scan QR Code", systemImage: "qrcode.viewfinder") {
+                        scanning = true
+                    }
                 } footer: {
+                    Text("Scan the code on your server computer to fill in both fields. If you use Tailscale, connect to it first.")
+                }
+            }
+
+            Section {
+                TextField("https://server.example.com", text: serverAddress)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.URL)
+                    .accessibilityLabel("Server address")
+                SecureField("Access token", text: $token)
+                    .privacySensitive()
+                    .accessibilityLabel("Access token")
+                    .onChange(of: token) { error = nil }
+            } header: {
+                Text("Server")
+            } footer: {
+                VStack(alignment: .leading, spacing: 8) {
+                    if server != nil {
+                        Text("Enter a token for this address. Clef checks the connection before replacing your saved details.")
+                    }
                     Text("Only connect to a server you trust. With iCloud Keychain on, Clef shares the last server address and token with new installs. Your other devices keep their connections.")
                 }
+            }
 
-                Section {
-                    Button(checking ? "Connecting…" : "Connect") {
-                        Task { await connect() }
-                    }
+            Section {
+                Button(checking ? "Connecting…" : "Connect") { checking = true }
                     .disabled(address.isEmpty || token.isEmpty)
-                } footer: {
-                    if let error = error ?? notice?.errorDescription {
-                        Text(error).foregroundStyle(.red)
+            } footer: {
+                if let error { Text(error).foregroundStyle(.red) }
+            }
+        }
+        .disabled(checking)
+        .navigationTitle(server == nil ? "Connect to Clef" : "Change Server or Token")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            if address.isEmpty { address = server?.absoluteString ?? "" }
+        }
+        .task(id: checking) {
+            if checking { await connect() }
+        }
+        .sheet(isPresented: $scanning) {
+            NavigationStack {
+                CodeScanner { value in
+                    scanning = false
+                    readCode(value)
+                }
+                .navigationTitle("Scan Clef QR Code")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") { scanning = false }
                     }
                 }
+            }
+        }
+    }
 
-                if current != nil {
-                    Section {
-                        Toggle("Nerd Mode", isOn: $preferences.nerdMode)
-                    } header: {
-                        Text("Advanced")
-                    } footer: {
-                        Text("Show tool calls, results, available thinking blocks, and token and cache usage.")
-                    }
-                }
-            }
-            .disabled(checking)
-            .navigationTitle(current == nil ? "Connect to Clef" : "Settings")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if current != nil {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { dismiss() }.disabled(checking)
-                    }
-                }
-            }
-            .interactiveDismissDisabled(checking)
-            .onAppear {
-                if address.isEmpty { address = current?.server.absoluteString ?? "" }
-            }
-            .sheet(isPresented: $scanning) {
-                NavigationStack {
-                    CodeScanner { value in
-                        scanning = false
-                        readCode(value)
-                    }
-                    .navigationTitle("Scan Clef QR Code")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Cancel") { scanning = false }
-                        }
-                    }
-                }
-            }
+    private var serverAddress: Binding<String> {
+        Binding { address } set: { value in
+            guard value != address else { return }
+            token = ""
+            error = nil
+            address = value
         }
     }
 
@@ -136,24 +104,22 @@ struct ConnectionView: View {
         }
 
         address = connection.server.absoluteString
-        scannedAddress = address
         token = connection.token
         error = nil
     }
 
     private func connect() async {
-        checking = true
         error = nil
         defer { checking = false }
 
         do {
             let connection = try Connection(address: address, token: token)
             _ = try await ChatAPI.conversations(connection)
+            try Task.checkCancellation()
             try connection.save()
             connected(connection)
-            if current != nil { dismiss() }
         } catch {
-            self.error = error.localizedDescription
+            if !Task.isCancelled { self.error = (error as? ChatError ?? .unavailable).errorDescription }
         }
     }
 }

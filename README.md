@@ -66,6 +66,8 @@ Each model call shows total input tokens, output tokens, and the percentage of i
 
 On a hardware keyboard, press Return to send or Shift-Return for a new line. Command-Return also sends. On the iPad onscreen keyboard, tap **Send**.
 
+In **Settings → Server**, check the connection status or choose **Change Server or Token**. Clef checks new details before replacing the saved connection. **Disconnect** pauses this device only. The address and token stay in Keychain so you can **Reconnect** without entering them again.
+
 ### Custom instructions
 
 Open **Settings → Custom instructions**, enter guidance for Clef, then tap **Save**. To remove it, tap **Clear** and then **Save**. Changes apply to the next model request in every existing and new chat on this server. They do not change a request already in progress.

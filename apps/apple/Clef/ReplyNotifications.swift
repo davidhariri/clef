@@ -9,6 +9,7 @@ final class ReplyNotifications {
     private var connection: Connection?
     private var token: Data?
     private var update: Task<Void, Never>?
+    private var subscription: Task<Void, Error>?
     private var readyUntil: TimeInterval = 0
     private var pendingRemoval = false
     private(set) var permission: UNAuthorizationStatus?
@@ -41,31 +42,42 @@ final class ReplyNotifications {
     }
 
     func sent() {
-        guard !asking, permission == nil || permission == .notDetermined else { return }
+        guard let current = connection, !asking, permission == nil || permission == .notDetermined else { return }
 
         asking = true
         Task {
             defer { asking = false }
-            if await center.notificationSettings().authorizationStatus == .notDetermined {
+            if await center.notificationSettings().authorizationStatus == .notDetermined, connection == current {
                 _ = try? await center.requestAuthorization(options: [.alert, .sound])
             }
 
-            if let connection { await refresh(connection) }
+            await refresh()
         }
     }
 
-    func refresh(_ current: Connection) async {
-        if current != connection {
-            update?.cancel()
-            update = nil
-            readyUntil = 0
-            failed = false
-            pendingRemoval = false
-            connection = current
-        }
+    func disconnect(_ current: Connection) {
+        connection = nil
+        visibleChat = nil
+        target = nil
+        update?.cancel()
+        update = nil
+        readyUntil = 0
+        failed = false
+        pendingRemoval = false
+        setSubscription(current, handle: nil)
+    }
+
+    func connect(_ current: Connection) async {
+        guard !Task.isCancelled, !Connection.paused else { return }
+        connection = current
+        await refresh()
+    }
+
+    func refresh() async {
+        guard let current = connection else { return }
 
         let status = await center.notificationSettings().authorizationStatus
-        guard current == connection else { return }
+        guard !Task.isCancelled, current == connection else { return }
 
         let previous = permission
         permission = status
@@ -77,7 +89,7 @@ final class ReplyNotifications {
             if previous != .denied { pendingRemoval = true }
             if pendingRemoval {
                 do {
-                    try await ChatAPI.subscribe(current, installation: id, handle: nil)
+                    try await setSubscription(current, handle: nil).value
                     if connection == current { pendingRemoval = false }
                 } catch {
                     return
@@ -90,6 +102,7 @@ final class ReplyNotifications {
     }
 
     func registered(_ value: Data) {
+        guard connection != nil else { return }
         if value != token {
             update?.cancel()
             update = nil
@@ -100,7 +113,17 @@ final class ReplyNotifications {
     }
 
     func registrationFailed() {
-        if permission != .denied { failed = true }
+        if connection != nil, permission != .denied { failed = true }
+    }
+
+    @discardableResult
+    private func setSubscription(_ current: Connection, handle: String?, previewKey: Data? = nil) -> Task<Void, Error> {
+        let task = Task { [subscription, id] in
+            _ = await subscription?.result
+            try await ChatAPI.subscribe(current, installation: id, handle: handle, previewKey: previewKey)
+        }
+        subscription = task
+        return task
     }
 
     private func subscribe() {
@@ -113,7 +136,7 @@ final class ReplyNotifications {
                 let handle = try await PushRelay.shared.register(token)
                 try Task.checkCancellation()
                 let key = try? PreviewKey.register(connection, installation: id)
-                try await ChatAPI.subscribe(connection, installation: id, handle: handle.handle, previewKey: key)
+                try await setSubscription(connection, handle: handle.handle, previewKey: key).value
                 try Task.checkCancellation()
                 readyUntil = key == nil ? 0 : handle.expiresAt
                 failed = false
@@ -144,7 +167,7 @@ final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCen
     ) {
         let id = notification.request.content.userInfo["conversationId"] as? String
         Task { @MainActor in
-            complete(ReplyNotifications.shared.visibleChat == id ? [] : [.banner, .list])
+            complete(Connection.paused || ReplyNotifications.shared.visibleChat == id ? [] : [.banner, .list])
         }
     }
 
@@ -155,14 +178,13 @@ final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCen
         let opened = response.actionIdentifier == UNNotificationDefaultActionIdentifier
         let id = response.notification.request.content.userInfo["conversationId"] as? String
         Task { @MainActor in
-            if opened, let id { ReplyNotifications.shared.target = id }
+            if opened, !Connection.paused, let id { ReplyNotifications.shared.target = id }
             complete()
         }
     }
 }
 
 struct NotificationSettings: View {
-    let connection: Connection
     private let notifications = ReplyNotifications.shared
 
     var body: some View {
@@ -180,6 +202,6 @@ struct NotificationSettings: View {
                 Text("Alerts can show the chat title and part of the reply. Choose when to show previews in Settings → Notifications → Clef → Show Previews.")
             }
         }
-        .task { await notifications.refresh(connection) }
+        .task { await notifications.refresh() }
     }
 }

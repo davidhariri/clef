@@ -39,7 +39,7 @@ enum ChatError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalidAddress: "Enter the HTTPS address of your Clef server."
-        case .unauthorized: "Check the access token in Settings."
+        case .unauthorized: "Check the access token for this server."
         case .unavailable: "Can’t reach Clef. Check your connection."
         case .keychain: "Couldn’t save the connection in Keychain."
         case .tooLong: "This message is too long. Try a shorter one."

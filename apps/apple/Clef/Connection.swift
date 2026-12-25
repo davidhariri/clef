@@ -1,6 +1,9 @@
 import Foundation
 
 struct Connection: Codable, Equatable, Sendable {
+    static let pauseKey = "connectionPaused"
+    static var paused: Bool { UserDefaults.standard.bool(forKey: pauseKey) }
+
     let server: URL
     let token: String
 
@@ -22,6 +25,7 @@ struct Connection: Codable, Equatable, Sendable {
     static func saved() -> Connection? {
         do {
             let local = try read(.device)
+            if paused { return local?.connection }
             if let local, UserDefaults.standard.bool(forKey: "connectionPinned") {
                 return local.connection
             }
@@ -48,7 +52,7 @@ struct Connection: Codable, Equatable, Sendable {
     }
 
     func remember() async {
-        guard !Task.isCancelled, (try? Self.read(.lastUsed))?.connection != self else { return }
+        guard !Task.isCancelled, !Self.paused, (try? Self.read(.lastUsed))?.connection != self else { return }
 
         try? KeychainItem.lastUsed.write(JSONEncoder().encode(self))
     }

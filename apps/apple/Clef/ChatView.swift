@@ -4,6 +4,7 @@ private let minimumReplyHeight: CGFloat = 40
 
 struct ChatView: View {
     let connection: Connection
+    @Binding var paused: Bool
     let connected: (Connection) -> Void
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -25,54 +26,40 @@ struct ChatView: View {
     @State private var api: ChatAPI?
     @State private var connectionError: ChatError?
     @State private var responding = false
+    @State private var reconnecting = false
 
     var body: some View {
-        let title = current?.name ?? "Clef"
+        ZStack {
+            if !paused || current != nil {
+                chats
+                    .opacity(paused ? 0 : 1)
+                    .disabled(paused)
+                    .accessibilityHidden(paused)
+            }
 
-        NavigationSplitView(columnVisibility: $columns, preferredCompactColumn: $compactColumn) {
-            ChatsView(connection: connection, current: current, lastMessageID: messages.last(where: \.isChat)?.id, select: select)
-                .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 400)
-        } detail: {
-            conversation
-                .navigationTitle(title)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .principal) {
-                        Text(verbatim: title)
-                            .font(.headline)
-                            .lineLimit(1)
-                            .accessibilityAddTraits(.isHeader)
-                            .padding(.horizontal, 30)
-                            .overlay(alignment: .trailing) { activity.frame(width: 22) }
-                    }
-
-                    ToolbarItem(placement: .primaryAction) {
-                        Button("Settings", systemImage: "gearshape") { settings = true }
-                    }
-                }
-                .sheet(item: $activityDetail) { detail in
-                    if let message = messages.first(where: { $0.id == detail.id }) {
-                        ActivitySheet(title: detail.title, message: message)
-                    }
-                }
-                .sheet(isPresented: $settings) {
-                    ConnectionView(current: connection, notice: connectionError, connected: connected)
-                }
+            if paused { disconnected }
         }
-        .navigationSplitViewStyle(.balanced)
+        .sheet(isPresented: $settings) {
+            SettingsView(connection: connection, status: status, notice: connectionError,
+                         paused: paused, reconnecting: reconnecting, toggleConnection: toggleConnection,
+                         connected: connected)
+        }
+        .task(id: reconnecting) {
+            if reconnecting { await reconnect() }
+        }
         .tint(tint.accent(in: scheme))
         .task(id: api != nil) {
             if api != nil { await connection.remember() }
         }
-        .task(id: phase) {
-            if phase == .active { await notifications.refresh(connection) }
+        .task(id: active) {
+            if active { await notifications.connect(connection) }
         }
-        .onChange(of: current?.id, initial: true) {
-            notifications.visibleChat = current?.id
+        .onChange(of: paused ? nil : current?.id, initial: true) { _, id in
+            notifications.visibleChat = id
         }
-        .task(id: phase == .active ? notifications.target : nil) {
-            guard phase == .active, let id = notifications.target else { return }
-            guard let chats = try? await ChatAPI.conversations(connection), !Task.isCancelled else { return }
+        .task(id: active ? notifications.target : nil) {
+            guard active, let id = notifications.target else { return }
+            guard let chats = try? await ChatAPI.conversations(connection), !Task.isCancelled, !paused else { return }
 
             notifications.target = nil
             guard let chat = chats.first(where: { $0.id == id }) else { return }
@@ -87,10 +74,106 @@ struct ChatView: View {
                 messages.removeAll { !$0.isChat }
             }
         }
-        .task(id: Stream(chat: current?.id, active: phase == .active, nerdMode: nerdMode)) {
-            guard phase == .active else { return }
+        .task(id: Stream(chat: current?.id, active: active, nerdMode: nerdMode)) {
+            guard active else {
+                api = nil
+                return
+            }
+
             await listen(nerdMode: nerdMode)
         }
+    }
+
+    private var active: Bool { !paused && phase == .active }
+
+    private var disconnected: some View {
+        NavigationStack {
+            ContentUnavailableView {
+                Label("Disconnected", systemImage: "network.slash")
+            } description: {
+                Text(connectionError?.errorDescription ?? connection.server.absoluteString)
+            } actions: {
+                Button(reconnecting ? "Reconnecting…" : "Reconnect", action: toggleConnection)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(reconnecting)
+            }
+            .toolbar { settingsButton }
+        }
+    }
+
+    private var settingsButton: some ToolbarContent {
+        ToolbarItem(placement: .primaryAction) {
+            Button("Settings", systemImage: "gearshape") { settings = true }
+        }
+    }
+
+    private var status: String {
+        if reconnecting { return "Reconnecting…" }
+        if paused { return "Disconnected" }
+        if connectionError == .unauthorized { return "Access denied" }
+        if connectionError != nil { return "Retrying…" }
+        if active, api != nil { return "Connected" }
+        return messages.isEmpty ? "Connecting…" : "Reconnecting…"
+    }
+
+    private func toggleConnection() {
+        connectionError = nil
+        if paused {
+            reconnecting = true
+        } else {
+            paused = true
+            api = nil
+            notifications.disconnect(connection)
+        }
+    }
+
+    private func reconnect() async {
+        defer { reconnecting = false }
+
+        do {
+            let chats = try await ChatAPI.conversations(connection)
+            try Task.checkCancellation()
+            if let current, !chats.contains(where: { $0.id == current.id }) { throw ChatError.unavailable }
+
+            if current == nil { current = chats.first }
+            paused = false
+        } catch {
+            if !Task.isCancelled { connectionError = error as? ChatError ?? .unavailable }
+        }
+    }
+
+    private var chats: some View {
+        let title = current?.name ?? "Clef"
+
+        return NavigationSplitView(columnVisibility: $columns, preferredCompactColumn: $compactColumn) {
+            if !paused {
+                ChatsView(connection: connection, current: current, lastMessageID: messages.last(where: \.isChat)?.id, select: select)
+                    .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 400)
+            }
+        } detail: {
+            conversation
+                .accessibilityHidden(paused)
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .principal) {
+                        Text(verbatim: title)
+                            .font(.headline)
+                            .lineLimit(1)
+                            .accessibilityAddTraits(.isHeader)
+                            .padding(.horizontal, 30)
+                            .overlay(alignment: .trailing) { activity.frame(width: 22) }
+                    }
+
+                    settingsButton
+                }
+                .sheet(item: $activityDetail) { detail in
+                    if let message = messages.first(where: { $0.id == detail.id }) {
+                        ActivitySheet(title: detail.title, message: message)
+                    }
+                }
+        }
+        .navigationSplitViewStyle(.balanced)
     }
 
     private struct Stream: Equatable {
@@ -106,7 +189,7 @@ struct ChatView: View {
                 Image(systemName: "exclamationmark.triangle")
             }
             .accessibilityLabel("Check access token in Settings")
-        } else if api == nil {
+        } else if api == nil && !paused {
             ProgressView()
                 .controlSize(.small)
                 .accessibilityLabel(messages.isEmpty ? "Connecting" : "Reconnecting")
@@ -181,16 +264,22 @@ struct ChatView: View {
         return .asymmetric(insertion: arrival, removal: .opacity)
     }
 
+    @ViewBuilder
     private var composer: some View {
-        MessageComposer(draft: draft, api: api, responding: responding, tint: tint)
-            .id(ObjectIdentifier(draft))
-            .frame(maxWidth: readingWidth)
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
+        if paused {
+            Color.clear.frame(height: composerHeight)
+        } else {
+            MessageComposer(draft: draft, api: api, responding: responding, tint: tint)
+                .id(ObjectIdentifier(draft))
+                .frame(maxWidth: readingWidth)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+        }
     }
 
     private func select(_ chat: Conversation, created: Bool) {
+        guard !paused else { return }
         compactColumn = .detail
         guard chat.id != current?.id else {
             current = chat
@@ -226,27 +315,27 @@ struct ChatView: View {
         connectionError = nil
         var delay = 1
 
-        while !Task.isCancelled {
+        while !Task.isCancelled, !paused {
             do {
                 guard let id = current?.id else {
                     let chats = try await ChatAPI.conversations(connection)
-                    try Task.checkCancellation()
+                    guard !Task.isCancelled, !paused else { return }
                     current = chats.first
                     return
                 }
 
                 let client = ChatAPI(connection: connection, id: id)
                 try await client.listen(nerdMode: nerdMode) { snapshot in
-                    guard !Task.isCancelled, current?.id == id, self.nerdMode == nerdMode else { return }
+                    guard !Task.isCancelled, !paused, current?.id == id, self.nerdMode == nerdMode else { return }
 
                     delay = 1
                     receive(snapshot, from: client)
                 }
             } catch {
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, !paused else { return }
 
                 api = nil
-                connectionError = error as? ChatError
+                connectionError = error as? ChatError ?? .unavailable
                 try? await Task.sleep(for: .seconds(delay))
                 delay = min(delay * 2, 15)
             }
