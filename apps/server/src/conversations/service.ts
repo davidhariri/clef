@@ -1,10 +1,9 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import { createModels } from "@earendil-works/pi-ai/models";
-import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 import { type Conversation, createRegistry, Harness } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
+import { selectModel } from "./model.ts";
 import { type ConversationSnapshot, createSnapshot } from "./snapshot.ts";
 
 export type ConversationSummary = {
@@ -36,12 +35,8 @@ export async function openConversations(options: ConversationOptions): Promise<C
     mode: 0o700,
   });
 
-  const models = createModels();
-  models.setProvider(openaiProvider());
-
-  if (models.getModel("openai", options.modelId) === undefined) {
-    throw new Error(`Unknown OpenAI model: ${options.modelId}`);
-  }
+  const { models, model } = selectModel(options.modelId);
+  const instructions = "You are Clef. Answer clearly and concisely.";
 
   const storage = await openNodeSqliteStorage(join(options.dataDirectory, "conversations.sqlite"));
   const harness = await Harness.open(
@@ -52,26 +47,21 @@ export async function openConversations(options: ConversationOptions): Promise<C
     },
     BACKGROUND_CONTEXT,
   );
+  const agent = {
+    model,
+    instructions,
+  };
   const root = await harness.root(BACKGROUND_CONTEXT, {
-    agent: {
-      model: {
-        provider: "openai",
-        modelId: options.modelId,
-      },
-    },
+    agent,
   });
-  const agent = await root.agent(BACKGROUND_CONTEXT);
+  const current = await root.agent(BACKGROUND_CONTEXT);
 
-  if (agent.model?.provider !== "openai" || agent.model.modelId !== options.modelId) {
-    await root.configure(
-      {
-        model: {
-          provider: "openai",
-          modelId: options.modelId,
-        },
-      },
-      BACKGROUND_CONTEXT,
-    );
+  if (
+    current.model?.provider !== model.provider ||
+    current.model.modelId !== model.modelId ||
+    current.instructions !== instructions
+  ) {
+    await root.configure(agent, BACKGROUND_CONTEXT);
   }
 
   harness.resume();

@@ -84,7 +84,7 @@ The server owns:
 - Push notification handles.
 - User-approved files and workspace data.
 
-The server does not depend on Clef-operated hosting. The basic server reads an OpenAI API key from its process environment and does not persist it. Encrypted provider credential storage is planned.
+The server does not depend on Clef-operated hosting. It loads only the selected provider: OpenAI or Ollama on the host computer. For OpenAI, the server reads the API key from its process environment and does not save it. Encrypted provider credential storage is planned.
 
 ## Apple app
 

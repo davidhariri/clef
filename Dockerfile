@@ -3,6 +3,7 @@ FROM oven/bun:1.5.0-slim
 ENV NODE_ENV=production
 ENV CLEF_HOME=/data
 ENV CLEF_HOST=0.0.0.0
+ENV CLEF_OLLAMA_HOST=host.docker.internal
 
 WORKDIR /app
 

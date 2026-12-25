@@ -24,6 +24,8 @@ On first start, Clef creates `config.env` with default settings. Edit `CLEF_HOST
 
 If you used the previous default directory, stop Clef and set `CLEF_HOME="$HOME/.clef"` to keep your history. To use the new location, move the old directory there while Clef is stopped. Do not overwrite an existing directory.
 
+To use Ollama instead of OpenAI, set `CLEF_MODEL=ollama/<model>` in `config.env`. Replace `<model>` with an installed model name from `ollama list`. Restart Clef. Omit `OPENAI_API_KEY`. Clef connects to Ollama on port `11434` and does not fall back to OpenAI.
+
 Use `bun run dev` to restart the server when source files change.
 
 ## Run with Docker
@@ -37,6 +39,8 @@ docker run --rm \
   -e OPENAI_API_KEY \
   clef
 ```
+
+For Ollama, replace `-e OPENAI_API_KEY` with `-e CLEF_MODEL=ollama/llama3.2` and use your installed model name. The container must be able to reach Ollama at `host.docker.internal:11434`.
 
 ## Chat API
 
