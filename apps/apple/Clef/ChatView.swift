@@ -111,8 +111,9 @@ struct ChatView: View {
             .padding(.horizontal)
             .padding(.vertical, 8)
         }
-        .id(messages.first?.id)
         .defaultScrollAnchor(.bottom)
+        .modifier(TranscriptLift())
+        .id(messages.first?.id)
         .scrollDismissesKeyboard(.interactively)
     }
 
@@ -200,6 +201,54 @@ struct ChatView: View {
                 connectionError = error as? ChatError
                 try? await Task.sleep(for: .seconds(delay))
                 delay = min(delay * 2, 15)
+            }
+        }
+    }
+}
+
+private struct TranscriptLift: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var position = ScrollPosition(edge: .bottom)
+    @State private var offset = ScrollOffset()
+    @State private var lift: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .scrollPosition($position)
+            .modifier(AnimatedLift(lift: lift, offset: offset, position: $position))
+            .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { old, new in
+                offset.y = new.contentOffset.y + new.contentInsets.top
+
+                let amount = old.containerSize.height - new.containerSize.height
+                let bottom = old.contentOffset.y + old.contentInsets.top + old.containerSize.height
+                guard amount > 0.5, bottom < old.contentSize.height - 0.5,
+                      old.containerSize.width == new.containerSize.width else { return }
+
+                if #available(iOS 26, *), !reduceMotion {
+                    withAnimation(.smooth(duration: 0.22)) { lift += amount }
+                } else {
+                    Task { @MainActor in position.scrollTo(y: offset.y + amount) }
+                }
+            }
+    }
+
+    private final class ScrollOffset {
+        var y: CGFloat = 0
+    }
+
+    private struct AnimatedLift: ViewModifier, Animatable {
+        var lift: CGFloat
+        let offset: ScrollOffset
+        @Binding var position: ScrollPosition
+
+        nonisolated var animatableData: CGFloat {
+            get { lift }
+            set { lift = newValue }
+        }
+
+        func body(content: Content) -> some View {
+            content.onChange(of: lift) { old, new in
+                position.scrollTo(y: offset.y + new - old)
             }
         }
     }
