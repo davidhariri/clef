@@ -42,6 +42,18 @@ docker run --rm \
 
 For Ollama, replace `-e OPENAI_API_KEY` with `-e CLEF_MODEL=ollama/llama3.2` and use your installed model name. The container must be able to reach Ollama at `host.docker.internal:11434`.
 
+## Connect an iPhone
+
+Open `apps/apple/Clef.xcodeproj` in Xcode. Select a signing team and a unique bundle ID. Run Clef on an iPhone with iOS 18 or later.
+
+Use a trusted HTTPS address that your phone can reach. For example, with both devices on the same Tailscale network, run `tailscale serve --bg --https=8443 http://127.0.0.1:8787` on the server. Enter the resulting HTTPS address and the server's `CLEF_TOKEN` in Clef.
+
+Alternatively, generate a QR code offline with this JSON format. Tap **Scan QR Code**, check the address, then tap **Connect**. Anyone who can read the code has the token. Never use an online QR generator or share the code.
+
+```json
+{ "server": "https://clef.example.com", "token": "replace-with-your-private-access-token" }
+```
+
 ## Chat API
 
 Every request requires `Authorization: Bearer <token>`.

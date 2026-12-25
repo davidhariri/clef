@@ -90,22 +90,11 @@ The server does not depend on Clef-operated hosting. It loads only the selected 
 
 The Apple app is a thin client. It owns no agent loop and no canonical conversation database.
 
-It stores only:
+The iPhone app accepts a server address and a client token. The user can enter the values or scan a QR code. The app saves both values in Keychain on the device.
 
-- Server URL.
-- Revocable client token in Keychain.
-- Push registration state.
-- Temporary UI state and caches.
+The app opens one conversation. It sends text and receives snapshots while the app is active. It shows a typing indicator during a reply. It does not show partial text.
 
-The first version includes:
-
-- Connect to a server.
-- Conversation list.
-- Create and open conversations.
-- Send and stream messages.
-- Stop a reply.
-- Approve or deny tool actions.
-- Receive a generic reply-ready push.
+Conversation selection, tool approval, cancellation, and push notifications are planned.
 
 When the app reconnects, it requests a complete server snapshot. It does not try to repair state from a partial local transcript.
 

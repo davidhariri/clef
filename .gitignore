@@ -4,6 +4,10 @@ coverage/
 .env
 config.env
 .DS_Store
+xcuserdata/
+DerivedData/
+*.xcarchive/
+*.ipa
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
