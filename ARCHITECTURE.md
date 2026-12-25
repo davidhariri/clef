@@ -94,7 +94,7 @@ One SwiftUI target supports iPhone, iPhone Duo, and iPad. The system places the 
 
 After a successful connection, the app saves a separate copy in iCloud Keychain if available. A new installation can copy this connection to its own Keychain item. A change to the shared copy does not change an existing installation.
 
-The app opens one conversation. It sends text and receives snapshots while the app is active. It shows a typing indicator during a reply. It does not show partial text.
+The app opens one conversation. It sends text and receives snapshots while the app is active. The navigation bar shows connection and typing indicators. The transcript shows only messages. It does not show partial text.
 
 Conversation selection, tool approval, cancellation, and push notifications are planned.
 

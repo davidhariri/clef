@@ -53,6 +53,7 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing system boundaries.
 
 ## Performance
 
+- Keep the transcript for messages only. New messages move the conversation up. Temporary indicators and errors must not push messages down when they disappear.
 - Treat performance as a product requirement. Keep startup fast, idle memory low, and chat responsive as history grows.
 - For changes that can affect performance, compare the relevant measurements before and after on the same machine and workload. Check time to first visible text for streaming changes.
 - Report regressions and tradeoffs. Fix unnecessary work before adding caches, dependencies, or more infrastructure. Do not trade correctness, durability, or security for speed.

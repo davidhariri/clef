@@ -56,6 +56,8 @@ Alternatively, generate a QR code offline with this JSON format. Tap **Scan QR C
 
 Clef saves the server address and token in Keychain. With iCloud Keychain on, a new install can use the last working connection from another device on the same Apple Account. Open the updated app on the connected device first. Changing the connection on one device does not switch your other devices. Each device still needs network access to the server.
 
+Open **Settings** in the conversation to choose a tint color for outgoing messages, the send button, and controls. Each device keeps its own color.
+
 On a hardware keyboard, press Return to send or Shift-Return for a new line. Command-Return also sends. On the iPad onscreen keyboard, tap **Send**.
 
 ## Chat API

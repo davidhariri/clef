@@ -4,6 +4,8 @@ import VisionKit
 
 struct ConnectionView: View {
     var current: Connection?
+    var tint: Binding<Color>?
+    var notice: ChatError?
     let connected: (Connection) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var address = ""
@@ -16,6 +18,12 @@ struct ConnectionView: View {
     var body: some View {
         NavigationStack {
             Form {
+                if let tint {
+                    Section {
+                        ColorPicker("Tint color", selection: tint, supportsOpacity: false)
+                    }
+                }
+
                 if DataScannerViewController.isSupported {
                     Section {
                         Button("Scan QR Code", systemImage: "qrcode.viewfinder") {
@@ -52,18 +60,18 @@ struct ConnectionView: View {
                     }
                     .disabled(address.isEmpty || token.isEmpty)
                 } footer: {
-                    if let error {
+                    if let error = error ?? notice?.errorDescription {
                         Text(error).foregroundStyle(.red)
                     }
                 }
             }
             .disabled(checking)
-            .navigationTitle(current == nil ? "Connect to Clef" : "Connection")
+            .navigationTitle(current == nil ? "Connect to Clef" : "Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if current != nil {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") { dismiss() }.disabled(checking)
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }.disabled(checking)
                     }
                 }
             }

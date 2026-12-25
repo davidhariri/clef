@@ -7,11 +7,13 @@ struct ChatView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.layoutDirection) private var direction
     @ScaledMetric(relativeTo: .body) private var readingWidth = 720
+    @Environment(\.colorScheme) private var scheme
+    @AppStorage("chatTint") private var tint = ChatTint.blue
     @State private var composerHeight: CGFloat = 0
     @State private var settings = false
     @State private var messages: [Snapshot.Message] = []
     @State private var api: ChatAPI?
-    @State private var status: String?
+    @State private var connectionError: ChatError?
     @State private var responding = false
 
     var body: some View {
@@ -20,20 +22,45 @@ struct ChatView: View {
                 .navigationTitle("Clef")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
+                    ToolbarItem(placement: .principal) {
+                        Text("Clef")
+                            .font(.headline)
+                            .accessibilityAddTraits(.isHeader)
+                            .padding(.horizontal, 30)
+                            .overlay(alignment: .trailing) { activity.frame(width: 22) }
+                    }
+
                     ToolbarItem(placement: .primaryAction) {
-                        Button("Connection", systemImage: "gearshape") { settings = true }
+                        Button("Settings", systemImage: "gearshape") { settings = true }
                     }
                 }
                 .sheet(isPresented: $settings) {
-                    ConnectionView(current: connection, connected: connected)
+                    ConnectionView(current: connection, tint: $tint.color, notice: connectionError, connected: connected)
                 }
         }
+        .tint(tint.accent(in: scheme))
         .task(id: api != nil) {
             if api != nil { await connection.remember() }
         }
         .task(id: phase == .active) {
             guard phase == .active else { return }
             await listen()
+        }
+    }
+
+    @ViewBuilder
+    private var activity: some View {
+        if connectionError == .unauthorized {
+            Button { settings = true } label: {
+                Image(systemName: "exclamationmark.triangle")
+            }
+            .accessibilityLabel("Check access token in Settings")
+        } else if api == nil {
+            ProgressView()
+                .controlSize(.small)
+                .accessibilityLabel(messages.isEmpty ? "Connecting" : "Reconnecting")
+        } else if responding {
+            TypingIndicator()
         }
     }
 
@@ -60,32 +87,20 @@ struct ChatView: View {
     }
 
     private var transcript: some View {
-        ScrollViewReader { reader in
-            ScrollView {
-                LazyVStack(spacing: 10) {
-                    ForEach(messages) { message in
-                        Bubble(message: message)
-                            .transition(entrance(outgoing: message.role == "user"))
-                    }
-
-                    if responding {
-                        TypingIndicator()
-                            .transition(.asymmetric(insertion: .opacity.animation(movement?.delay(0.1)), removal: .opacity))
-                    }
-
-                    Color.clear.frame(height: 1).id("bottom")
+        ScrollView {
+            LazyVStack(spacing: 10) {
+                ForEach(messages) { message in
+                    Bubble(message: message, tint: tint)
+                        .transition(entrance(outgoing: message.role == "user"))
                 }
-                .frame(maxWidth: readingWidth)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal)
-                .padding(.vertical, 8)
             }
-            .defaultScrollAnchor(.bottom)
-            .scrollDismissesKeyboard(.interactively)
-            .onChange(of: responding ? "typing" : messages.last?.id) {
-                reader.scrollTo("bottom", anchor: .bottom)
-            }
+            .frame(maxWidth: readingWidth)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal)
+            .padding(.vertical, 8)
         }
+        .defaultScrollAnchor(.bottom)
+        .scrollDismissesKeyboard(.interactively)
     }
 
     private var movement: Animation? {
@@ -104,7 +119,7 @@ struct ChatView: View {
     }
 
     private var composer: some View {
-        MessageComposer(api: api, status: status, responding: responding)
+        MessageComposer(api: api, responding: responding, tint: tint)
             .frame(maxWidth: readingWidth)
             .frame(maxWidth: .infinity)
             .padding(.horizontal, 14)
@@ -113,7 +128,7 @@ struct ChatView: View {
 
     private func listen() async {
         api = nil
-        status = "Connecting…"
+        connectionError = nil
         var delay = 1
 
         while !Task.isCancelled {
@@ -126,7 +141,7 @@ struct ChatView: View {
                     let animation = api == nil ? nil : movement
                     if api == nil {
                         api = client
-                        status = nil
+                        connectionError = nil
                     }
 
                     withAnimation(animation) {
@@ -139,7 +154,7 @@ struct ChatView: View {
 
                 api = nil
                 responding = false
-                status = (error as? ChatError)?.errorDescription ?? "Reconnecting…"
+                connectionError = error as? ChatError
                 try? await Task.sleep(for: .seconds(delay))
                 delay = min(delay * 2, 15)
             }
@@ -147,20 +162,16 @@ struct ChatView: View {
     }
 }
 
-extension Color {
-    static let sendBlue = Color(red: 0.02, green: 0.38, blue: 0.83)
-}
-
 private struct TypingIndicator: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pulse = false
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 3) {
             ForEach(0..<3) { index in
                 Circle()
                     .fill(.secondary)
-                    .frame(width: 7, height: 7)
+                    .frame(width: 5, height: 5)
                     .opacity(pulse || reduceMotion ? 1 : 0.42)
                     .animation(
                         reduceMotion ? nil : .easeInOut(duration: 0.48).repeatForever().delay(0.14 * Double(index)),
@@ -169,17 +180,14 @@ private struct TypingIndicator: View {
             }
         }
         .onChange(of: reduceMotion, initial: true) { pulse = !reduceMotion }
-        .padding(.horizontal, 14)
-        .frame(minHeight: 40)
-        .background(Color(.systemGray6), in: Capsule())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Clef is typing")
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
 private struct Bubble: View {
     let message: Snapshot.Message
+    let tint: ChatTint
 
     var body: some View {
         let outgoing = message.role == "user"
@@ -195,9 +203,9 @@ private struct Bubble: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .foregroundStyle(outgoing ? Color.white : .primary)
+        .foregroundStyle(outgoing ? tint.foreground : .primary)
         .background(
-            outgoing ? Color.sendBlue : Color(.systemGray6),
+            outgoing ? tint.color : Color(.systemGray6),
             in: RoundedRectangle(cornerRadius: 20, style: .continuous)
         )
         .accessibilityElement(children: .combine)

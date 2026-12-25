@@ -2,8 +2,8 @@ import SwiftUI
 
 struct MessageComposer: View {
     let api: ChatAPI?
-    let status: String?
     let responding: Bool
+    let tint: ChatTint
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var sending = false
@@ -14,44 +14,46 @@ struct MessageComposer: View {
     var body: some View {
         let enabled = canSend
 
-        VStack(spacing: 8) {
-            if let note = sendError ?? status {
-                Text(note).font(.footnote).foregroundStyle(.secondary)
-            }
-
-            HStack(alignment: .bottom, spacing: 2) {
-                MessageField(text: input, submit: submit)
-                    .overlay(alignment: .topLeading) {
-                        if input.wrappedValue.isEmpty {
-                            Text("Message").foregroundStyle(Color(.placeholderText))
-                                .allowsHitTesting(false)
-                                .accessibilityHidden(true)
-                        }
+        HStack(alignment: .bottom, spacing: 2) {
+            MessageField(text: input, submit: submit)
+                .overlay(alignment: .topLeading) {
+                    if input.wrappedValue.isEmpty {
+                        Text("Message").foregroundStyle(Color(.placeholderText))
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
                     }
-                    .padding(.vertical, 11)
-                    .animation(reduceMotion ? nil : .smooth(duration: 0.22), value: sending)
-
-                Button(action: submit) {
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundStyle(enabled ? Color.white : Color(.secondaryLabel))
-                        .frame(width: 36, height: 36)
-                        .background(enabled ? Color.sendBlue : Color(.quaternarySystemFill), in: Circle())
-                        .animation(reduceMotion ? nil : .smooth(duration: 0.18)) { button in
-                            button.scaleEffect(enabled || reduceMotion ? 1 : 0.9)
-                        }
-                        .frame(width: 44, height: 44)
-                        .contentShape(Circle())
                 }
-                .buttonStyle(SendPress())
-                .accessibilityLabel("Send")
-                .keyboardShortcut(.return, modifiers: .command)
-                .disabled(!enabled)
+                .padding(.vertical, 11)
+                .animation(reduceMotion ? nil : .smooth(duration: 0.22), value: sending)
+
+            Button(action: submit) {
+                Image(systemName: "arrow.up")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(enabled ? tint.foreground : Color(.secondaryLabel))
+                    .frame(width: 36, height: 36)
+                    .modifier(SendSurface(tint: enabled ? tint.color : nil))
+                    .animation(reduceMotion ? nil : .smooth(duration: 0.18)) { button in
+                        button.scaleEffect(enabled || reduceMotion ? 1 : 0.9)
+                    }
+                    .frame(width: 44, height: 44)
+                    .contentShape(Circle())
             }
-            .padding(.leading, 17)
-            .padding(.trailing, 3)
-            .padding(.vertical, 3)
-            .modifier(ComposerSurface())
+            .buttonStyle(SendPress())
+            .accessibilityLabel("Send")
+            .keyboardShortcut(.return, modifiers: .command)
+            .disabled(!enabled)
+        }
+        .padding(.leading, 17)
+        .padding(.trailing, 3)
+        .padding(.vertical, 3)
+        .modifier(ComposerSurface())
+        .alert("Couldn’t send message", isPresented: Binding(
+            get: { sendError != nil },
+            set: { if !$0 { sendError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(sendError ?? "")
         }
     }
 
@@ -173,6 +175,35 @@ private struct ComposerSurface: ViewModifier {
             content
                 .background(.regularMaterial, in: shape)
                 .overlay(shape.strokeBorder(.quaternary))
+        }
+    }
+}
+
+private struct SendSurface: ViewModifier {
+    let tint: Color?
+
+    func body(content: Content) -> some View {
+        surface(content)
+            .overlay {
+                Circle().fill(
+                    LinearGradient(
+                        colors: [.white.opacity(0.26), .clear, .black.opacity(0.08)],
+                        startPoint: .top, endPoint: .bottom
+                    )
+                )
+                .allowsHitTesting(false)
+            }
+    }
+
+    @ViewBuilder
+    private func surface(_ content: Content) -> some View {
+        if #available(iOS 26, *) {
+            content.glassEffect(.regular.tint(tint).interactive(tint != nil), in: Circle())
+        } else {
+            content
+                .background((tint ?? Color(.quaternarySystemFill)).opacity(0.94), in: Circle())
+                .background(.regularMaterial, in: Circle())
+                .overlay(Circle().strokeBorder(.white.opacity(0.3)))
         }
     }
 }
