@@ -1,0 +1,169 @@
+import SwiftUI
+
+struct ChatsView: View {
+    let connection: Connection
+    let current: Conversation?
+    let lastMessageID: String?
+    let select: (Conversation, Bool) -> Void
+    @Environment(\.scenePhase) private var phase
+    @State private var chats: [Conversation] = []
+    @State private var loading = false
+    @State private var saving = false
+    @State private var error: String?
+    @State private var renaming: Conversation?
+    @State private var name = ""
+
+    var body: some View {
+        List(chats) { chat in
+            row(chat)
+        }
+        .listStyle(.sidebar)
+        .disabled(saving)
+        .overlay {
+            if chats.isEmpty && loading { ProgressView("Loading chats") }
+            if saving { ProgressView("Saving") }
+        }
+        .navigationTitle("Chats")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("New Chat", systemImage: "square.and.pencil") {
+                    Task { await create() }
+                }
+                .disabled(loading || saving || chats.first?.title == nil)
+            }
+        }
+        .task(id: refreshID) {
+            guard phase == .active, current != nil else { return }
+            await load()
+
+            while !Task.isCancelled && chats.contains(where: { $0.status == "responding" && $0.id != current?.id }) {
+                do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                await load()
+            }
+        }
+        .refreshable { await load() }
+        .alert("Rename Chat", isPresented: Binding(
+            get: { renaming != nil },
+            set: { if !$0 { renaming = nil } }
+        ), presenting: renaming) { chat in
+            TextField("Chat name", text: $name)
+            Button("Cancel", role: .cancel) {}
+            Button("Save") {
+                guard let title = validatedName else { return }
+                Task { await rename(chat, to: title) }
+            }
+            .disabled(validatedName == nil)
+        } message: { _ in
+            Text("Enter a name up to 80 characters long.")
+        }
+        .alert("Couldn’t update chats", isPresented: Binding(
+            get: { error != nil },
+            set: { if !$0 { error = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(error ?? "")
+        }
+    }
+
+    private var refreshID: String {
+        [current?.id, current?.title, lastMessageID, phase == .active ? "active" : nil]
+            .compactMap { $0 }.joined(separator: ":")
+    }
+
+    private var validatedName: String? {
+        let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (1...80).contains(title.utf16.count) ? title : nil
+    }
+
+    private func row(_ chat: Conversation) -> some View {
+        HStack {
+            Button {
+                select(chat, false)
+            } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(verbatim: chat.name).font(.headline).lineLimit(1)
+                        if chat.status == "responding" {
+                            Text("Clef is typing…").foregroundStyle(.secondary)
+                        } else if let preview = chat.lastMessage, !preview.isEmpty {
+                            Text(verbatim: preview).foregroundStyle(.secondary).lineLimit(2)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    if chat.id == current?.id {
+                        Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityHidden(true)
+                    }
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(chat.id == current?.id ? .isSelected : [])
+
+            if chat.title != nil {
+                Button {
+                    name = chat.name
+                    renaming = chat
+                } label: {
+                    Image(systemName: "pencil").frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Rename \(chat.name)")
+                .disabled(loading)
+            }
+        }
+    }
+
+    private func load() async {
+        guard !saving else { return }
+
+        loading = true
+        defer { loading = false }
+
+        do {
+            let result = try await ChatAPI.conversations(connection)
+            try Task.checkCancellation()
+            chats = result
+            sortByActivity()
+        } catch {
+            if !Task.isCancelled && chats.isEmpty { self.error = error.localizedDescription }
+        }
+    }
+
+    private func sortByActivity() {
+        chats.sort { ($0.activity ?? 0) > ($1.activity ?? 0) }
+    }
+
+    private func create() async {
+        guard !saving else { return }
+
+        saving = true
+        defer { saving = false }
+
+        do {
+            let chat = try await ChatAPI.create(connection)
+            chats.insert(chat, at: 0)
+            select(chat, true)
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func rename(_ chat: Conversation, to title: String) async {
+        guard !saving, !loading else { return }
+
+        saving = true
+        defer { saving = false }
+
+        do {
+            let updated = try await ChatAPI(connection: connection, id: chat.id).rename(title)
+            guard let index = chats.firstIndex(where: { $0.id == chat.id }) else { return }
+            chats[index] = updated
+            sortByActivity()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}

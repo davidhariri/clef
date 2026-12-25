@@ -1,11 +1,12 @@
 {
   "name": "@clef/server",
-  "version": "0.1.0-alpha.9",
+  "version": "0.1.0-alpha.10",
   "private": true,
   "type": "module",
   "dependencies": {
     "@earendil-works/chord": "1.0.1",
     "@earendil-works/pi-ai": "1.0.1",
+    "@earendil-works/pi-codemode": "1.11.0",
     "@earendil-works/pi-durable": "1.0.1"
   }
 }

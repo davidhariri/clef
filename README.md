@@ -56,16 +56,25 @@ Alternatively, generate a QR code offline with this JSON format. Tap **Scan QR C
 
 Clef saves the server address and token in Keychain. With iCloud Keychain on, a new install can use the last working connection from another device on the same Apple Account. Open the updated app on the connected device first. Changing the connection on one device does not switch your other devices. Each device still needs network access to the server.
 
+Select a chat in the sidebar. On a narrow screen, tap Back to see the list. Tap the compose button to start a new chat or the pencil beside a chat to rename it. Clef uses the first line of your first message as a short title unless you choose a name. Each chat has its own history with the same agent.
+
 Open **Settings** in the conversation to choose a tint color for outgoing messages, the send button, and controls. Each device keeps its own color.
 
 On a hardware keyboard, press Return to send or Shift-Return for a new line. Command-Return also sends. On the iPad onscreen keyboard, tap **Send**.
+
+### Optional web access
+
+**Web search** and **Read web pages** are off by default. Each switch in Settings applies to every chat and device on this server. Search sends the query to [Mwmbl](https://mwmbl.org/). Reading sends a public HTTPS URL to [Jina Reader](https://jina.ai/reader/). These public services can return incomplete or cached results and can limit requests. Keep the switches off for sensitive work: the model chooses queries and URLs, and they can reveal information from the conversation.
 
 ## Chat API
 
 Every request requires `Authorization: Bearer <token>`.
 
-1. `GET /v1/conversations` returns the main conversation.
+1. `GET /v1/conversations` lists summaries with `id`, `title`, `status`, `lastMessage`, and `activity`. The original chat stays first for older clients. Sort by descending activity for recent chats.
 2. `GET /v1/conversations/:id/events` streams complete conversation snapshots.
 3. `POST /v1/conversations/:id/messages` accepts `{"text":"Hello"}` and requires an `Idempotency-Key` header.
 4. `POST /v1/conversations/:id/stop` stops the active response.
 5. `GET /v1/conversations/:id` returns the current snapshot.
+6. `POST /v1/conversations` accepts `{}` with an `Idempotency-Key` header and returns a chat summary.
+7. `PATCH /v1/conversations/:id` accepts `{"title":"Trip planning"}` and returns the updated summary. Titles must fit on one line and use 1 to 80 UTF-16 code units.
+8. `GET /v1/permissions` returns `webSearch` and `webRead`. To change one, send `PATCH /v1/permissions` with one Boolean, such as `{"webRead":false}`.

@@ -1,5 +1,16 @@
 import Foundation
 
+struct Conversation: Decodable, Identifiable, Sendable {
+    let id: String
+    var title: String?
+    let status: String
+    let lastMessage: String?
+    let activity: Double?
+
+    var name: String { title ?? "Clef" }
+    var validID: Bool { !id.isEmpty && id.allSatisfy { $0.isASCII && $0.isNumber } }
+}
+
 struct Snapshot: Decodable, Equatable, Sendable {
     struct Message: Decodable, Identifiable, Equatable, Sendable {
         let id: String
@@ -8,6 +19,8 @@ struct Snapshot: Decodable, Equatable, Sendable {
         let text: String
     }
 
+    let id: String
+    let title: String?
     var messages: [Message]
     let status: String
 }
@@ -49,8 +62,14 @@ struct ChatAPI: Sendable {
     let connection: Connection
     let id: String
 
-    private static func request(_ connection: Connection, path: String) -> URLRequest {
-        var request = URLRequest(url: connection.server.appending(path: path), timeoutInterval: 15)
+    private static func request(
+        _ connection: Connection, path: String = "v1/conversations", id: String? = nil, action: String? = nil
+    ) -> URLRequest {
+        var url = connection.server.appending(path: path)
+        if let id { url.append(component: id) }
+        if let action { url.append(component: action) }
+
+        var request = URLRequest(url: url, timeoutInterval: 15)
         request.setValue("Bearer " + connection.token, forHTTPHeaderField: "Authorization")
 
         return request
@@ -65,23 +84,64 @@ struct ChatAPI: Sendable {
         }
     }
 
-    static func open(_ connection: Connection) async throws -> Self {
+    static func permissions(_ connection: Connection, change: [String: Bool]? = nil) async throws -> WebPermissions {
+        var request = request(connection, path: "v1/permissions")
+        if let change {
+            request.httpMethod = "PATCH"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONEncoder().encode(change)
+        }
+
+        let (data, response) = try await session.data(for: request)
+        try check(response, expected: 200)
+        return try JSONDecoder().decode(WebPermissions.self, from: data)
+    }
+
+    static func conversations(_ connection: Connection) async throws -> [Conversation] {
         struct List: Decodable {
-            struct Conversation: Decodable { let id: String }
             let conversations: [Conversation]
         }
 
-        let request = request(connection, path: "v1/conversations")
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await session.data(for: request(connection))
         try check(response, expected: 200)
-        guard let id = try JSONDecoder().decode(List.self, from: data).conversations.first?.id,
-              !id.isEmpty, id.allSatisfy(\.isNumber) else { throw ChatError.unavailable }
+        let chats = try JSONDecoder().decode(List.self, from: data).conversations
+        guard !chats.isEmpty, chats.allSatisfy(\.validID) else { throw ChatError.unavailable }
 
-        return Self(connection: connection, id: id)
+        return chats
+    }
+
+    static func create(_ connection: Connection) async throws -> Conversation {
+        var request = request(connection)
+        request.httpMethod = "POST"
+        request.setValue(UUID().uuidString, forHTTPHeaderField: "Idempotency-Key")
+        request.httpBody = Data("{}".utf8)
+
+        return try await summary(for: request, expected: 201)
+    }
+
+    func rename(_ title: String) async throws -> Conversation {
+        var request = Self.request(connection, id: id)
+        request.httpMethod = "PATCH"
+        request.httpBody = try JSONEncoder().encode(["title": title])
+        let chat = try await Self.summary(for: request, expected: 200)
+        guard chat.id == id else { throw ChatError.unavailable }
+
+        return chat
+    }
+
+    private static func summary(for request: URLRequest, expected: Int) async throws -> Conversation {
+        var request = request
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let (data, response) = try await session.data(for: request)
+        try check(response, expected: expected)
+        let chat = try JSONDecoder().decode(Conversation.self, from: data)
+        guard chat.validID else { throw ChatError.unavailable }
+
+        return chat
     }
 
     func send(_ text: String, key: UUID) async throws {
-        var request = Self.request(connection, path: "v1/conversations/\(id)/messages")
+        var request = Self.request(connection, id: id, action: "messages")
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(key.uuidString, forHTTPHeaderField: "Idempotency-Key")
@@ -95,7 +155,7 @@ struct ChatAPI: Sendable {
     }
 
     func listen(_ receive: @MainActor @Sendable (Snapshot) -> Void) async throws {
-        var request = Self.request(connection, path: "v1/conversations/\(id)/events")
+        var request = Self.request(connection, id: id, action: "events")
         request.timeoutInterval = 45
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         let (bytes, response) = try await Self.session.bytes(for: request)
@@ -109,6 +169,7 @@ struct ChatAPI: Sendable {
         for try await line in bytes.lines where line.hasPrefix("data:") {
             try Task.checkCancellation()
             var snapshot = try decoder.decode(Snapshot.self, from: Data(line.dropFirst(5).utf8))
+            guard snapshot.id == id else { throw ChatError.unavailable }
             snapshot.messages.removeAll { $0.state == "streaming" }
             guard snapshot != last else { continue }
 

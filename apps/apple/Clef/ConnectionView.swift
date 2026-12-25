@@ -24,6 +24,10 @@ struct ConnectionView: View {
                     }
                 }
 
+                if let current {
+                    WebSettings(connection: current)
+                }
+
                 if DataScannerViewController.isSupported {
                     Section {
                         Button("Scan QR Code", systemImage: "qrcode.viewfinder") {
@@ -125,7 +129,7 @@ struct ConnectionView: View {
 
         do {
             let connection = try Connection(address: address, token: token)
-            _ = try await ChatAPI.open(connection)
+            _ = try await ChatAPI.conversations(connection)
             try connection.save()
             connected(connection)
             if current != nil { dismiss() }

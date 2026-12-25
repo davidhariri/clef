@@ -94,9 +94,9 @@ One SwiftUI target supports iPhone, iPhone Duo, and iPad. The system places the 
 
 After a successful connection, the app saves a separate copy in iCloud Keychain if available. A new installation can copy this connection to its own Keychain item. A change to the shared copy does not change an existing installation.
 
-The app opens one conversation. It sends text and receives snapshots while the app is active. The navigation bar shows connection and typing indicators. The transcript shows only messages. It does not show partial text.
+The app shows a chat list and the selected conversation. It keeps drafts separate for each chat. It sends text and receives snapshots while the app is active. The navigation bar shows connection and typing indicators. The transcript shows only messages. It does not show partial text.
 
-Conversation selection, tool approval, cancellation, and push notifications are planned.
+Settings controls web search and page reading for the server. Cancellation from the app and push notifications are planned.
 
 When the app reconnects, it requests a complete server snapshot. It does not try to repair state from a partial local transcript.
 
@@ -108,14 +108,18 @@ The basic text chat API is versioned under `/v1`:
 
 ```text
 GET    /v1/status
+GET    /v1/permissions
+PATCH  /v1/permissions
 GET    /v1/conversations
+POST   /v1/conversations
+PATCH  /v1/conversations/:id
 GET    /v1/conversations/:id
 POST   /v1/conversations/:id/messages
 POST   /v1/conversations/:id/stop
 GET    /v1/conversations/:id/events
 ```
 
-The basic server exposes one durable main conversation. Conversation creation, approvals, and push registration are planned.
+Pi Durable stores each chat as an independent conversation. The conversations use the same model and instructions. A session document stores chat names and creation keys. The server keeps the original conversation when it upgrades an existing database.
 
 SSE sends complete conversation snapshots. A reconnect replaces the client's local view. Message requests include an idempotency key.
 
@@ -151,7 +155,10 @@ The relay source is open. The official Apple app uses the official relay because
 - The relay never receives chat content.
 - The Apple app never receives the server's local administrator credential.
 - The server rejects remote plaintext HTTP.
-- Tools remain denied by default and require exact approvals.
+- The server denies tool access by default. An authenticated client can enable web search and page reading separately. A session document stores these permissions.
+- The model receives the current permissions. The server makes only the permitted operations available to Pi Codemode. A change stops active web tasks.
+- Pi Codemode runs JavaScript in QuickJS in a separate process without server credentials. The server limits memory, time, concurrent tasks, requests, and output.
+- The process sends searches to Mwmbl and public HTTPS page addresses to Jina Reader. It does not connect directly to addresses from the model. Search terms and addresses can contain private information.
 
 This is not end-to-end encryption. A selected cloud model receives the context sent to it. A compromised running server can read its own data.
 

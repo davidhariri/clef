@@ -3,16 +3,18 @@ import { join } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { type Conversation, createRegistry, Harness } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
+import { openWeb, type WebAccess } from "../web/index.ts";
+import { type Catalog, type ConversationSummary, openCatalog } from "./catalog.ts";
 import { selectModel } from "./model.ts";
-import { type ConversationSnapshot, createSnapshot } from "./snapshot.ts";
+import { automaticTitle, type ConversationSnapshot, createSnapshot } from "./snapshot.ts";
 
-export type ConversationSummary = {
-  id: string;
-  status: ConversationSnapshot["status"];
-};
+export type { ConversationSummary } from "./catalog.ts";
 
 export type Conversations = {
+  web: WebAccess;
   close(): Promise<void>;
+  create(key: string): Promise<ConversationSummary>;
+  rename(id: string, title: string): Promise<ConversationSummary | undefined>;
   get(id: string): Promise<ConversationSnapshot | undefined>;
   has(id: string): boolean;
   list(): Promise<ConversationSummary[]>;
@@ -39,11 +41,12 @@ export async function openConversations(options: ConversationOptions): Promise<C
   const instructions = "You are Clef. Answer clearly and concisely.";
 
   const storage = await openNodeSqliteStorage(join(options.dataDirectory, "conversations.sqlite"));
+  const registry = createRegistry();
   const harness = await Harness.open(
     storage,
     {
       models,
-      registry: createRegistry(),
+      registry,
     },
     BACKGROUND_CONTEXT,
   );
@@ -54,48 +57,65 @@ export async function openConversations(options: ConversationOptions): Promise<C
   const root = await harness.root(BACKGROUND_CONTEXT, {
     agent,
   });
-  const current = await root.agent(BACKGROUND_CONTEXT);
+  const web = await openWeb(harness, registry);
+  const catalog = await openCatalog(harness, root, agent);
 
-  if (
-    current.model?.provider !== model.provider ||
-    current.model.modelId !== model.modelId ||
-    current.instructions !== instructions
-  ) {
-    await root.configure(agent, BACKGROUND_CONTEXT);
+  for (const chat of catalog.chats()) {
+    const conversation = await catalog.get(String(chat.id));
+    if (!conversation) {
+      throw new Error("Conversation history is missing");
+    }
+
+    const current = await conversation.agent(BACKGROUND_CONTEXT);
+    if (
+      current.model?.provider !== model.provider ||
+      current.model.modelId !== model.modelId ||
+      current.instructions !== instructions
+    ) {
+      await conversation.configure(agent, BACKGROUND_CONTEXT);
+    }
   }
 
   harness.resume();
 
-  return createConversations(harness, root);
+  return createConversations(harness, catalog, web);
 }
 
-function createConversations(harness: Harness, root: Conversation): Conversations {
-  const find = (id: string) => (id === String(root.id) ? root : undefined);
-
+function createConversations(harness: Harness, catalog: Catalog, web: WebAccess): Conversations {
   return {
+    web,
     async close() {
+      web.close();
+      catalog.state.dispose();
       await harness.close(BACKGROUND_CONTEXT);
     },
+    async create(key) {
+      return catalog.summary(await catalog.create(key));
+    },
+    async rename(id, title) {
+      return (await catalog.setTitle(id, title)) ? catalog.summary(id) : undefined;
+    },
     async get(id) {
-      const conversation = find(id);
+      const conversation = await catalog.get(id);
+      if (!conversation) {
+        return undefined;
+      }
 
-      return conversation ? snapshot(conversation) : undefined;
+      const state = await conversation.viewState(BACKGROUND_CONTEXT);
+      try {
+        return createSnapshot(state.value, catalog.find(id)?.title ?? "");
+      } finally {
+        state.dispose();
+      }
     },
     has(id) {
-      return find(id) !== undefined;
+      return catalog.find(id) !== undefined;
     },
     async list() {
-      const current = await snapshot(root);
-
-      return [
-        {
-          id: current.id,
-          status: current.status,
-        },
-      ];
+      return Promise.all(catalog.chats().map((chat) => catalog.summary(String(chat.id))));
     },
     async send(id, text, requestId) {
-      const conversation = find(id);
+      const conversation = await catalog.get(id);
 
       if (conversation === undefined) {
         return undefined;
@@ -110,10 +130,14 @@ function createConversations(harness: Harness, root: Conversation): Conversation
         BACKGROUND_CONTEXT,
       );
 
+      if (!catalog.find(id)?.title) {
+        await catalog.setTitle(id, automaticTitle(text), true);
+      }
+
       return String(submission.id);
     },
     async stop(id) {
-      const conversation = find(id);
+      const conversation = await catalog.get(id);
 
       if (conversation === undefined) {
         return false;
@@ -124,31 +148,36 @@ function createConversations(harness: Harness, root: Conversation): Conversation
       return true;
     },
     async subscribe(id, listener) {
-      const conversation = find(id);
+      const conversation = await catalog.get(id);
 
       if (conversation === undefined) {
         return undefined;
       }
 
-      const state = await conversation.viewState(BACKGROUND_CONTEXT);
-      const unsubscribe = state.subscribe(async (view) => {
-        await listener(createSnapshot(view));
-      });
-
-      return () => {
-        unsubscribe();
-        state.dispose();
-      };
+      return subscribe(conversation, catalog, listener);
     },
   };
 }
 
-async function snapshot(conversation: Conversation): Promise<ConversationSnapshot> {
+async function subscribe(
+  conversation: Conversation,
+  catalog: Catalog,
+  listener: (snapshot: ConversationSnapshot) => void | Promise<void>,
+) {
   const state = await conversation.viewState(BACKGROUND_CONTEXT);
+  const title = () => catalog.find(String(conversation.id))?.title ?? "";
+  let current = title();
+  const unsubscribe = state.subscribe((view) => listener(createSnapshot(view, current)));
+  const unwatch = catalog.state.subscribe(async () => {
+    if (current !== title()) {
+      current = title();
+      await listener(createSnapshot(state.value, current));
+    }
+  });
 
-  try {
-    return createSnapshot(state.value);
-  } finally {
+  return () => {
+    unwatch();
+    unsubscribe();
     state.dispose();
-  }
+  };
 }

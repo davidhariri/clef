@@ -42,6 +42,17 @@ async function handleCollection(
     return;
   }
 
+  if (request.method === "POST") {
+    const key = idempotencyKey(request);
+    const body = await readJson(request);
+    if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).length) {
+      throw new HttpError(400, "invalid_conversation", "Expected an empty object");
+    }
+
+    sendJson(response, 201, await conversations.create(key));
+    return;
+  }
+
   throw new HttpError(405, "method_not_allowed", "Method is not allowed");
 }
 
@@ -52,14 +63,8 @@ async function handleMember(
   request: IncomingMessage,
   response: ServerResponse,
 ): Promise<void> {
-  if (action === undefined && request.method === "GET") {
-    const snapshot = await conversations.get(id);
-
-    if (snapshot === undefined) {
-      throw new HttpError(404, "not_found", "Conversation was not found");
-    }
-
-    sendJson(response, 200, snapshot);
+  if (action === undefined) {
+    await handleDetails(conversations, id, request, response);
     return;
   }
 
@@ -95,6 +100,28 @@ async function handleMember(
   throw new HttpError(405, "method_not_allowed", "Method is not allowed");
 }
 
+async function handleDetails(
+  conversations: Conversations,
+  id: string,
+  request: IncomingMessage,
+  response: ServerResponse,
+) {
+  if (request.method !== "GET" && request.method !== "PATCH") {
+    throw new HttpError(405, "method_not_allowed", "Method is not allowed");
+  }
+
+  const chat =
+    request.method === "GET"
+      ? await conversations.get(id)
+      : await conversations.rename(id, chatTitle(await readJson(request)));
+
+  if (!chat) {
+    throw new HttpError(404, "not_found", "Conversation was not found");
+  }
+
+  sendJson(response, 200, chat);
+}
+
 function decodeId(value: string | undefined): string {
   if (value === undefined) {
     throw new HttpError(404, "not_found", "Conversation was not found");
@@ -119,6 +146,17 @@ function idempotencyKey(request: IncomingMessage): string {
   }
 
   return value;
+}
+
+function chatTitle(value: unknown): string {
+  if (value && typeof value === "object" && "title" in value && typeof value.title === "string") {
+    const title = value.title.trim();
+    if (title.length > 0 && title.length <= 80 && !/[\r\n]/.test(title)) {
+      return title;
+    }
+  }
+
+  throw new HttpError(400, "invalid_title", "Use 1 to 80 characters on one line");
 }
 
 function messageText(value: unknown): string {

@@ -11,20 +11,31 @@ struct ChatView: View {
     @AppStorage("chatTint") private var tint = ChatTint.blue
     @State private var composerHeight: CGFloat = 0
     @State private var settings = false
+    @State private var columns = NavigationSplitViewVisibility.all
+    @State private var compactColumn = NavigationSplitViewColumn.detail
+    @State private var current: Conversation?
+    @State private var draft = MessageDraft()
+    @State private var drafts: [String: MessageDraft] = [:]
     @State private var messages: [Snapshot.Message] = []
     @State private var api: ChatAPI?
     @State private var connectionError: ChatError?
     @State private var responding = false
 
     var body: some View {
-        NavigationStack {
+        let title = current?.name ?? "Clef"
+
+        NavigationSplitView(columnVisibility: $columns, preferredCompactColumn: $compactColumn) {
+            ChatsView(connection: connection, current: current, lastMessageID: messages.last?.id, select: select)
+                .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 400)
+        } detail: {
             conversation
-                .navigationTitle("Clef")
+                .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .principal) {
-                        Text("Clef")
+                        Text(verbatim: title)
                             .font(.headline)
+                            .lineLimit(1)
                             .accessibilityAddTraits(.isHeader)
                             .padding(.horizontal, 30)
                             .overlay(alignment: .trailing) { activity.frame(width: 22) }
@@ -38,11 +49,12 @@ struct ChatView: View {
                     ConnectionView(current: connection, tint: $tint.color, notice: connectionError, connected: connected)
                 }
         }
+        .navigationSplitViewStyle(.balanced)
         .tint(tint.accent(in: scheme))
         .task(id: api != nil) {
             if api != nil { await connection.remember() }
         }
-        .task(id: phase == .active) {
+        .task(id: phase == .active ? current?.id ?? "" : nil) {
             guard phase == .active else { return }
             await listen()
         }
@@ -99,6 +111,7 @@ struct ChatView: View {
             .padding(.horizontal)
             .padding(.vertical, 8)
         }
+        .id(ObjectIdentifier(draft))
         .defaultScrollAnchor(.bottom)
         .scrollDismissesKeyboard(.interactively)
     }
@@ -119,11 +132,43 @@ struct ChatView: View {
     }
 
     private var composer: some View {
-        MessageComposer(api: api, responding: responding, tint: tint)
+        MessageComposer(draft: draft, api: api, responding: responding, tint: tint)
+            .id(ObjectIdentifier(draft))
             .frame(maxWidth: readingWidth)
             .frame(maxWidth: .infinity)
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
+    }
+
+    private func select(_ chat: Conversation, created: Bool) {
+        compactColumn = .detail
+        guard chat.id != current?.id else {
+            current = chat
+            return
+        }
+
+        if let current, !draft.text.isEmpty { drafts[current.id] = draft }
+        draft = drafts.removeValue(forKey: chat.id) ?? MessageDraft()
+        draft.focusOnOpen = created
+        api = nil
+        messages = []
+        responding = false
+        connectionError = nil
+        current = chat
+    }
+
+    private func receive(_ snapshot: Snapshot, from client: ChatAPI) {
+        let animation = api == nil ? nil : movement
+        if api == nil {
+            api = client
+            connectionError = nil
+        }
+
+        if let title = snapshot.title, title != current?.title { current?.title = title }
+        withAnimation(animation) {
+            messages = snapshot.messages
+            responding = snapshot.status == "responding"
+        }
     }
 
     private func listen() async {
@@ -133,21 +178,19 @@ struct ChatView: View {
 
         while !Task.isCancelled {
             do {
-                let client = try await ChatAPI.open(connection)
+                guard let id = current?.id else {
+                    let chats = try await ChatAPI.conversations(connection)
+                    try Task.checkCancellation()
+                    current = chats.first
+                    return
+                }
+
+                let client = ChatAPI(connection: connection, id: id)
                 try await client.listen { snapshot in
-                    guard !Task.isCancelled else { return }
+                    guard !Task.isCancelled, current?.id == id else { return }
 
                     delay = 1
-                    let animation = api == nil ? nil : movement
-                    if api == nil {
-                        api = client
-                        connectionError = nil
-                    }
-
-                    withAnimation(animation) {
-                        messages = snapshot.messages
-                        responding = snapshot.status == "responding"
-                    }
+                    receive(snapshot, from: client)
                 }
             } catch {
                 guard !Task.isCancelled else { return }

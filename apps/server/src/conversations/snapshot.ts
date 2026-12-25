@@ -12,14 +12,15 @@ export type ConversationMessage = {
 export type ConversationSnapshot = {
   id: string;
   messages: ConversationMessage[];
+  title: string;
   status: "idle" | "responding";
 };
 
-export function createSnapshot(view: ConversationView): ConversationSnapshot {
+export function createSnapshot(view: ConversationView, title: string): ConversationSnapshot {
   const messages: ConversationMessage[] = view.entries.flatMap((entry) => {
     const message = entry.model?.[0];
 
-    if (message?.role !== "user" && message?.role !== "assistant") {
+    if (!isChatMessage(message)) {
       return [];
     }
 
@@ -54,12 +55,41 @@ export function createSnapshot(view: ConversationView): ConversationSnapshot {
 
   return {
     id: String(view.conversation.id),
+    title: title || automaticTitle(messages.find((message) => message.role === "user")?.text),
     messages,
     status: live?.run ? "responding" : "idle",
   };
 }
 
-function messageText(message: Pick<Message, "content">): string {
+export function automaticTitle(text?: string): string {
+  const line = text?.trim().split(/\r?\n/, 1)[0]?.replace(/\s+/g, " ");
+
+  if (!line) {
+    return "New Chat";
+  }
+
+  if (line.length <= 52) {
+    return line;
+  }
+
+  const start = line.slice(0, 51).replace(/[\uD800-\uDBFF]$/, "");
+  const boundary = start.lastIndexOf(" ");
+
+  return `${boundary > 28 ? start.slice(0, boundary) : start.trimEnd()}…`;
+}
+
+export function isChatMessage(message?: Message): message is Extract<
+  Message,
+  {
+    role: "user" | "assistant";
+  }
+> {
+  return (
+    message?.role === "user" || (message?.role === "assistant" && message.stopReason !== "toolUse")
+  );
+}
+
+export function messageText(message: Pick<Message, "content">): string {
   if (typeof message.content === "string") {
     return message.content;
   }

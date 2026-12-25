@@ -1,21 +1,27 @@
 import SwiftUI
 
+@MainActor @Observable
+final class MessageDraft {
+    var text = ""
+    var sending = false
+    var sendError: String?
+    var sendKey = UUID()
+    var focusOnOpen = false
+}
+
 struct MessageComposer: View {
+    let draft: MessageDraft
     let api: ChatAPI?
     let responding: Bool
     let tint: ChatTint
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var sending = false
-    @State private var draft = ""
-    @State private var sendError: String?
-    @State private var sendKey = UUID()
 
     var body: some View {
         let enabled = canSend
 
         HStack(alignment: .bottom, spacing: 2) {
-            MessageField(text: input, submit: submit)
+            MessageField(text: input, focusOnOpen: draft.focusOnOpen, submit: submit)
                 .overlay(alignment: .topLeading) {
                     if input.wrappedValue.isEmpty {
                         Text("Message").foregroundStyle(Color(.placeholderText))
@@ -24,7 +30,7 @@ struct MessageComposer: View {
                     }
                 }
                 .padding(.vertical, 11)
-                .animation(reduceMotion ? nil : .smooth(duration: 0.22), value: sending)
+                .animation(reduceMotion ? nil : .smooth(duration: 0.22), value: draft.sending)
 
             Button(action: submit) {
                 Image(systemName: "arrow.up")
@@ -48,33 +54,33 @@ struct MessageComposer: View {
         .padding(.vertical, 3)
         .modifier(ComposerSurface())
         .alert("Couldn’t send message", isPresented: Binding(
-            get: { sendError != nil },
-            set: { if !$0 { sendError = nil } }
+            get: { draft.sendError != nil },
+            set: { if !$0 { draft.sendError = nil } }
         )) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text(sendError ?? "")
+            Text(draft.sendError ?? "")
         }
     }
 
     private var input: Binding<String> {
         Binding {
-            sending ? "" : draft
+            draft.sending ? "" : draft.text
         } set: { value in
-            guard !sending, draft != value else { return }
+            guard !draft.sending, draft.text != value else { return }
 
-            draft = value
-            sendKey = UUID()
-            sendError = nil
+            draft.text = value
+            draft.sendKey = UUID()
+            draft.sendError = nil
         }
     }
 
     private var canSend: Bool {
-        api != nil && !sending && !responding && !text.isEmpty
+        api != nil && !draft.sending && !responding && !text.isEmpty
     }
 
     private var text: String {
-        draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        draft.text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private func submit() {
@@ -84,22 +90,23 @@ struct MessageComposer: View {
     private func send() async {
         guard let api, canSend else { return }
 
-        sending = true
-        sendError = nil
-        defer { sending = false }
+        draft.sending = true
+        draft.sendError = nil
+        defer { draft.sending = false }
 
         do {
-            try await api.send(text, key: sendKey)
-            draft = ""
-            sendKey = UUID()
+            try await api.send(text, key: draft.sendKey)
+            draft.text = ""
+            draft.sendKey = UUID()
         } catch {
-            sendError = (error as? ChatError)?.errorDescription ?? "Send not confirmed. Tap Send to retry."
+            draft.sendError = (error as? ChatError)?.errorDescription ?? "Send not confirmed. Tap Send to retry."
         }
     }
 }
 
 private struct MessageField: UIViewRepresentable {
     @Binding var text: String
+    let focusOnOpen: Bool
     let submit: () -> Void
 
     func makeUIView(context: Context) -> Editor {
@@ -130,6 +137,16 @@ private struct MessageField: UIViewRepresentable {
 
     final class Editor: UITextView, UITextViewDelegate {
         var field: MessageField?
+
+        private var opened = false
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil, !opened else { return }
+
+            opened = true
+            if field?.focusOnOpen == true { becomeFirstResponder() }
+        }
 
         override var keyCommands: [UIKeyCommand]? {
             guard markedTextRange == nil else { return nil }

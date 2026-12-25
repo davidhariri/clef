@@ -3,6 +3,7 @@ import type { Access } from "./access/index.ts";
 import { type Conversations, handleConversationRequest } from "./conversations/index.ts";
 import { sendError, sendJson } from "./http/index.ts";
 import { getStatus } from "./status/index.ts";
+import { handleWebRequest } from "./web/index.ts";
 
 export function createApp(access: Access, conversations: Conversations) {
   return createServer((request, response) => {
@@ -28,6 +29,10 @@ async function handleRequest(
 
   if (request.method === "GET" && request.url === "/v1/status") {
     sendJson(response, 200, getStatus());
+    return;
+  }
+
+  if (await handleWebRequest(conversations.web, request, response)) {
     return;
   }
 
