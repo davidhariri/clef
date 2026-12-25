@@ -12,14 +12,14 @@
     },
     "apps/push-relay": {
       "name": "@clef/push-relay",
-      "version": "0.1.0-alpha.17",
+      "version": "0.1.0-alpha.18",
       "devDependencies": {
         "@types/bun": "1.5.0",
       },
     },
     "apps/server": {
       "name": "@clef/server",
-      "version": "0.1.0-alpha.17",
+      "version": "0.1.0-alpha.18",
       "dependencies": {
         "@earendil-works/chord": "1.0.1",
         "@earendil-works/pi-ai": "1.0.1",

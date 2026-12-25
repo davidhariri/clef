@@ -60,7 +60,7 @@ Select a chat in the sidebar. On a narrow screen, tap Back to see the list. Tap 
 
 Open **Settings** in the conversation to choose a tint color for outgoing messages, the send button, and controls. Tint color and Nerd Mode sync through iCloud Keychain on the same Apple Account. Clef checks for changes when you return to the app or open Settings. You can still change preferences without iCloud.
 
-**Settings → Advanced → Nerd Mode** is off by default. Turn it on to inspect tool calls, results, and any thinking blocks the model shares. Tap a row to inspect and copy the full text in a separate sheet. This also works for saved chats and does not turn on model thinking or web access.
+**Settings → Advanced → Nerd Mode** is off by default. Turn it on to inspect tool calls, results, and any thinking blocks the model shares. Tap a tool row to switch between **Call** and **Result** in one sheet. **Copy** copies the selected tab. This also works for saved chats and does not turn on model thinking or web access.
 
 Each model call shows total input tokens, output tokens, and the percentage of input read from cache. A yellow **Cache break** means the model reused fewer tokens than on its previous measured call in that chat. A longer prompt can lower the percentage without breaking the cache.
 

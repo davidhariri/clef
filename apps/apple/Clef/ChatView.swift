@@ -47,7 +47,11 @@ struct ChatView: View {
                         Button("Settings", systemImage: "gearshape") { settings = true }
                     }
                 }
-                .sheet(item: $activityDetail) { ActivitySheet(detail: $0) }
+                .sheet(item: $activityDetail) { detail in
+                    if let message = messages.first(where: { $0.id == detail.id }) {
+                        ActivitySheet(title: detail.title, message: message)
+                    }
+                }
                 .sheet(isPresented: $settings) {
                     ConnectionView(current: connection, notice: connectionError, connected: connected)
                 }

@@ -10,7 +10,7 @@ struct ActivityRow: View {
             case "thinking":
                 detail("Thinking", icon: "brain.head.profile")
             case "toolCall":
-                detail("Tool call", icon: "terminal")
+                detail(message.state == "error" ? "Tool error" : "Tool call", icon: "terminal")
             case "toolResult":
                 detail(message.state == "error" ? "Tool error" : "Tool result", icon: "text.alignleft")
             case "usage":
@@ -30,7 +30,7 @@ struct ActivityRow: View {
         let heading = message.name.map { "\(title) · \($0)" } ?? title
 
         return Button {
-            inspect(ActivityDetail(title: heading, message: message))
+            inspect(ActivityDetail(id: message.id, title: heading))
         } label: {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
@@ -80,33 +80,56 @@ struct ActivityRow: View {
 }
 
 struct ActivityDetail: Identifiable {
+    let id: String
     let title: String
-    let message: Snapshot.Message
-    var id: String { message.id }
 }
 
 struct ActivitySheet: View {
-    let detail: ActivityDetail
+    let title: String
+    let message: Snapshot.Message
     @Environment(\.dismiss) private var dismiss
+    @State private var showResult = false
     @State private var copied = false
+
+    private var content: String? { showResult ? message.result : message.text }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                Text(verbatim: detail.message.text)
-                    .font(.callout.monospaced())
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding()
+            VStack(spacing: 0) {
+                if message.role == "toolCall" {
+                    Picker("Tool details", selection: $showResult) {
+                        Text("Call").tag(false)
+                        Text(message.state == "error" ? "Result (error)" : "Result").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal)
+                }
+
+                ScrollView {
+                    if let content, !content.isEmpty {
+                        Text(verbatim: content)
+                            .font(.callout.monospaced())
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding()
+                    } else {
+                        Text(content == nil ? "No result recorded yet." : "No text returned.")
+                            .foregroundStyle(.secondary)
+                            .padding()
+                    }
+                }
+                .id(showResult)
             }
-            .navigationTitle(detail.title)
+            .onChange(of: showResult) { copied = false }
+            .navigationTitle(message.role == "toolCall" ? message.name ?? title : title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc") {
-                        UIPasteboard.general.string = detail.message.text
+                        UIPasteboard.general.string = content
                         copied = true
                     }
+                    .disabled(content?.isEmpty != false)
                 }
 
                 ToolbarItem(placement: .confirmationAction) {

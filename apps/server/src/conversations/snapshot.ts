@@ -1,5 +1,21 @@
-import type { AssistantMessage, Message, UserMessage } from "@earendil-works/pi-ai";
+import type {
+  AssistantMessage,
+  Message,
+  ToolResultMessage,
+  UserMessage,
+} from "@earendil-works/pi-ai";
 import type { ConversationView, LiveState } from "@earendil-works/pi-durable";
+
+export type NerdMode = false | "separate" | "paired";
+
+type ToolCall = {
+  role: "toolCall";
+  name: string;
+  result?: string;
+  state: "complete" | "error";
+};
+
+type PendingCalls = Map<string, ToolCall>;
 
 export type ConversationMessage = {
   id: string;
@@ -13,8 +29,9 @@ export type ConversationMessage = {
   | {
       role: "thinking";
     }
+  | ToolCall
   | {
-      role: "toolCall" | "toolResult";
+      role: "toolResult";
       name: string;
     }
   | {
@@ -40,7 +57,7 @@ export type ConversationSnapshot = {
 export function createSnapshot(
   view: ConversationView,
   title: string,
-  nerd = false,
+  nerd: NerdMode = false,
 ): ConversationSnapshot {
   const messages = transcript(view, nerd);
   const live = view.docs["pi.live"] as LiveState | undefined;
@@ -63,7 +80,8 @@ export function createSnapshot(
   };
 }
 
-function transcript(view: ConversationView, nerd: boolean) {
+function transcript(view: ConversationView, nerd: NerdMode) {
+  const calls: PendingCalls | undefined = nerd === "paired" ? new Map() : undefined;
   const messages: ConversationMessage[] = [];
   let previous = 0;
 
@@ -75,21 +93,41 @@ function transcript(view: ConversationView, nerd: boolean) {
 
     const id = String(entry.id);
     if (nerd && message.role === "assistant") {
-      previous = appendModelCall(messages, id, message, previous);
+      previous = appendModelCall(messages, id, message, previous, calls);
     } else if (nerd && message.role === "toolResult") {
-      messages.push({
-        id,
-        role: "toolResult",
-        name: message.toolName,
-        state: message.isError ? "error" : "complete",
-        text: messageText(message),
-      });
+      appendResult(messages, id, message, calls);
     } else if (isChatMessage(message)) {
       messages.push(chatRow(id, message));
     }
   }
 
   return messages;
+}
+
+function appendResult(
+  rows: ConversationMessage[],
+  id: string,
+  message: ToolResultMessage,
+  calls?: PendingCalls,
+) {
+  const call = calls?.get(message.toolCallId);
+  const state = message.isError ? "error" : "complete";
+  const text = messageText(message);
+
+  if (call && call.name === message.toolName) {
+    call.state = state;
+    call.result = text;
+    calls?.delete(message.toolCallId);
+    return;
+  }
+
+  rows.push({
+    id,
+    role: "toolResult",
+    name: message.toolName,
+    state,
+    text,
+  });
 }
 
 type ChatMessage = Extract<
@@ -120,6 +158,7 @@ function appendModelCall(
   id: string,
   message: AssistantMessage,
   previous: number,
+  calls?: PendingCalls,
 ) {
   const { input, output, cacheRead: cached, cacheWrite } = message.usage;
   const totalInput = input + cached + cacheWrite;
@@ -137,7 +176,7 @@ function appendModelCall(
     });
   }
 
-  appendBlocks(rows, id, message);
+  appendBlocks(rows, id, message, calls);
 
   if (isChatMessage(message)) {
     rows.push(chatRow(id, message));
@@ -158,7 +197,12 @@ function appendModelCall(
   return measured ? cached : previous;
 }
 
-function appendBlocks(rows: ConversationMessage[], id: string, message: AssistantMessage) {
+function appendBlocks(
+  rows: ConversationMessage[],
+  id: string,
+  message: AssistantMessage,
+  calls?: PendingCalls,
+) {
   for (const [index, part] of message.content.entries()) {
     const block = `${id}:${index}`;
     if (part.type === "thinking" && !part.redacted && part.thinking.trim()) {
@@ -169,7 +213,7 @@ function appendBlocks(rows: ConversationMessage[], id: string, message: Assistan
         text: part.thinking,
       });
     } else if (part.type === "toolCall") {
-      rows.push({
+      const call: ConversationMessage = {
         id: block,
         role: "toolCall",
         name: part.name,
@@ -178,7 +222,9 @@ function appendBlocks(rows: ConversationMessage[], id: string, message: Assistan
           part.name === "codemode" && typeof part.arguments.code === "string"
             ? part.arguments.code
             : JSON.stringify(part.arguments, null, 2),
-      });
+      };
+      rows.push(call);
+      calls?.set(part.id, call);
     }
   }
 }

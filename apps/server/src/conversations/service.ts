@@ -10,6 +10,7 @@ import {
   automaticTitle,
   type ConversationSnapshot,
   createSnapshot,
+  type NerdMode,
   userContent,
 } from "./snapshot.ts";
 
@@ -20,7 +21,7 @@ export type Conversations = {
   close(): Promise<void>;
   create(key: string): Promise<ConversationSummary>;
   rename(id: string, title: string): Promise<ConversationSummary | undefined>;
-  get(id: string, nerd: boolean): Promise<ConversationSnapshot | undefined>;
+  get(id: string, nerd: NerdMode): Promise<ConversationSnapshot | undefined>;
   has(id: string): boolean;
   list(): Promise<ConversationSummary[]>;
   send(
@@ -34,7 +35,7 @@ export type Conversations = {
   stop(id: string): Promise<boolean>;
   subscribe(
     id: string,
-    nerd: boolean,
+    nerd: NerdMode,
     listener: (snapshot: ConversationSnapshot) => void | Promise<void>,
   ): Promise<(() => void) | undefined>;
 };
@@ -175,7 +176,7 @@ function createConversations(harness: Harness, catalog: Catalog, web: WebAccess)
 async function subscribe(
   conversation: Conversation,
   catalog: Catalog,
-  nerd: boolean,
+  nerd: NerdMode,
   listener: (snapshot: ConversationSnapshot) => void | Promise<void>,
 ) {
   const state = await conversation.viewState(BACKGROUND_CONTEXT);

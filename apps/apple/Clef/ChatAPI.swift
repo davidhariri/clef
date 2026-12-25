@@ -18,6 +18,7 @@ struct Snapshot: Decodable, Equatable, Sendable {
         let state: String
         let text: String
         let name: String?
+        let result: String?
         let input: Int?
         let output: Int?
         let cached: Int?
@@ -169,7 +170,12 @@ struct ChatAPI: Sendable {
 
     func listen(nerdMode: Bool, _ receive: @MainActor @Sendable (Snapshot) -> Void) async throws {
         var request = Self.request(connection, id: id, action: "events")
-        if nerdMode { request.url?.append(queryItems: [URLQueryItem(name: "nerd", value: "1")]) }
+        if nerdMode {
+            request.url?.append(queryItems: [
+                URLQueryItem(name: "nerd", value: "1"),
+                URLQueryItem(name: "tools", value: "paired")
+            ])
+        }
         request.timeoutInterval = 45
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         let (bytes, response) = try await Self.session.bytes(for: request)

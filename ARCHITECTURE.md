@@ -98,7 +98,7 @@ The app shows a chat list and the selected conversation. It keeps drafts separat
 
 The app stores each user preference in a separate item in iCloud Keychain. It checks for changes when the app becomes active and when Settings opens. It keeps local values if Keychain is unavailable. It retries unsaved changes at the next check. Server permissions do not use Keychain.
 
-Nerd Mode is off by default. When it is on, the app requests diagnostic rows for the selected chat. The server reads the rows from saved entries. It does not send system instructions, redacted thinking, or provider signatures.
+Nerd Mode is off by default. When it is on, the app requests diagnostic rows for the selected chat. The server reads the rows from saved entries. The app requests paired tools with `?nerd=1&tools=paired`. The server uses the tool call ID to add the result to the original row. Older clients get separate rows. The server does not send system instructions, redacted thinking, or provider signatures.
 
 Settings controls web search and page reading for the server. Cancellation from the app and push notifications are planned.
 

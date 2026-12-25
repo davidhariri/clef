@@ -2,11 +2,19 @@ import { once } from "node:events";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { HttpError, readJson, sendEmpty, sendJson } from "../http/index.ts";
 import type { Conversations } from "./service.ts";
-import type { ConversationSnapshot } from "./snapshot.ts";
+import type { ConversationSnapshot, NerdMode } from "./snapshot.ts";
 
 const conversationPath = /^\/v1\/conversations\/([^/]+)(?:\/(messages|stop|events))?$/;
 const maximumMessageCharacters = 32_000;
 const heartbeatMilliseconds = 15_000;
+
+function nerdMode(params: URLSearchParams): NerdMode {
+  if (params.get("nerd") !== "1") {
+    return false;
+  }
+
+  return params.get("tools") === "paired" ? "paired" : "separate";
+}
 
 export async function handleConversationRequest(
   conversations: Conversations,
@@ -30,7 +38,7 @@ export async function handleConversationRequest(
     conversations,
     decodeId(match[1]),
     match[2],
-    url.searchParams.get("nerd") === "1",
+    nerdMode(url.searchParams),
     request,
     response,
   );
@@ -67,7 +75,7 @@ async function handleMember(
   conversations: Conversations,
   id: string,
   action: string | undefined,
-  nerd: boolean,
+  nerd: NerdMode,
   request: IncomingMessage,
   response: ServerResponse,
 ): Promise<void> {
@@ -111,7 +119,7 @@ async function handleMember(
 async function handleDetails(
   conversations: Conversations,
   id: string,
-  nerd: boolean,
+  nerd: NerdMode,
   request: IncomingMessage,
   response: ServerResponse,
 ) {
@@ -202,7 +210,7 @@ function userInput(value: unknown) {
 async function streamConversation(
   conversations: Conversations,
   id: string,
-  nerd: boolean,
+  nerd: NerdMode,
   request: IncomingMessage,
   response: ServerResponse,
 ): Promise<void> {
