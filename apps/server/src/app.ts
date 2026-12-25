@@ -1,6 +1,6 @@
 import { createServer, type ServerResponse } from "node:http";
-import type { Access } from "./access/index.js";
-import { getStatus } from "./status/index.js";
+import type { Access } from "./access/index.ts";
+import { getStatus } from "./status/index.ts";
 
 export function createApp(access: Access) {
   return createServer((request, response) => {

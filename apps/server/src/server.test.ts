@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { statusResponseSchema } from "@clef/protocol";
 import { afterEach, describe, expect, it } from "vitest";
-import { type RunningServer, startServer } from "./server.js";
+import { type RunningServer, startServer } from "./server.ts";
 
 const token = "test-token-with-at-least-thirty-two-characters";
 let server: RunningServer | undefined;

@@ -1,7 +1,7 @@
 import type { AddressInfo } from "node:net";
-import { createAccess } from "./access/index.js";
-import { openAgentRuntime } from "./agent/index.js";
-import { createApp } from "./app.js";
+import { createAccess } from "./access/index.ts";
+import { openAgentRuntime } from "./agent/index.ts";
+import { createApp } from "./app.ts";
 
 export type ServerOptions = {
   dataDirectory: string;

@@ -1,6 +1,6 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { startServer } from "./server.js";
+import { startServer } from "./server.ts";
 
 const token = process.env.CLEF_TOKEN;
 

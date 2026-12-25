@@ -1,4 +1,4 @@
 export {
   type StatusResponse,
   statusResponseSchema,
-} from "./status.js";
+} from "./status.ts";

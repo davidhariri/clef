@@ -11,18 +11,16 @@
     "node": ">=24"
   },
   "scripts": {
-    "build": "npm run build -w @clef/protocol && npm run build -w @clef/server",
     "dev": "npm run dev -w @clef/server",
     "format": "biome check --write .",
     "lint": "biome check .",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit",
-    "check": "npm run lint && npm run typecheck && npm test && npm run build"
+    "typecheck": "tsc",
+    "check": "npm run lint && npm run typecheck && npm test"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.15",
     "@types/node": "26.6.4",
-    "tsx": "4.23.15",
     "typescript": "6.0.3",
     "vitest": "5.0.3"
   }
