@@ -90,7 +90,9 @@ The server does not depend on Clef-operated hosting. It loads only the selected 
 
 The Apple app is a thin client. It owns no agent loop and no canonical conversation database.
 
-One SwiftUI target supports iPhone, iPhone Duo, and iPad. The system places the message field and the conversation on separate sides of an active fold. The app accepts a server address and a client token. The user can enter the values or scan a QR code. The app saves both values in Keychain on the device.
+One SwiftUI target supports iPhone, iPhone Duo, and iPad. The system places the message field and the conversation on separate sides of an active fold. The app accepts a server address and a client token. The user can enter the values or scan a QR code. The app saves both values in a Keychain item that stays on the device.
+
+After a successful connection, the app saves a separate copy in iCloud Keychain if available. A new installation can copy this connection to its own Keychain item. A change to the shared copy does not change an existing installation.
 
 The app opens one conversation. It sends text and receives snapshots while the app is active. It shows a typing indicator during a reply. It does not show partial text.
 

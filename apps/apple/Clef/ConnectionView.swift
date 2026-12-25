@@ -43,7 +43,7 @@ struct ConnectionView: View {
                 } header: {
                     Text("Server")
                 } footer: {
-                    Text("Only connect to a server you trust. Clef saves the access token in Keychain on this device.")
+                    Text("Only connect to a server you trust. With iCloud Keychain on, Clef shares the last server address and token with new installs. Your other devices keep their connections.")
                 }
 
                 Section {

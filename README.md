@@ -54,6 +54,10 @@ Alternatively, generate a QR code offline with this JSON format. Tap **Scan QR C
 { "server": "https://clef.example.com", "token": "replace-with-your-private-access-token" }
 ```
 
+Clef saves the server address and token in Keychain. With iCloud Keychain on, a new install can use the last working connection from another device on the same Apple Account. Open the updated app on the connected device first. Changing the connection on one device does not switch your other devices. Each device still needs network access to the server.
+
+On a hardware keyboard, press Return to send or Shift-Return for a new line. Command-Return also sends. On the iPad onscreen keyboard, tap **Send**.
+
 ## Chat API
 
 Every request requires `Authorization: Bearer <token>`.

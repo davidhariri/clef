@@ -28,6 +28,9 @@ struct ChatView: View {
                     ConnectionView(current: connection, connected: connected)
                 }
         }
+        .task(id: api != nil) {
+            if api != nil { await connection.remember() }
+        }
         .task(id: phase == .active) {
             guard phase == .active else { return }
             await listen()

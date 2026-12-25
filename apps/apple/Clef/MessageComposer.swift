@@ -20,14 +20,18 @@ struct MessageComposer: View {
             }
 
             HStack(alignment: .bottom, spacing: 2) {
-                TextField("Message", text: input, axis: .vertical)
-                    .lineLimit(1...6)
+                MessageField(text: input, submit: submit)
+                    .overlay(alignment: .topLeading) {
+                        if input.wrappedValue.isEmpty {
+                            Text("Message").foregroundStyle(Color(.placeholderText))
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
+                    }
                     .padding(.vertical, 11)
                     .animation(reduceMotion ? nil : .smooth(duration: 0.22), value: sending)
 
-                Button {
-                    Task { await send() }
-                } label: {
+                Button(action: submit) {
                     Image(systemName: "arrow.up")
                         .font(.system(size: 18, weight: .bold))
                         .foregroundStyle(enabled ? Color.white : Color(.secondaryLabel))
@@ -71,6 +75,10 @@ struct MessageComposer: View {
         draft.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    private func submit() {
+        Task { await send() }
+    }
+
     private func send() async {
         guard let api, canSend else { return }
 
@@ -84,6 +92,74 @@ struct MessageComposer: View {
             sendKey = UUID()
         } catch {
             sendError = (error as? ChatError)?.errorDescription ?? "Send not confirmed. Tap Send to retry."
+        }
+    }
+}
+
+private struct MessageField: UIViewRepresentable {
+    @Binding var text: String
+    let submit: () -> Void
+
+    func makeUIView(context: Context) -> Editor {
+        let view = Editor()
+        view.delegate = view
+        view.backgroundColor = .clear
+        view.font = .preferredFont(forTextStyle: .body)
+        view.adjustsFontForContentSizeCategory = true
+        view.textContainerInset = .zero
+        view.textContainer.lineFragmentPadding = 0
+        view.accessibilityLabel = "Message"
+        view.returnKeyType = view.traitCollection.userInterfaceIdiom == .pad ? .send : .default
+
+        return view
+    }
+
+    func updateUIView(_ view: Editor, context: Context) {
+        view.field = self
+        if view.text != text { view.text = text }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: Editor, context: Context) -> CGSize? {
+        guard let width = proposal.width, let font = uiView.font else { return nil }
+
+        let size = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+        return CGSize(width: width, height: min(size.height, ceil(font.lineHeight * 6)))
+    }
+
+    final class Editor: UITextView, UITextViewDelegate {
+        var field: MessageField?
+
+        override var keyCommands: [UIKeyCommand]? {
+            guard markedTextRange == nil else { return nil }
+
+            let send = UIKeyCommand(input: "\r", modifierFlags: [], action: #selector(sendMessage))
+            let newline = UIKeyCommand(input: "\r", modifierFlags: .shift, action: #selector(insertLine))
+            send.wantsPriorityOverSystemBehavior = true
+            newline.wantsPriorityOverSystemBehavior = true
+
+            return [send, newline]
+        }
+
+        @objc private func sendMessage() {
+            guard markedTextRange == nil else { return }
+
+            field?.submit()
+        }
+
+        @objc private func insertLine() {
+            super.insertText("\n")
+        }
+
+        override func insertText(_ text: String) {
+            if text == "\n", returnKeyType == .send, markedTextRange == nil {
+                sendMessage()
+            } else {
+                super.insertText(text)
+            }
+        }
+
+        func textViewDidChange(_ textView: UITextView) {
+            field?.text = textView.text
         }
     }
 }
