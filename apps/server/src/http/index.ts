@@ -1,0 +1,68 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
+
+const maximumBodyBytes = 64 * 1024;
+
+export class HttpError extends Error {
+  readonly code: string;
+  readonly statusCode: number;
+
+  constructor(statusCode: number, code: string, message: string) {
+    super(message);
+    this.code = code;
+    this.statusCode = statusCode;
+  }
+}
+
+export async function readJson(request: IncomingMessage): Promise<unknown> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+
+  for await (const chunk of request) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    size += buffer.byteLength;
+
+    if (size > maximumBodyBytes) {
+      throw new HttpError(413, "body_too_large", "Request body is too large");
+    }
+
+    chunks.push(buffer);
+  }
+
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    throw new HttpError(400, "invalid_json", "Request body must contain valid JSON");
+  }
+}
+
+export function sendJson(response: ServerResponse, statusCode: number, value: unknown): void {
+  response.writeHead(statusCode, {
+    "content-type": "application/json; charset=utf-8",
+  });
+  response.end(JSON.stringify(value));
+}
+
+export function sendEmpty(response: ServerResponse, statusCode: number): void {
+  response.writeHead(statusCode);
+  response.end();
+}
+
+export function sendError(response: ServerResponse, error: unknown): void {
+  if (response.headersSent) {
+    response.destroy();
+    return;
+  }
+
+  if (error instanceof HttpError) {
+    sendJson(response, error.statusCode, {
+      error: error.code,
+      message: error.message,
+    });
+    return;
+  }
+
+  sendJson(response, 500, {
+    error: "internal_error",
+    message: "The server could not complete the request",
+  });
+}

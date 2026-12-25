@@ -1,11 +1,12 @@
 import type { AddressInfo } from "node:net";
 import { createAccess } from "./access/index.ts";
-import { openAgentRuntime } from "./agent/index.ts";
 import { createApp } from "./app.ts";
+import { openConversations } from "./conversations/index.ts";
 
 export type ServerOptions = {
   dataDirectory: string;
   host: string;
+  modelId?: string;
   port: number;
   token: string;
 };
@@ -16,8 +17,11 @@ export type RunningServer = {
 };
 
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
-  const agent = await openAgentRuntime(options.dataDirectory);
-  const app = createApp(createAccess(options.token));
+  const conversations = await openConversations({
+    dataDirectory: options.dataDirectory,
+    modelId: options.modelId ?? "gpt-4.1-mini",
+  });
+  const app = createApp(createAccess(options.token), conversations);
 
   try {
     await new Promise<void>((resolve, reject) => {
@@ -28,7 +32,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       });
     });
   } catch (error) {
-    await agent.close();
+    await conversations.close();
     throw error;
   }
 
@@ -37,7 +41,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   return {
     url: new URL(`http://${options.host}:${address.port}`),
     async close() {
-      await new Promise<void>((resolve, reject) => {
+      const closed = new Promise<void>((resolve, reject) => {
         app.close((error) => {
           if (error) {
             reject(error);
@@ -47,7 +51,9 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
           resolve();
         });
       });
-      await agent.close();
+      app.closeAllConnections();
+      await closed;
+      await conversations.close();
     },
   };
 }

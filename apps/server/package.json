@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node src/main.ts"
+    "dev": "node --watch src/main.ts",
+    "start": "node src/main.ts"
   },
   "dependencies": {
     "@earendil-works/chord": "1.0.1",

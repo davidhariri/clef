@@ -1,32 +1,42 @@
-import { createServer, type ServerResponse } from "node:http";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { Access } from "./access/index.ts";
+import { type Conversations, handleConversationRequest } from "./conversations/index.ts";
+import { sendError, sendJson } from "./http/index.ts";
 import { getStatus } from "./status/index.ts";
 
-export function createApp(access: Access) {
+export function createApp(access: Access, conversations: Conversations) {
   return createServer((request, response) => {
-    if (request.method === "GET" && request.url === "/v1/status") {
-      if (!access.authorizes(request)) {
-        sendJson(response, 401, {
-          error: "unauthorized",
-        });
-
-        return;
-      }
-
-      sendJson(response, 200, getStatus());
-
-      return;
-    }
-
-    sendJson(response, 404, {
-      error: "not_found",
+    void handleRequest(access, conversations, request, response).catch((error: unknown) => {
+      sendError(response, error);
     });
   });
 }
 
-function sendJson(response: ServerResponse, statusCode: number, value: unknown): void {
-  response.writeHead(statusCode, {
-    "content-type": "application/json; charset=utf-8",
+async function handleRequest(
+  access: Access,
+  conversations: Conversations,
+  request: IncomingMessage,
+  response: ServerResponse,
+): Promise<void> {
+  if (!access.authorizes(request)) {
+    sendJson(response, 401, {
+      error: "unauthorized",
+      message: "A valid bearer token is required",
+    });
+    return;
+  }
+
+  if (request.method === "GET" && request.url === "/v1/status") {
+    sendJson(response, 200, getStatus());
+    return;
+  }
+
+  if (await handleConversationRequest(conversations, request, response)) {
+    return;
+  }
+
+  sendJson(response, 404, {
+    error: "not_found",
+    message: "Route was not found",
   });
-  response.end(JSON.stringify(value));
 }

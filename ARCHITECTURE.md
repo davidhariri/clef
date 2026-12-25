@@ -72,7 +72,7 @@ The server is a single TypeScript process built on:
 - HTTP JSON for commands.
 - Server-Sent Events for live conversation snapshots.
 
-It supports macOS and Linux. It runs as the logged-in user through launchd or systemd. It binds to loopback by default. Remote access uses HTTPS through Tailscale Serve or another reverse proxy.
+It supports macOS and Linux. It can run directly with Node 24 or in a Docker container. A bare installation runs as the logged-in user through launchd or systemd. It binds to loopback by default. Remote access uses HTTPS through Tailscale Serve or another reverse proxy.
 
 The server owns:
 
@@ -84,7 +84,7 @@ The server owns:
 - Push notification handles.
 - User-approved files and workspace data.
 
-The server does not depend on Clef-operated hosting.
+The server does not depend on Clef-operated hosting. The basic server reads an OpenAI API key from its process environment and does not persist it. Encrypted provider credential storage is planned.
 
 ## Apple app
 
@@ -113,22 +113,20 @@ When the app reconnects, it requests a complete server snapshot. It does not try
 
 Every server operation requires a bearer client token.
 
-The first public API is versioned under `/v1`:
+The basic text chat API is versioned under `/v1`:
 
 ```text
 GET    /v1/status
 GET    /v1/conversations
-POST   /v1/conversations
 GET    /v1/conversations/:id
 POST   /v1/conversations/:id/messages
 POST   /v1/conversations/:id/stop
-POST   /v1/conversations/:id/approvals/:id
 GET    /v1/conversations/:id/events
-PUT    /v1/clients/me/push
-DELETE /v1/clients/me/push
 ```
 
-SSE sends complete conversation snapshots. A reconnect replaces the client's local view. Mutating requests include an idempotency key.
+The basic server exposes one durable main conversation. Conversation creation, approvals, and push registration are planned.
+
+SSE sends complete conversation snapshots. A reconnect replaces the client's local view. Message requests include an idempotency key.
 
 Each server feature owns its request and response contract. The Apple app defines the matching Swift types. Add language-neutral fixtures only when they protect a real compatibility risk. Do not add code generation until maintaining the Swift types by hand becomes a real problem.
 
@@ -157,7 +155,7 @@ The relay source is open. The official Apple app uses the official relay because
 ## Security boundaries
 
 - The client token grants access to one Clef server and is revocable.
-- Provider credentials stay encrypted on the server.
+- Clef does not persist provider credentials until encrypted storage exists.
 - The push handle can send only a generic notification to one app installation and expires.
 - The relay never receives chat content.
 - The Apple app never receives the server's local administrator credential.

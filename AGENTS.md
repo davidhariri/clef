@@ -27,7 +27,7 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing system boundaries.
 
 - Authenticate every server operation.
 - Bind the server to loopback by default. Remote access requires HTTPS or a loopback SSH tunnel.
-- Keep provider credentials encrypted and out of logs, model context, and workspace files.
+- Do not persist provider credentials without encryption. Keep them out of logs, model context, and workspace files.
 - Deny external tool access by default. Validate and authorize direct and nested tool actions.
 - Run model-written JavaScript only in Pi Codemode's restricted runtime.
 - Bound output and resource use before enabling code execution.
