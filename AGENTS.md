@@ -55,7 +55,7 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing system boundaries.
 ## Interaction quality
 
 - Prefer familiar native behavior. Preserve focus, drafts, and the reader's place when the layout or connection changes.
-- By default, keep the transcript for messages only. Show diagnostics only in Nerd Mode. Show completed replies, not streaming fragments. Temporary indicators and errors must not displace messages.
+- By default, keep the transcript for messages and the three-dot typing bubble below them while Clef responds. Show completed replies, not streaming fragments. Show diagnostics only in Nerd Mode. Keep the connection spinner and access errors beside the chat title. Other indicators and errors must not displace messages.
 - Follow new messages at the bottom. When the user is reading earlier messages, keep that passage in view instead of jumping to the latest reply.
 - Move related elements together. For example, the messages and composer should rise with the keyboard. Respect Reduce Motion.
 - Verify the whole interaction, not just the final screen. Replay it several times, including interruption and reversal. For motion changes, compare recordings frame by frame with the previous build and any supplied reference.

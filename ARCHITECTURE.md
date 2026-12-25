@@ -95,7 +95,7 @@ One SwiftUI target supports iPhone, iPhone Duo, and iPad. The system places the 
 
 After a successful connection, the app saves a separate copy in iCloud Keychain if available. A new installation can copy this connection to its own Keychain item. A change to the shared copy does not change an existing installation.
 
-The app shows a chat list and the selected conversation. It keeps drafts separate for each chat. It sends text and receives snapshots while the app is active. The navigation bar shows connection and typing indicators. By default, the transcript shows only messages. It does not show partial text.
+The app shows a chat list and the selected conversation. It keeps drafts separate for each chat. It sends text and receives snapshots while the app is active. The navigation bar shows the connection status. By default, the transcript shows messages and a three-dot bubble while Clef prepares a reply. It does not show partial text.
 
 The app keeps local preferences in UserDefaults. Tint color and Nerd Mode have separate keys in the iCloud key-value store. The app uploads only user changes. It saves the last tint color when the user stops adjusting it or the app enters the background. It checks for changes when the app becomes active and listens for updates while it runs. iCloud resolves conflicts for each key. When iCloud reports an account change, the app cancels any pending tint change. It loads the new account's values or uses the defaults. The store does not contain credentials or server permissions.
 

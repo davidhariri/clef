@@ -1,5 +1,7 @@
 import SwiftUI
 
+private let minimumReplyHeight: CGFloat = 40
+
 struct ChatView: View {
     let connection: Connection
     let connected: (Connection) -> Void
@@ -108,8 +110,6 @@ struct ChatView: View {
             ProgressView()
                 .controlSize(.small)
                 .accessibilityLabel(messages.isEmpty ? "Connecting" : "Reconnecting")
-        } else if responding {
-            TypingIndicator()
         }
     }
 
@@ -145,6 +145,14 @@ struct ChatView: View {
                     } else {
                         ActivityRow(message: message) { activityDetail = $0 }
                     }
+                }
+
+                if responding, messages.last(where: \.isChat)?.role != "assistant" {
+                    Color.clear.frame(height: minimumReplyHeight)
+                        .overlay(alignment: .leading) {
+                            if api != nil { TypingIndicator() }
+                        }
+                        .transition(.opacity)
                 }
             }
             .frame(maxWidth: readingWidth)
@@ -238,7 +246,6 @@ struct ChatView: View {
                 guard !Task.isCancelled else { return }
 
                 api = nil
-                responding = false
                 connectionError = error as? ChatError
                 try? await Task.sleep(for: .seconds(delay))
                 delay = min(delay * 2, 15)
@@ -300,11 +307,11 @@ private struct TypingIndicator: View {
     @State private var pulse = false
 
     var body: some View {
-        HStack(spacing: 3) {
+        HStack(spacing: 4) {
             ForEach(0..<3) { index in
                 Circle()
                     .fill(.secondary)
-                    .frame(width: 5, height: 5)
+                    .frame(width: 7, height: 7)
                     .opacity(pulse || reduceMotion ? 1 : 0.42)
                     .animation(
                         reduceMotion ? nil : .easeInOut(duration: 0.48).repeatForever().delay(0.14 * Double(index)),
@@ -313,6 +320,9 @@ private struct TypingIndicator: View {
             }
         }
         .onChange(of: reduceMotion, initial: true) { pulse = !reduceMotion }
+        .padding(.horizontal, 14)
+        .frame(maxHeight: .infinity)
+        .background(Color(.systemGray6), in: Capsule())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Clef is typing")
     }
@@ -338,6 +348,7 @@ private struct Bubble: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
+        .frame(minHeight: outgoing ? nil : minimumReplyHeight)
         .foregroundStyle(outgoing ? tint.foreground : .primary)
         .background(
             outgoing ? tint.color : Color(.systemGray6),
