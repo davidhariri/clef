@@ -19,6 +19,7 @@ struct ChatView: View {
     @State private var activityDetail: ActivityDetail?
     @State private var columns = NavigationSplitViewVisibility.all
     @State private var compactColumn = NavigationSplitViewColumn.detail
+    @State private var summaries: [Conversation] = []
     @State private var current: Conversation?
     @State private var draft = MessageDraft()
     @State private var drafts: [String: MessageDraft] = [:]
@@ -133,13 +134,16 @@ struct ChatView: View {
         do {
             let chats = try await ChatAPI.conversations(connection)
             try Task.checkCancellation()
-            if let current, !chats.contains(where: { $0.id == current.id }) { throw ChatError.unavailable }
-
-            if current == nil { current = chats.first }
+            updateChats(chats)
             paused = false
         } catch {
             if !Task.isCancelled { connectionError = error as? ChatError ?? .unavailable }
         }
+    }
+
+    private var lastMessageID: String? {
+        if messages.count == 1, messages.first?.text == current?.lastMessage { return nil }
+        return messages.last(where: \.isChat)?.id
     }
 
     private var chats: some View {
@@ -147,8 +151,11 @@ struct ChatView: View {
 
         return NavigationSplitView(columnVisibility: $columns, preferredCompactColumn: $compactColumn) {
             if !paused {
-                ChatsView(connection: connection, current: current, lastMessageID: messages.last(where: \.isChat)?.id, select: select)
-                    .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 400)
+                ChatsView(
+                    connection: connection, current: current, lastMessageID: lastMessageID,
+                    chats: Binding(get: { summaries }, set: updateChats), select: select
+                )
+                .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 400)
             }
         } detail: {
             conversation
@@ -278,6 +285,21 @@ struct ChatView: View {
         }
     }
 
+    private func updateChats(_ chats: [Conversation]) {
+        summaries = chats.sorted { ($0.activity ?? 0) > ($1.activity ?? 0) }
+        let ids = Set(chats.map(\.id))
+        if !drafts.isEmpty { drafts = drafts.filter { ids.contains($0.key) } }
+
+        guard let current else {
+            self.current = chats.first
+            return
+        }
+
+        if !ids.contains(current.id), let replacement = summaries.first {
+            open(replacement, created: false)
+        }
+    }
+
     private func select(_ chat: Conversation, created: Bool) {
         guard !paused else { return }
         compactColumn = .detail
@@ -287,6 +309,11 @@ struct ChatView: View {
         }
 
         if let current, !draft.text.isEmpty { drafts[current.id] = draft }
+        open(chat, created: created)
+    }
+
+    private func open(_ chat: Conversation, created: Bool) {
+        activityDetail = nil
         draft = drafts.removeValue(forKey: chat.id) ?? MessageDraft()
         draft.focusOnOpen = created
         api = nil
@@ -313,14 +340,20 @@ struct ChatView: View {
     private func listen(nerdMode: Bool) async {
         api = nil
         connectionError = nil
+        var streamID = current?.id
         var delay = 1
 
         while !Task.isCancelled, !paused {
             do {
-                guard let id = current?.id else {
+                guard let id = streamID else {
                     let chats = try await ChatAPI.conversations(connection)
                     guard !Task.isCancelled, !paused else { return }
-                    current = chats.first
+                    let previous = current?.id
+                    updateChats(chats)
+                    if current?.id == previous {
+                        streamID = previous
+                        throw ChatError.unavailable
+                    }
                     return
                 }
 
@@ -331,6 +364,8 @@ struct ChatView: View {
                     delay = 1
                     receive(snapshot, from: client)
                 }
+            } catch ChatError.missingChat {
+                streamID = nil
             } catch {
                 guard !Task.isCancelled, !paused else { return }
 

@@ -65,7 +65,12 @@ async function handleCollection(
       throw new HttpError(400, "invalid_conversation", "Expected an empty object");
     }
 
-    sendJson(response, 201, await conversations.create(key));
+    const chat = await conversations.create(key);
+    if (!chat) {
+      throw new HttpError(404, "not_found", "Conversation was not found");
+    }
+
+    sendJson(response, 201, chat);
     return;
   }
 
@@ -132,6 +137,22 @@ async function handleDetails(
   request: IncomingMessage,
   response: ServerResponse,
 ) {
+  if (request.method === "DELETE") {
+    const result = await conversations.remove(id);
+    if (result === "missing") {
+      throw new HttpError(404, "not_found", "Conversation was not found");
+    }
+
+    if (result === "busy") {
+      throw new HttpError(409, "conversation_busy", "Wait for the reply before deleting this chat");
+    }
+
+    sendJson(response, 200, {
+      conversations: await conversations.list(),
+    });
+    return;
+  }
+
   if (request.method !== "GET" && request.method !== "PATCH") {
     throw new HttpError(405, "method_not_allowed", "Method is not allowed");
   }
@@ -252,16 +273,30 @@ async function streamConversation(
     release?.();
   };
 
+  const end = () => {
+    if (!closed) {
+      close();
+      response.end();
+    }
+  };
+
   request.once("close", close);
   response.once("close", close);
-  const subscription = await conversations.subscribe(id, nerd, async (snapshot) => {
-    if (!closed) {
-      await writeSnapshot(response, snapshot);
-    }
-  });
+  const subscription = await conversations.subscribe(
+    id,
+    nerd,
+    async (snapshot) => {
+      if (!closed) {
+        await writeSnapshot(response, snapshot);
+      }
+    },
+    end,
+  );
 
-  if (closed) {
-    subscription?.();
+  if (!subscription) {
+    end();
+  } else if (closed) {
+    subscription();
   } else {
     release = subscription;
   }

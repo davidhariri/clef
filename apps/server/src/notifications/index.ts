@@ -11,7 +11,12 @@ const installationPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
 export type Notifications = ReturnType<typeof notifications>;
 
-export function notifications(directory: string, harness: Harness, readPreview: ReadPreview) {
+export function notifications(
+  directory: string,
+  harness: Harness,
+  hasConversation: (id: string) => boolean,
+  readPreview: ReadPreview,
+) {
   const db = new DatabaseSync(join(directory, "notifications.sqlite"));
   db.exec(`PRAGMA journal_mode=WAL;
   CREATE TABLE IF NOT EXISTS devices (
@@ -50,6 +55,7 @@ export function notifications(directory: string, harness: Harness, readPreview: 
       return;
     }
 
+    const conversationId = String(result.conversationId);
     const device = target.get(submission.id);
     const handle = device?.handle;
     const claimed = claim.run(submission.id).changes;
@@ -57,7 +63,8 @@ export function notifications(directory: string, harness: Harness, readPreview: 
       !claimed ||
       result.status !== "done" ||
       result.type !== "input" ||
-      typeof handle !== "string"
+      typeof handle !== "string" ||
+      !hasConversation(conversationId)
     ) {
       return;
     }
@@ -72,11 +79,15 @@ export function notifications(directory: string, harness: Harness, readPreview: 
           )
         : undefined;
 
-    if (closed || !registered.get(device?.installation ?? null, handle)) {
+    if (
+      closed ||
+      !hasConversation(conversationId) ||
+      !registered.get(device?.installation ?? null, handle)
+    ) {
       return;
     }
 
-    await send(handle, String(result.conversationId), preview);
+    await send(handle, conversationId, preview);
   }
 
   async function send(handle: string, conversationId: string, preview: string | undefined) {

@@ -24,7 +24,8 @@ export type Conversations = {
   web: WebAccess;
   push: Notifications;
   close(): Promise<void>;
-  create(key: string): Promise<ConversationSummary>;
+  create(key: string): Promise<ConversationSummary | undefined>;
+  remove: Catalog["remove"];
   rename(id: string, title: string): Promise<ConversationSummary | undefined>;
   get(id: string, nerd: NerdMode): Promise<ConversationSnapshot | undefined>;
   has(id: string): boolean;
@@ -43,6 +44,7 @@ export type Conversations = {
     id: string,
     nerd: NerdMode,
     listener: (snapshot: ConversationSnapshot) => void | Promise<void>,
+    onRemoved: () => void,
   ): Promise<(() => void) | undefined>;
 };
 
@@ -74,12 +76,9 @@ export async function openConversations(options: ConversationOptions): Promise<C
     model,
     instructions,
   };
-  const root = await harness.root(BACKGROUND_CONTEXT, {
-    agent,
-  });
   const customInstructions = openCustomInstructions(options.dataDirectory, registry);
   const web = await openWeb(harness, registry);
-  const catalog = await openCatalog(harness, root, agent);
+  const catalog = await openCatalog(harness, agent);
 
   for (const chat of catalog.chats()) {
     const conversation = await catalog.get(String(chat.id));
@@ -99,7 +98,7 @@ export async function openConversations(options: ConversationOptions): Promise<C
 
   harness.resume();
 
-  const push = notifications(options.dataDirectory, harness, async (id, answer) => {
+  const push = notifications(options.dataDirectory, harness, catalog.has, async (id, answer) => {
     const record = await storage.entry(id, answer, BACKGROUND_CONTEXT);
     const message = record?.entry.model?.[0];
     if (message?.role !== "assistant" || message.stopReason === "toolUse") {
@@ -122,6 +121,22 @@ function createConversations(
   web: WebAccess,
   push: Notifications,
 ): Conversations {
+  const mutations = new Map<string, Promise<unknown>>();
+
+  async function mutate<T>(id: string, operation: () => Promise<T>) {
+    const previous = mutations.get(id);
+    const result = previous?.then(operation, operation) ?? operation();
+    mutations.set(id, result);
+
+    try {
+      return await result;
+    } finally {
+      if (mutations.get(id) === result) {
+        mutations.delete(id);
+      }
+    }
+  }
+
   return {
     customInstructions,
     web,
@@ -133,10 +148,18 @@ function createConversations(
       await harness.close(BACKGROUND_CONTEXT);
     },
     async create(key) {
-      return catalog.summary(await catalog.create(key));
+      const chat = await catalog.create(key);
+      return chat && catalog.summary(chat);
     },
-    async rename(id, title) {
-      return (await catalog.setTitle(id, title)) ? catalog.summary(id) : undefined;
+    remove(id) {
+      return mutate(id, () => catalog.remove(id));
+    },
+    rename(id, title) {
+      return mutate(id, async () => {
+        await catalog.setTitle(id, title);
+        const chat = catalog.find(id);
+        return chat && catalog.summary(chat);
+      });
     },
     async get(id, nerd) {
       const conversation = await catalog.get(id);
@@ -146,62 +169,65 @@ function createConversations(
 
       const state = await conversation.viewState(BACKGROUND_CONTEXT);
       try {
-        return createSnapshot(state.value, catalog.find(id)?.title ?? "", nerd);
+        const chat = catalog.find(id);
+        return chat && createSnapshot(state.value, chat, nerd);
       } finally {
         state.dispose();
       }
     },
-    has(id) {
-      return catalog.find(id) !== undefined;
-    },
+    has: catalog.has,
     async list() {
-      return Promise.all(catalog.chats().map((chat) => catalog.summary(String(chat.id))));
+      return Promise.all(catalog.chats().map(catalog.summary));
     },
-    async send(id, { text, utcOffsetMinutes, installation }, requestId) {
+    send(id, { text, utcOffsetMinutes, installation }, requestId) {
+      return mutate(id, async () => {
+        const conversation = await catalog.get(id);
+
+        if (conversation === undefined) {
+          return undefined;
+        }
+
+        const submission = await conversation.submit(
+          {
+            type: "input",
+            content: userContent(text, utcOffsetMinutes),
+            requestId,
+          },
+          BACKGROUND_CONTEXT,
+        );
+
+        if (installation) {
+          push.watch(submission, installation);
+        }
+
+        if (!catalog.find(id)?.title) {
+          await catalog.setTitle(id, automaticTitle(text), true);
+        }
+
+        return String(submission.id);
+      });
+    },
+    stop(id) {
+      return mutate(id, async () => {
+        const conversation = await catalog.get(id);
+
+        if (conversation === undefined) {
+          return false;
+        }
+
+        await conversation.abort(BACKGROUND_CONTEXT);
+
+        return true;
+      });
+    },
+    async subscribe(id, nerd, listener, onRemoved) {
       const conversation = await catalog.get(id);
 
       if (conversation === undefined) {
         return undefined;
       }
 
-      const submission = await conversation.submit(
-        {
-          type: "input",
-          content: userContent(text, utcOffsetMinutes),
-          requestId,
-        },
-        BACKGROUND_CONTEXT,
-      );
-
-      if (installation) {
-        push.watch(submission, installation);
-      }
-
-      if (!catalog.find(id)?.title) {
-        await catalog.setTitle(id, automaticTitle(text), true);
-      }
-
-      return String(submission.id);
-    },
-    async stop(id) {
-      const conversation = await catalog.get(id);
-
-      if (conversation === undefined) {
-        return false;
-      }
-
-      await conversation.abort(BACKGROUND_CONTEXT);
-
-      return true;
-    },
-    async subscribe(id, nerd, listener) {
-      const conversation = await catalog.get(id);
-
-      if (conversation === undefined) {
-        return undefined;
-      }
-
-      return subscribe(conversation, catalog, nerd, listener);
+      return subscribe(conversation, catalog, nerd, listener, onRemoved);
     },
   };
 }
@@ -211,13 +237,24 @@ async function subscribe(
   catalog: Catalog,
   nerd: NerdMode,
   listener: (snapshot: ConversationSnapshot) => void | Promise<void>,
+  onRemoved: () => void,
 ) {
   const state = await conversation.viewState(BACKGROUND_CONTEXT);
-  const title = () => catalog.find(String(conversation.id))?.title ?? "";
-  let current = title();
+  const id = String(conversation.id);
+  const chat = catalog.find(id);
+  if (!chat) {
+    state.dispose();
+    return undefined;
+  }
+
+  let current = chat;
   let lastEntry: number | undefined;
   let responding: boolean | undefined;
   const unsubscribe = state.subscribe((view) => {
+    if (!catalog.has(id)) {
+      return;
+    }
+
     if (nerd) {
       const entry = view.entries.at(-1)?.id;
       const active = Boolean(view.docs["pi.live"]?.run);
@@ -232,8 +269,11 @@ async function subscribe(
     return listener(createSnapshot(view, current, nerd));
   });
   const unwatch = catalog.state.subscribe(async () => {
-    if (current !== title()) {
-      current = title();
+    const next = catalog.find(id);
+    if (!next) {
+      onRemoved();
+    } else if (current.title !== next.title) {
+      current = next;
       await listener(createSnapshot(state.value, current, nerd));
     }
   });

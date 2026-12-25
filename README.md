@@ -56,7 +56,9 @@ Alternatively, generate a QR code offline with this JSON format. Tap **Scan QR C
 
 Clef saves the server address and token in Keychain. With iCloud Keychain on, a new install can use the last working connection from another device on the same Apple Account. Open the updated app on the connected device first. Changing the connection on one device does not switch your other devices. Each device still needs network access to the server.
 
-Select a chat in the sidebar. On a narrow screen, tap Back to see the list. Tap the compose button to start a new chat or the pencil beside a chat to rename it. Clef uses the first line of your first message as a short title unless you choose a name. Each chat has its own history with the same agent.
+Select a chat in the sidebar. On a narrow screen, tap Back to see the list. Tap the compose button to start a new chat. Clef greets you without making a model request. Clef uses the first line of your first message as a short title unless you choose a name. Each chat has its own history with the same agent.
+
+Swipe left on a chat to **Rename** or **Delete** it. Wait for any reply to finish before deleting. Deleting a chat removes it from Clef on all devices, but Pi Durable retains the underlying records in the server database. If you delete the last chat, Clef opens a fresh one.
 
 Open **Settings** in the conversation to choose a tint color for outgoing messages, the send button, and controls. Changes to tint color and Nerd Mode sync through iCloud on the same Apple Account. Sync can take time. You can still change preferences without iCloud. When you upgrade, Clef keeps your existing settings on each device until you change them or iCloud delivers an update.
 
@@ -120,13 +122,14 @@ Use `Content-Type: application/json`. Discard a rejected or expired handle (401 
 
 Every request requires `Authorization: Bearer <token>`. Check the server with `GET /v1/status`. It returns `{"status":"ok","version":1}`.
 
-1. `GET /v1/conversations` lists summaries with `id`, `title`, `status`, `lastMessage`, and `activity`. The original chat stays first for older clients. Sort by descending activity for recent chats.
+1. `GET /v1/conversations` lists summaries with `id`, `title`, `status`, `lastMessage`, and `activity`. The original chat stays first for older clients until you delete it. Sort by descending activity for recent chats.
 2. `GET /v1/conversations/:id/events` streams complete conversation snapshots.
 3. `POST /v1/conversations/:id/messages` can include `X-Clef-Installation` with the installation UUID from the notification subscription. Without it, the server sends no alert for this message. It accepts `{"text":"Hello","utcOffsetMinutes":-300}` and requires an `Idempotency-Key` header. The server adds the date and time above the text for the model only. The optional offset defaults to UTC.
 4. `POST /v1/conversations/:id/stop` stops the active response.
 5. `GET /v1/conversations/:id` returns the current snapshot. Add `?nerd=1` to this URL or the events URL to include `thinking`, `toolCall`, `toolResult`, `usage`, and `cacheBreak` rows in `messages` instead of streaming fragments.
 6. `POST /v1/conversations` accepts `{}` with an `Idempotency-Key` header and returns a chat summary.
 7. `PATCH /v1/conversations/:id` accepts `{"title":"Trip planning"}` and returns the updated summary. Titles must fit on one line and use 1 to 80 UTF-16 code units.
-8. `GET /v1/permissions` returns `{"internet":false}` or `{"internet":true}`. Send `PATCH /v1/permissions` with exactly one Boolean field, `internet`, to change the setting. The response shows the new value.
-9. `PUT /v1/notifications` accepts `{"installation":"<UUID>","handle":"<encrypted handle>"}`. The optional `previewKey` is a 32-byte key in Base64. Send it only to your Clef server. Set `handle` to `null` to stop notifications for that installation.
-10. `GET /v1/custom-instructions` returns `{"text":""}` if no instructions exist. Send `PUT /v1/custom-instructions` with only `{"text":"Use short paragraphs."}` to replace them or `{"text":""}` to clear them. The response contains the saved text.
+8. `DELETE /v1/conversations/:id` returns the updated list, 404 for a missing chat, or 409 for a pending or active reply.
+9. `GET /v1/permissions` returns `{"internet":false}` or `{"internet":true}`. Send `PATCH /v1/permissions` with exactly one Boolean field, `internet`, to change the setting. The response shows the new value.
+10. `PUT /v1/notifications` accepts `{"installation":"<UUID>","handle":"<encrypted handle>"}`. The optional `previewKey` is a 32-byte key in Base64. Send it only to your Clef server. Set `handle` to `null` to stop notifications for that installation.
+11. `GET /v1/custom-instructions` returns `{"text":""}` if no instructions exist. Send `PUT /v1/custom-instructions` with only `{"text":"Use short paragraphs."}` to replace them or `{"text":""}` to clear them. The response contains the saved text.

@@ -34,7 +34,7 @@ struct Snapshot: Decodable, Equatable, Sendable {
 }
 
 enum ChatError: LocalizedError {
-    case invalidAddress, unauthorized, unavailable, keychain, tooLong
+    case invalidAddress, unauthorized, unavailable, keychain, tooLong, missingChat, responding
 
     var errorDescription: String? {
         switch self {
@@ -43,6 +43,8 @@ enum ChatError: LocalizedError {
         case .unavailable: "Can’t reach Clef. Check your connection."
         case .keychain: "Couldn’t save the connection in Keychain."
         case .tooLong: "This message is too long. Try a shorter one."
+        case .missingChat: "This chat is no longer available."
+        case .responding: "Wait for Clef to finish replying before deleting this chat."
         }
     }
 }
@@ -127,12 +129,30 @@ struct ChatAPI: Sendable {
     }
 
     static func conversations(_ connection: Connection) async throws -> [Conversation] {
+        let (data, response) = try await session.data(for: request(connection))
+        try check(response, expected: 200)
+        return try decodeConversations(data)
+    }
+
+    func delete() async throws -> [Conversation] {
+        var request = Self.request(connection, id: id)
+        request.httpMethod = "DELETE"
+
+        let (data, response) = try await Self.session.data(for: request)
+        switch (response as? HTTPURLResponse)?.statusCode {
+        case 404: return try await Self.conversations(connection)
+        case 409: throw ChatError.responding
+        default: try Self.check(response, expected: 200)
+        }
+
+        return try Self.decodeConversations(data)
+    }
+
+    private static func decodeConversations(_ data: Data) throws -> [Conversation] {
         struct List: Decodable {
             let conversations: [Conversation]
         }
 
-        let (data, response) = try await session.data(for: request(connection))
-        try check(response, expected: 200)
         let chats = try JSONDecoder().decode(List.self, from: data).conversations
         guard !chats.isEmpty, chats.allSatisfy(\.validID) else { throw ChatError.unavailable }
 
@@ -214,6 +234,7 @@ struct ChatAPI: Sendable {
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         let (bytes, response) = try await Self.session.bytes(for: request)
         defer { bytes.task.cancel() }
+        if (response as? HTTPURLResponse)?.statusCode == 404 { throw ChatError.missingChat }
         try Self.check(response, expected: 200)
         guard response.mimeType == "text/event-stream" else { throw ChatError.unavailable }
 

@@ -221,6 +221,15 @@ async function delivery(enabled: boolean) {
     ).toBe(202);
     await Bun.sleep(100);
     expect(calls).toHaveLength(1);
+
+    expect((await request("/v1/notifications", registration)).status).toBe(204);
+    const removed = await request(`/v1/conversations/${id}`, {
+      method: "DELETE",
+      headers,
+    });
+    expect(removed.status).toBe(200);
+    expect((await request(path, send)).status).toBe(404);
+    expect(calls).toHaveLength(1);
   } finally {
     answer.resolve();
     await server.close();

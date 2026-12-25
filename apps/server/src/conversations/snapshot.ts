@@ -5,6 +5,7 @@ import type {
   UserMessage,
 } from "@earendil-works/pi-ai";
 import type { ConversationView, LiveState } from "@earendil-works/pi-durable";
+import type { Chat } from "./catalog.ts";
 
 export type NerdMode = false | "separate" | "paired";
 
@@ -56,10 +57,10 @@ export type ConversationSnapshot = {
 
 export function createSnapshot(
   view: ConversationView,
-  title: string,
+  chat: Chat,
   nerd: NerdMode = false,
 ): ConversationSnapshot {
-  const messages = transcript(view, nerd);
+  const messages = transcript(view, nerd, chat.greeting);
   const live = view.docs["pi.live"] as LiveState | undefined;
   const partial = live?.generation?.message;
 
@@ -74,15 +75,25 @@ export function createSnapshot(
 
   return {
     id: String(view.conversation.id),
-    title: title || automaticTitle(messages.find((message) => message.role === "user")?.text),
+    title: chat.title || automaticTitle(messages.find((message) => message.role === "user")?.text),
     messages,
     status: live?.run ? "responding" : "idle",
   };
 }
 
-function transcript(view: ConversationView, nerd: NerdMode) {
+function transcript(view: ConversationView, nerd: NerdMode, greeting = false) {
   const calls: PendingCalls | undefined = nerd === "paired" ? new Map() : undefined;
   const messages: ConversationMessage[] = [];
+
+  if (greeting) {
+    messages.push({
+      id: `greeting:${view.conversation.id}`,
+      role: "assistant",
+      state: "complete",
+      text: "Hi! How can I help?",
+    });
+  }
+
   let previous = 0;
 
   for (const entry of view.entries) {

@@ -4,20 +4,24 @@ struct ChatsView: View {
     let connection: Connection
     let current: Conversation?
     let lastMessageID: String?
+    @Binding var chats: [Conversation]
     let select: (Conversation, Bool) -> Void
     @Environment(\.scenePhase) private var phase
-    @State private var chats: [Conversation] = []
-    @State private var loading = false
+    @State private var loadID: UUID?
     @State private var saving = false
     @State private var error: String?
     @State private var renaming: Conversation?
+    @State private var deleting: Conversation?
     @State private var name = ""
 
     var body: some View {
         List(chats) { chat in
             row(chat)
+                .listRowBackground(Color.clear)
         }
         .listStyle(.sidebar)
+        .scrollContentBackground(.hidden)
+        .background(Color(.systemGray6))
         .disabled(saving)
         .overlay {
             if chats.isEmpty && loading { ProgressView("Loading chats") }
@@ -56,6 +60,17 @@ struct ChatsView: View {
         } message: { _ in
             Text("Enter a name up to 80 characters long.")
         }
+        .alert("Delete Chat?", isPresented: Binding(
+            get: { deleting != nil },
+            set: { if !$0 { deleting = nil } }
+        ), presenting: deleting) { chat in
+            Button("Cancel", role: .cancel) {}
+            Button("Delete", role: .destructive) {
+                Task { await delete(chat) }
+            }
+        } message: { chat in
+            Text("This removes “\(chat.name)” from Clef on all devices. The server keeps a copy of the history.")
+        }
         .alert("Couldn’t update chats", isPresented: Binding(
             get: { error != nil },
             set: { if !$0 { error = nil } }
@@ -65,6 +80,8 @@ struct ChatsView: View {
             Text(error ?? "")
         }
     }
+
+    private var loading: Bool { loadID != nil }
 
     private var refreshID: String {
         [current?.id, current?.title, lastMessageID, phase == .active ? "active" : nil]
@@ -77,42 +94,42 @@ struct ChatsView: View {
     }
 
     private func row(_ chat: Conversation) -> some View {
-        HStack {
-            Button {
-                select(chat, false)
-            } label: {
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(verbatim: chat.name).font(.headline).lineLimit(1)
-                        if chat.status == "responding" {
-                            Text("Clef is typing…").foregroundStyle(.secondary)
-                        } else if let preview = chat.lastMessage, !preview.isEmpty {
-                            Text(verbatim: String(AttributedString.reply(preview).characters))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(2)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                    if chat.id == current?.id {
-                        Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityHidden(true)
+        Button {
+            select(chat, false)
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: chat.name).font(.headline).lineLimit(1)
+                    if chat.status == "responding" {
+                        Text("Clef is typing…").foregroundStyle(.secondary)
+                    } else if let preview = chat.lastMessage, !preview.isEmpty {
+                        Text(verbatim: String(AttributedString.reply(preview).characters))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
                     }
                 }
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                if chat.id == current?.id {
+                    Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityHidden(true)
+                }
             }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(chat.id == current?.id ? .isSelected : [])
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(chat.id == current?.id ? .isSelected : [])
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            Button("Delete", systemImage: "trash") { deleting = chat }
+                .tint(.red)
+                .disabled(loading)
 
             if chat.title != nil {
-                Button {
+                Button("Rename", systemImage: "pencil") {
                     name = chat.name
                     renaming = chat
-                } label: {
-                    Image(systemName: "pencil").frame(width: 44, height: 44).contentShape(Rectangle())
                 }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("Rename \(chat.name)")
+                .tint(.blue)
                 .disabled(loading)
             }
         }
@@ -121,21 +138,17 @@ struct ChatsView: View {
     private func load() async {
         guard !saving else { return }
 
-        loading = true
-        defer { loading = false }
+        let id = UUID()
+        loadID = id
+        defer { if loadID == id { loadID = nil } }
 
         do {
             let result = try await ChatAPI.conversations(connection)
-            try Task.checkCancellation()
+            guard !Task.isCancelled, loadID == id else { return }
             chats = result
-            sortByActivity()
         } catch {
             if !Task.isCancelled && chats.isEmpty { self.error = error.localizedDescription }
         }
-    }
-
-    private func sortByActivity() {
-        chats.sort { ($0.activity ?? 0) > ($1.activity ?? 0) }
     }
 
     private func create() async {
@@ -163,7 +176,20 @@ struct ChatsView: View {
             let updated = try await ChatAPI(connection: connection, id: chat.id).rename(title)
             guard let index = chats.firstIndex(where: { $0.id == chat.id }) else { return }
             chats[index] = updated
-            sortByActivity()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func delete(_ chat: Conversation) async {
+        guard !saving else { return }
+
+        loadID = nil
+        saving = true
+        defer { saving = false }
+
+        do {
+            chats = try await ChatAPI(connection: connection, id: chat.id).delete()
         } catch {
             self.error = error.localizedDescription
         }

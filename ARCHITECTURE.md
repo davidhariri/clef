@@ -123,13 +123,16 @@ PATCH  /v1/permissions
 GET    /v1/conversations
 POST   /v1/conversations
 PATCH  /v1/conversations/:id
+DELETE /v1/conversations/:id
 GET    /v1/conversations/:id
 POST   /v1/conversations/:id/messages
 POST   /v1/conversations/:id/stop
 GET    /v1/conversations/:id/events
 ```
 
-Pi Durable stores each chat as an independent conversation. The conversations use the same model and instructions. A session document stores chat names and creation keys. The server keeps the original conversation when it upgrades an existing database.
+Pi Durable stores each chat as an independent conversation. The conversations use the same model and instructions. A session document stores chat names and creation keys. The server keeps existing chat histories during an upgrade. For new chats, the server adds a greeting to the snapshot only. The model does not receive the greeting.
+
+The server can remove an idle chat from the catalog. It closes the event streams for the chat and rejects subsequent requests for its ID. Pi Durable keeps the original data. The catalog keeps the creation key to prevent a retry from creating the chat again. If the user removes the last chat, the server creates a new chat in the same transaction.
 
 The server keeps custom instructions in `AGENTS.md` in its config directory. Settings reads the text when the user opens the editor. Only **Save** sends the text to the server. The app does not send it to iCloud. The agent has no tool to change it.
 
