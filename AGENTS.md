@@ -51,9 +51,17 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing system boundaries.
 - Keep one blank line between distinct logical steps and between functions.
 - Ask a maintainer before changing architecture, security policy, or quality gates.
 
+## Interaction quality
+
+- Prefer familiar native behavior. Preserve focus, drafts, and the reader's place when the layout or connection changes.
+- Keep the transcript for messages only. Show completed replies, not streaming fragments. Temporary indicators and errors must not displace messages.
+- Follow new messages at the bottom. When the user is reading earlier messages, keep that passage in view instead of jumping to the latest reply.
+- Move related elements together. For example, the messages and composer should rise with the keyboard. Respect Reduce Motion.
+- Verify the whole interaction, not just the final screen. Replay it several times, including interruption and reversal. For motion changes, compare recordings frame by frame with the previous build and any supplied reference.
+- Check representative layouts and content, including short chats, long mixed-height histories, and larger text. Distinguish simulator observations from device measurements.
+
 ## Performance
 
-- Keep the transcript for messages only. New messages move the conversation up. Temporary indicators and errors must not push messages down when they disappear.
 - Treat performance as a product requirement. Keep startup fast, idle memory low, and chat responsive as history grows.
 - For changes that can affect performance, compare the relevant measurements before and after on the same machine and workload. Check time to first visible text for streaming changes.
 - Report regressions and tradeoffs. Fix unnecessary work before adding caches, dependencies, or more infrastructure. Do not trade correctness, durability, or security for speed.
