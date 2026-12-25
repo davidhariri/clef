@@ -19,7 +19,7 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing system boundaries.
 - Keep each API contract with the server feature that owns it. Native clients define their own language-specific types from the public HTTP contract.
 - Pi Durable owns agent conversations, messages, tasks, and model execution.
 - Use SQLite for other structured server state and the filesystem for workspace files.
-- Store user preferences in synchronizable iCloud Keychain items so they follow the user across Apple devices. Keep preferences usable without iCloud. Do not sync server-owned permissions or replace a device's pinned connection.
+- Sync non-sensitive Apple app preferences through iCloud key-value storage. Keep a local copy for offline use. Publish only user edits, never defaults, cached values, or incoming changes. Test conflicts, offline use, reinstalls, and account changes. Keep credentials in Keychain, connections pinned per device, and permissions on the server.
 - Keep the Apple app thin. It uses the Clef API and does not run the agent or own canonical conversation state.
 - Keep the push relay stateless. It must never receive prompts, responses, server URLs, or client credentials.
 - Do not add a web client or restore the terminal client as a product interface.

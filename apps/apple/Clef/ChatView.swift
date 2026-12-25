@@ -61,9 +61,6 @@ struct ChatView: View {
         .task(id: api != nil) {
             if api != nil { await connection.remember() }
         }
-        .onChange(of: phase, initial: true) {
-            if phase == .active { Preferences.shared.refresh() }
-        }
         .onChange(of: nerdMode) {
             if !nerdMode {
                 activityDetail = nil

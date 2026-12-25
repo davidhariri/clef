@@ -4,15 +4,13 @@ import Security
 enum KeychainItem: String {
     case device = "connection"
     case lastUsed = "lastConnection"
-    case chatTint
-    case nerdMode
 
     private var key: [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: Bundle.main.bundleIdentifier ?? "Clef",
             kSecAttrAccount as String: rawValue,
-            kSecAttrSynchronizable as String: self != .device
+            kSecAttrSynchronizable as String: self == .lastUsed
         ]
     }
 

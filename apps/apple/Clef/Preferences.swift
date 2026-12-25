@@ -4,75 +4,112 @@ import Observation
 @MainActor @Observable
 final class Preferences {
     static let shared = Preferences()
-    private let color = Preference(.chatTint, fallback: ChatTint.blue.rawValue)
-    private let diagnostics = Preference(.nerdMode, fallback: false)
+    private static let colorKey = "chatTint"
+    private static let diagnosticsKey = "nerdMode"
+    private let cloud = NSUbiquitousKeyValueStore.default
+    private let local = UserDefaults.standard
+    @ObservationIgnored private var observer: NSObjectProtocol?
+    @ObservationIgnored private var pendingTint: Task<Void, Never>?
+    private var color: Int
+    private var diagnostics: Bool
 
     var tint: ChatTint {
-        get { ChatTint(rawValue: color.value) }
-        set { color.set(newValue.rawValue, delay: .milliseconds(200)) }
+        get { ChatTint(rawValue: color) }
+        set {
+            guard newValue.rawValue != color else { return }
+
+            color = newValue.rawValue
+            pendingTint?.cancel()
+            pendingTint = Task {
+                try? await Task.sleep(for: .milliseconds(200))
+                guard !Task.isCancelled else { return }
+
+                flushTint()
+            }
+        }
     }
 
     var nerdMode: Bool {
-        get { diagnostics.value }
-        set { diagnostics.set(newValue) }
+        get { diagnostics }
+        set {
+            guard newValue != diagnostics else { return }
+
+            setDiagnostics(newValue)
+            cloud.set(diagnostics, forKey: Self.diagnosticsKey)
+        }
+    }
+
+    private init() {
+        color = local.object(forKey: Self.colorKey) as? Int ?? ChatTint.blue.rawValue
+        diagnostics = local.bool(forKey: Self.diagnosticsKey)
+
+        observer = NotificationCenter.default.addObserver(
+            forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
+            object: cloud,
+            queue: .main
+        ) { [weak self] notification in
+            let reason = notification.userInfo?[NSUbiquitousKeyValueStoreChangeReasonKey] as? Int
+            guard reason != NSUbiquitousKeyValueStoreQuotaViolationChange else { return }
+
+            let keys = notification.userInfo?[NSUbiquitousKeyValueStoreChangedKeysKey] as? [String]
+            MainActor.assumeIsolated {
+                self?.receive(keys: keys, accountChanged: reason == NSUbiquitousKeyValueStoreAccountChange)
+            }
+        }
+
+        receive()
     }
 
     func refresh() {
-        color.sync()
-        diagnostics.sync()
-    }
-}
-
-@MainActor @Observable
-private final class Preference<Value: Codable & Equatable & Sendable> {
-    let key: KeychainItem
-    private(set) var value: Value
-    @ObservationIgnored private var update: Task<Void, Never>?
-    private var pending: String { key.rawValue + ".pending" }
-
-    init(_ key: KeychainItem, fallback: Value) {
-        self.key = key
-        value = UserDefaults.standard.object(forKey: key.rawValue) as? Value ?? fallback
+        cloud.synchronize()
+        receive()
     }
 
-    func set(_ newValue: Value, delay: Duration = .zero) {
-        guard newValue != value else { return }
+    func flushTint() {
+        guard let pendingTint else { return }
 
-        value = newValue
-        UserDefaults.standard.set(newValue, forKey: key.rawValue)
-        UserDefaults.standard.set(true, forKey: pending)
-        sync(delay: delay)
+        pendingTint.cancel()
+        self.pendingTint = nil
+
+        local.set(color, forKey: Self.colorKey)
+        cloud.set(Int64(color), forKey: Self.colorKey)
     }
 
-    func sync(delay: Duration = .zero) {
-        update?.cancel()
-        update = Task {
-            if delay > .zero { try? await Task.sleep(for: delay) }
-            guard !Task.isCancelled else { return }
+    private var cloudColor: Int? {
+        guard let rgb = cloud.object(forKey: Self.colorKey) as? Int, (0...0xFFFFFF).contains(rgb) else { return nil }
 
-            let defaults = UserDefaults.standard
-            let local = defaults.object(forKey: key.rawValue) as? Value
-            let changed = defaults.bool(forKey: pending)
-            guard let result = try? await PreferenceStorage.shared.resolve(key, local, changed: changed),
-                  !Task.isCancelled else { return }
-
-            value = result
-            if local != result { defaults.set(result, forKey: key.rawValue) }
-            defaults.removeObject(forKey: pending)
-        }
+        return rgb
     }
-}
 
-private actor PreferenceStorage {
-    static let shared = PreferenceStorage()
+    private var cloudDiagnostics: Bool? {
+        cloud.object(forKey: Self.diagnosticsKey) as? Bool
+    }
 
-    func resolve<Value: Codable & Sendable>(_ key: KeychainItem, _ local: Value?, changed: Bool) throws -> Value? {
-        try Task.checkCancellation()
-        if !changed, let item = try key.read() {
-            return try JSONDecoder().decode(Value.self, from: item.data)
+    private func receive(keys: [String]? = nil, accountChanged: Bool = false) {
+        if accountChanged {
+            pendingTint?.cancel()
+            pendingTint = nil
+
+            color = cloudColor ?? ChatTint.blue.rawValue
+            local.set(color, forKey: Self.colorKey)
+            setDiagnostics(cloudDiagnostics ?? false)
+            return
         }
 
-        if let local { try key.write(JSONEncoder().encode(local)) }
-        return local
+        if pendingTint == nil, keys?.contains(Self.colorKey) ?? true, let rgb = cloudColor, rgb != color {
+            color = rgb
+            local.set(rgb, forKey: Self.colorKey)
+        }
+
+        if keys?.contains(Self.diagnosticsKey) ?? true, let enabled = cloudDiagnostics {
+            setDiagnostics(enabled)
+        }
+    }
+
+    private func setDiagnostics(_ value: Bool) {
+        guard value != diagnostics else { return }
+
+        diagnostics = value
+        local.set(value, forKey: Self.diagnosticsKey)
     }
 }

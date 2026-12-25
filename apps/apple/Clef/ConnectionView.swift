@@ -22,7 +22,7 @@ struct ConnectionView: View {
                     Section {
                         ColorPicker("Tint color", selection: $preferences.tint.color, supportsOpacity: false)
                     } footer: {
-                        Text("Tint color and Nerd Mode sync across your devices when iCloud Keychain is on.")
+                        Text("Tint color and Nerd Mode sync across your devices with iCloud.")
                     }
 
                     WebSettings(connection: current)
@@ -91,7 +91,6 @@ struct ConnectionView: View {
             }
             .interactiveDismissDisabled(checking)
             .onAppear {
-                if current != nil { preferences.refresh() }
                 if address.isEmpty { address = current?.server.absoluteString ?? "" }
             }
             .sheet(isPresented: $scanning) {

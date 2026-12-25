@@ -58,7 +58,7 @@ Clef saves the server address and token in Keychain. With iCloud Keychain on, a 
 
 Select a chat in the sidebar. On a narrow screen, tap Back to see the list. Tap the compose button to start a new chat or the pencil beside a chat to rename it. Clef uses the first line of your first message as a short title unless you choose a name. Each chat has its own history with the same agent.
 
-Open **Settings** in the conversation to choose a tint color for outgoing messages, the send button, and controls. Tint color and Nerd Mode sync through iCloud Keychain on the same Apple Account. Clef checks for changes when you return to the app or open Settings. You can still change preferences without iCloud.
+Open **Settings** in the conversation to choose a tint color for outgoing messages, the send button, and controls. Changes to tint color and Nerd Mode sync through iCloud on the same Apple Account. Sync can take time. You can still change preferences without iCloud. When you upgrade, Clef keeps your existing settings on each device until you change them or iCloud delivers an update.
 
 **Settings → Advanced → Nerd Mode** is off by default. Turn it on to inspect tool calls, results, and any thinking blocks the model shares. Tap a tool row to switch between **Call** and **Result** in one sheet. **Copy** copies the selected tab. This also works for saved chats and does not turn on model thinking or web access.
 

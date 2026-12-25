@@ -96,7 +96,7 @@ After a successful connection, the app saves a separate copy in iCloud Keychain 
 
 The app shows a chat list and the selected conversation. It keeps drafts separate for each chat. It sends text and receives snapshots while the app is active. The navigation bar shows connection and typing indicators. By default, the transcript shows only messages. It does not show partial text.
 
-The app stores each user preference in a separate item in iCloud Keychain. It checks for changes when the app becomes active and when Settings opens. It keeps local values if Keychain is unavailable. It retries unsaved changes at the next check. Server permissions do not use Keychain.
+The app keeps local preferences in UserDefaults. Tint color and Nerd Mode have separate keys in the iCloud key-value store. The app uploads only user changes. It saves the last tint color when the user stops adjusting it or the app enters the background. It checks for changes when the app becomes active and listens for updates while it runs. iCloud resolves conflicts for each key. When iCloud reports an account change, the app cancels any pending tint change. It loads the new account's values or uses the defaults. The store does not contain credentials or server permissions.
 
 Nerd Mode is off by default. When it is on, the app requests diagnostic rows for the selected chat. The server reads the rows from saved entries. The app requests paired tools with `?nerd=1&tools=paired`. The server uses the tool call ID to add the result to the original row. Older clients get separate rows. The server does not send system instructions, redacted thinking, or provider signatures.
 
