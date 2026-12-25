@@ -22,6 +22,7 @@ struct Snapshot: Decodable, Equatable, Sendable {
         let input: Int?
         let output: Int?
         let cached: Int?
+        let tokensPerSecond: Double?
         let previous: Int?
 
         var isChat: Bool { role == "user" || role == "assistant" }

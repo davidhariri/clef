@@ -66,6 +66,8 @@ Open **Settings** in the conversation to choose a tint color for outgoing messag
 
 Each model call shows total input tokens, output tokens, and the percentage of input read from cache. A yellow **Cache break** means the model reused fewer tokens than on its previous measured call in that chat. A longer prompt can lower the percentage without breaking the cache.
 
+**tok/s** estimates how many output tokens the server receives per second during each model call. It excludes the wait for the first token and time spent running tools. Older replies and calls without reliable timing omit this number.
+
 On a hardware keyboard, press Return to send or Shift-Return for a new line. Command-Return also sends. On the iPad onscreen keyboard, tap **Send**.
 
 In **Settings → Server**, check the connection status or choose **Change Server or Token**. Clef checks new details before replacing the saved connection. **Disconnect** pauses this device only. The address and token stay in Keychain so you can **Reconnect** without entering them again.

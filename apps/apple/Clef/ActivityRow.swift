@@ -57,11 +57,22 @@ struct ActivityRow: View {
     @ViewBuilder private var usage: some View {
         if let input = message.input, let output = message.output, let cached = message.cached {
             let rate = input > 0 ? (Double(cached) / Double(input)).formatted(.percent.precision(.fractionLength(0...1))) : "N/A"
-            Text("\(input) in · \(output) out · \(rate) cached")
+            let speed = outputRate
+            let suffix = speed.map { " · \($0)\u{00A0}tok/s" } ?? ""
+            let spoken = speed.map { ", \($0) tokens per second" } ?? ""
+
+            Text("\(input) in · \(output) out · \(rate) cached\(suffix)")
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
-                .accessibilityLabel("\(input) input tokens, \(output) output tokens, \(rate) cached")
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel("\(input) input tokens, \(output) output tokens, \(rate) cached\(spoken)")
         }
+    }
+
+    private var outputRate: String? {
+        guard let speed = message.tokensPerSecond, speed.isFinite, speed > 0 else { return nil }
+
+        return speed.formatted(.number.precision(speed < 0.1 ? .significantDigits(1) : .fractionLength(1)))
     }
 
     @ViewBuilder private var cacheBreak: some View {

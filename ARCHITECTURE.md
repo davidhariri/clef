@@ -103,6 +103,8 @@ The app keeps local preferences in UserDefaults. Tint color and Nerd Mode have s
 
 Nerd Mode is off by default. When it is on, the app requests diagnostic rows for the selected chat. The server reads the rows from saved entries. The app requests paired tools with `?nerd=1&tools=paired`. The server uses the tool call ID to add the result to the original row. Older clients get separate rows. The server does not send system instructions, redacted thinking, or provider signatures.
 
+The server measures the time from the first nonempty output to the end of each model call. It divides the output token count minus one by the elapsed seconds. It stores the estimate in a diagnostic and removes it from subsequent model requests. Only Nerd Mode usage rows can include `tokensPerSecond`. The server omits the estimate if it cannot measure the stream reliably.
+
 The Internet access switch in Settings controls web search and page reading for all chats on the server. The app requests notification permission after the first accepted message. Settings shows the permission on this device and links to iOS Settings. Cancellation from the app is planned.
 
 When the app reconnects, it requests a complete server snapshot. It does not try to repair state from a partial local transcript.

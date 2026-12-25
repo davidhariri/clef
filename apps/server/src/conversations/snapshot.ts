@@ -6,6 +6,7 @@ import type {
 } from "@earendil-works/pi-ai";
 import type { ConversationView, LiveState } from "@earendil-works/pi-durable";
 import type { Chat } from "./catalog.ts";
+import { outputRate } from "./output-rate.ts";
 
 export type NerdMode = false | "separate" | "paired";
 
@@ -40,6 +41,7 @@ export type ConversationMessage = {
       input: number;
       output: number;
       cached: number;
+      tokensPerSecond?: number;
     }
   | {
       role: "cacheBreak";
@@ -202,6 +204,7 @@ function appendModelCall(
       input: totalInput,
       output,
       cached,
+      ...outputRate(message),
     });
   }
 

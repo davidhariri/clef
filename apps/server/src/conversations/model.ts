@@ -1,6 +1,7 @@
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { createModels, createProvider } from "@earendil-works/pi-ai/models";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
+import { measureOutputRate } from "./output-rate.ts";
 
 export function selectModel(selection: string) {
   const models = createModels();
@@ -8,7 +9,7 @@ export function selectModel(selection: string) {
   const modelId = local ? selection.slice("ollama/".length) : selection;
   const provider = local ? ollamaProvider(modelId) : openaiProvider();
 
-  models.setProvider(provider);
+  models.setProvider(measureOutputRate(provider));
 
   if (!modelId || !models.getModel(provider.id, modelId)) {
     throw new Error("Unknown CLEF_MODEL");
