@@ -5,7 +5,7 @@ import { installationID } from "../notifications/index.ts";
 import type { Conversations } from "./service.ts";
 import type { ConversationSnapshot, NerdMode } from "./snapshot.ts";
 
-const conversationPath = /^\/v1\/conversations\/([^/]+)(?:\/(messages|stop|events))?$/;
+const conversationPath = /^\/v1\/conversations\/([^/]+)(?:\/(messages|greeting|stop|events))?$/;
 const maximumMessageCharacters = 32_000;
 const heartbeatMilliseconds = 15_000;
 
@@ -92,16 +92,8 @@ async function handleMember(
 
   if (action === "messages" && request.method === "POST") {
     const requestId = idempotencyKey(request);
-    const input = userInput(await readJson(request));
-    const installation = request.headers["x-clef-installation"];
-    const target =
-      installation === undefined
-        ? input
-        : {
-            ...input,
-            installation: installationID(installation),
-          };
-    const submissionId = await conversations.send(id, target, requestId);
+    const input = userInput(await readJson(request), request.headers["x-clef-installation"]);
+    const submissionId = await conversations.send(id, input, requestId);
 
     if (submissionId === undefined) {
       throw new HttpError(404, "not_found", "Conversation was not found");
@@ -113,8 +105,12 @@ async function handleMember(
     return;
   }
 
-  if (action === "stop" && request.method === "POST") {
-    if (!(await conversations.stop(id))) {
+  if ((action === "stop" || action === "greeting") && request.method === "POST") {
+    const found =
+      action === "stop"
+        ? await conversations.stop(id)
+        : await conversations.greet(id, greetingOffset(await readJson(request)));
+    if (!found) {
       throw new HttpError(404, "not_found", "Conversation was not found");
     }
 
@@ -206,7 +202,7 @@ function chatTitle(value: unknown): string {
   throw new HttpError(400, "invalid_title", "Use 1 to 80 characters on one line");
 }
 
-function userInput(value: unknown) {
+function userInput(value: unknown, installation: unknown) {
   if (
     typeof value !== "object" ||
     value === null ||
@@ -222,7 +218,31 @@ function userInput(value: unknown) {
     );
   }
 
-  const utcOffsetMinutes = "utcOffsetMinutes" in value ? value.utcOffsetMinutes : 0;
+  return {
+    ...(installation === undefined
+      ? {}
+      : {
+          installation: installationID(installation),
+        }),
+    text: value.text,
+    utcOffsetMinutes: "utcOffsetMinutes" in value ? offset(value.utcOffsetMinutes) : 0,
+  };
+}
+
+function greetingOffset(body: unknown) {
+  if (
+    !body ||
+    typeof body !== "object" ||
+    !("utcOffsetMinutes" in body) ||
+    Object.keys(body).length !== 1
+  ) {
+    throw new HttpError(400, "invalid_greeting", "Set utcOffsetMinutes");
+  }
+
+  return offset(body.utcOffsetMinutes);
+}
+
+function offset(utcOffsetMinutes: unknown) {
   if (
     typeof utcOffsetMinutes !== "number" ||
     !Number.isInteger(utcOffsetMinutes) ||
@@ -231,10 +251,7 @@ function userInput(value: unknown) {
     throw new HttpError(400, "invalid_offset", "Use a UTC offset in minutes from -840 to 840");
   }
 
-  return {
-    text: value.text,
-    utcOffsetMinutes,
-  };
+  return utcOffsetMinutes;
 }
 
 async function streamConversation(

@@ -32,6 +32,7 @@ struct Snapshot: Decodable, Equatable, Sendable {
     let id: String
     let title: String?
     var messages: [Message]
+    let canGreet: Bool?
     let status: String
 }
 
@@ -201,6 +202,16 @@ struct ChatAPI: Sendable {
 
         let (_, response) = try await session.data(for: request)
         try check(response, expected: 204)
+    }
+
+    func greet() async throws {
+        var request = Self.request(connection, id: id, action: "greeting")
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(["utcOffsetMinutes": TimeZone.current.secondsFromGMT() / 60])
+
+        let (_, response) = try await Self.session.data(for: request)
+        try Self.check(response, expected: 204)
     }
 
     func send(_ text: String, key: UUID, installation: String?) async throws {

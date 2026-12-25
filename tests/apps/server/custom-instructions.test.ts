@@ -236,7 +236,13 @@ test("each model request uses the latest user guidance without exposing it in ch
   await save(first);
 
   try {
-    await send(original);
+    expect(
+      (
+        await request(`${original}/greeting`, "POST", {
+          utcOffsetMinutes: 0,
+        })
+      ).status,
+    ).toBe(204);
     await started.promise;
     await save(second);
     expect(calls).toHaveLength(1);
@@ -258,7 +264,7 @@ test("each model request uses the latest user guidance without exposing it in ch
   expect(calls[1]).toContain(second);
   expect(calls[1]).not.toContain(first);
   expect(snapshot.title).toBe("Question");
-  expect(snapshot.messages[0].text).toBe("Hi! How can I help?");
+  expect(snapshot.messages[0].text).toBe("Answer");
   expect(snapshot.messages[1].text).toBe("Question");
   expect(JSON.stringify(snapshot)).not.toContain("Unique guidance");
   expect(await (await request(chats)).text()).not.toContain("Unique guidance");

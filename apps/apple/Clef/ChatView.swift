@@ -276,7 +276,7 @@ struct ChatView: View {
         if paused {
             Color.clear.frame(height: composerHeight)
         } else {
-            MessageComposer(draft: draft, api: api, responding: responding, tint: tint)
+            MessageComposer(draft: draft, api: api, responding: responding && !messages.isEmpty, tint: tint)
                 .id(ObjectIdentifier(draft))
                 .frame(maxWidth: readingWidth)
                 .frame(maxWidth: .infinity)
@@ -328,6 +328,9 @@ struct ChatView: View {
         if api == nil {
             api = client
             connectionError = nil
+            if snapshot.canGreet == true, snapshot.messages.isEmpty, snapshot.status == "idle" {
+                Task { try? await client.greet() }
+            }
         }
 
         if let title = snapshot.title, title != current?.title { current?.title = title }

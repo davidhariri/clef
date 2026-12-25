@@ -8,7 +8,6 @@ import {
   type Harness,
   InboxDoc,
   LiveDoc,
-  ROOT_CONVERSATION_ID,
   type Tx,
 } from "@earendil-works/pi-durable";
 import { automaticTitle, isChatMessage, messageText } from "./snapshot.ts";
@@ -17,7 +16,6 @@ export type Chat = {
   id: number;
   key: string;
   title: string;
-  greeting?: boolean;
 };
 
 const catalog = defineDoc<{
@@ -44,13 +42,15 @@ async function initialChat(conversation: Conversation): Promise<Chat> {
   const state = await conversation.viewState(context);
 
   try {
-    const first = state.value.entries.find((entry) => entry.model?.[0]?.role === "user")
-      ?.model?.[0];
+    const first = state.value.entries.find((entry) => {
+      const message = entry.model?.[0];
+      return message?.role === "user" && isChatMessage(message);
+    })?.model?.[0];
+
     return {
       id: conversation.id,
       key: "",
       title: first ? automaticTitle(messageText(first)) : "",
-      greeting: state.value.entries.length === 0,
     };
   } finally {
     state.dispose();
@@ -66,24 +66,6 @@ async function initializeCatalog(harness: Harness, agent: AgentChange) {
     const chat = await initialChat(root);
     await root.commit(async (tx) => {
       (await tx.doc(catalog)).chats.push(chat);
-    }, context);
-    return;
-  }
-
-  const root = current.chats.find((chat) => chat.id === ROOT_CONVERSATION_ID);
-  if (root && root.greeting === undefined) {
-    await harness.commit(async (tx) => {
-      const index = await tx.doc(catalog);
-      const chat = index.chats.find((item) => item.id === ROOT_CONVERSATION_ID);
-      if (chat) {
-        const entries = await tx.scanEntries(
-          {
-            conversationId: ROOT_CONVERSATION_ID,
-          },
-          1,
-        );
-        chat.greeting = entries.items.length === 0;
-      }
     }, context);
   }
 }
@@ -123,7 +105,6 @@ export async function openCatalog(harness: Harness, agent: AgentChange) {
       id: chat.id,
       key,
       title: "",
-      greeting: true,
     };
   }
 
@@ -185,7 +166,9 @@ export async function openCatalog(harness: Harness, agent: AgentChange) {
 
     const live = await harness.snapshot(LiveDoc, conversation.id, context);
     const latest = await conversation.entries({}, 12, undefined, context);
-    const last = latest.items.map((entry) => entry.model?.[0]).find(isChatMessage);
+    const messages = latest.items.map((entry) => entry.model?.[0]);
+    const turn = messages.find((message) => message?.role === "user");
+    const last = messages.find((message) => isChatMessage(message, turn));
 
     return {
       id: String(chat.id),

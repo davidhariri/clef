@@ -7,6 +7,7 @@ import { type CustomInstructions, openCustomInstructions } from "../custom-instr
 import { type Notifications, notifications } from "../notifications/index.ts";
 import { openWeb, type WebAccess } from "../web/index.ts";
 import { type Catalog, type ConversationSummary, openCatalog } from "./catalog.ts";
+import { greetingExtension, isGreetingRunning, submitGreeting } from "./greeting.ts";
 import { selectModel } from "./model.ts";
 import {
   automaticTitle,
@@ -30,6 +31,7 @@ export type Conversations = {
   get(id: string, nerd: NerdMode): Promise<ConversationSnapshot | undefined>;
   has(id: string): boolean;
   list(): Promise<ConversationSummary[]>;
+  greet(id: string, utcOffsetMinutes: number): Promise<boolean>;
   send(
     id: string,
     input: {
@@ -76,6 +78,7 @@ export async function openConversations(options: ConversationOptions): Promise<C
     model,
     instructions,
   };
+  registry.install(greetingExtension(harness));
   const customInstructions = openCustomInstructions(options.dataDirectory, registry);
   const web = await openWeb(harness, registry);
   const catalog = await openCatalog(harness, agent);
@@ -179,12 +182,26 @@ function createConversations(
     async list() {
       return Promise.all(catalog.chats().map(catalog.summary));
     },
+    greet(id, utcOffsetMinutes) {
+      return mutate(id, async () => {
+        const conversation = await catalog.get(id);
+        if (!conversation) return false;
+
+        await submitGreeting(conversation, utcOffsetMinutes);
+
+        return true;
+      });
+    },
     send(id, { text, utcOffsetMinutes, installation }, requestId) {
       return mutate(id, async () => {
         const conversation = await catalog.get(id);
 
         if (conversation === undefined) {
           return undefined;
+        }
+
+        if (await isGreetingRunning(harness, conversation.id)) {
+          await conversation.abort(BACKGROUND_CONTEXT);
         }
 
         const submission = await conversation.submit(

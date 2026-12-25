@@ -1,6 +1,7 @@
 import type {
   AssistantMessage,
   Message,
+  TextContent,
   ToolResultMessage,
   UserMessage,
 } from "@earendil-works/pi-ai";
@@ -54,6 +55,7 @@ export type ConversationMessage = {
 export type ConversationSnapshot = {
   id: string;
   messages: ConversationMessage[];
+  canGreet?: true;
   title: string;
   status: "idle" | "responding";
 };
@@ -63,7 +65,7 @@ export function createSnapshot(
   chat: Chat,
   nerd: NerdMode = false,
 ): ConversationSnapshot {
-  const messages = transcript(view, nerd, chat.greeting);
+  const messages = transcript(view, nerd);
   const live = view.docs["pi.live"] as LiveState | undefined;
   const partial = live?.generation?.message;
 
@@ -80,26 +82,22 @@ export function createSnapshot(
     id: String(view.conversation.id),
     title: chat.title || automaticTitle(messages.find((message) => message.role === "user")?.text),
     messages,
+    ...(!view.entries.length && !live?.run
+      ? {
+          canGreet: true as const,
+        }
+      : {}),
     status: live?.run ? "responding" : "idle",
   };
 }
 
-function transcript(view: ConversationView, nerd: NerdMode, greeting = false) {
+function transcript(view: ConversationView, nerd: NerdMode) {
   const calls: PendingCalls | undefined = nerd === "paired" ? new Map() : undefined;
   const messages: ConversationMessage[] = [];
 
-  if (greeting) {
-    messages.push({
-      id: `greeting:${view.conversation.id}`,
-      role: "assistant",
-      state: "complete",
-      text: "Hi! How can I help?",
-    });
-  }
-
   const stats: ChatStats = {
     cached: 0,
-    turnStart: undefined,
+    turn: undefined,
   };
 
   for (const entry of view.entries) {
@@ -110,13 +108,14 @@ function transcript(view: ConversationView, nerd: NerdMode, greeting = false) {
 
     const id = String(entry.id);
     if (message.role === "user") {
-      stats.turnStart = message.timestamp;
-      messages.push(chatRow(id, message));
-    } else if (nerd && message.role === "assistant") {
+      stats.turn = message;
+    }
+
+    if (nerd && message.role === "assistant") {
       appendModelCall(messages, id, message, stats, calls);
     } else if (nerd && message.role === "toolResult") {
       appendResult(messages, id, message, calls);
-    } else if (isChatMessage(message)) {
+    } else if (isChatMessage(message, stats.turn)) {
       messages.push(chatRow(id, message));
     }
   }
@@ -175,7 +174,7 @@ function chatRow(id: string, message: ChatMessage): ConversationMessage {
 
 type ChatStats = {
   cached: number;
-  turnStart: number | undefined;
+  turn: UserMessage | undefined;
 };
 
 function appendModelCall(
@@ -185,7 +184,7 @@ function appendModelCall(
   stats: ChatStats,
   calls?: PendingCalls,
 ) {
-  const { cached: previous, turnStart } = stats;
+  const { cached: previous, turn } = stats;
   const { input, output, cacheRead: cached, cacheWrite } = message.usage;
   const totalInput = input + cached + cacheWrite;
   const measured =
@@ -204,7 +203,7 @@ function appendModelCall(
 
   appendBlocks(rows, id, message, calls);
 
-  if (isChatMessage(message)) {
+  if (isChatMessage(message, turn)) {
     rows.push(chatRow(id, message));
   }
 
@@ -217,12 +216,12 @@ function appendModelCall(
       input: totalInput,
       output,
       cached,
-      ...modelTiming(message, turnStart),
+      ...modelTiming(message, turn?.timestamp),
     });
   }
 
   if (measured) stats.cached = cached;
-  if (message.stopReason !== "toolUse") stats.turnStart = undefined;
+  if (message.stopReason !== "toolUse") stats.turn = undefined;
 }
 
 function appendBlocks(
@@ -274,15 +273,34 @@ export function automaticTitle(text?: string): string {
   return `${boundary > 28 ? start.slice(0, boundary) : start.trimEnd()}…`;
 }
 
-export function isChatMessage(message?: Message): message is ChatMessage {
-  return (
-    message?.role === "user" || (message?.role === "assistant" && message.stopReason !== "toolUse")
-  );
+export function isChatMessage(message?: Message, turn?: UserMessage): message is ChatMessage {
+  if (message?.role === "user") return !isGreeting(message);
+  if (message?.role !== "assistant" || message.stopReason === "toolUse") return false;
+
+  return message.stopReason !== "aborted" || !turn || !isGreeting(turn);
 }
 
 const sentPrefix = "[Sent: ";
 
-export function userContent(text: string, utcOffsetMinutes: number): UserMessage["content"] {
+export const greetingSignal = "<%GREET_ME%>";
+
+export function isGreeting(message: UserMessage) {
+  if (!Array.isArray(message.content) || message.content.length !== 3) {
+    return false;
+  }
+
+  const [stamp, body, signal] = message.content;
+  return (
+    stamp?.type === "text" &&
+    stamp.text.startsWith(sentPrefix) &&
+    body?.type === "text" &&
+    body.text === "" &&
+    signal?.type === "text" &&
+    signal.text === greetingSignal
+  );
+}
+
+export function userContent(text: string, utcOffsetMinutes: number): TextContent[] {
   const local = new Date(Date.now() + utcOffsetMinutes * 60_000);
   const weekday = local.toLocaleDateString("en-US", {
     weekday: "long",

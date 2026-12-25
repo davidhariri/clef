@@ -12,12 +12,6 @@ import { type RunningServer, startServer } from "../../../apps/server/src/index.
 const path = "/v1/conversations";
 const token = randomUUID();
 const http = globalThis.fetch;
-const greeting = {
-  id: expect.any(String),
-  role: "assistant",
-  state: "complete",
-  text: "Hi! How can I help?",
-};
 let directory: string;
 let server: RunningServer;
 
@@ -69,6 +63,12 @@ async function create(key: string = randomUUID()) {
   return response.json();
 }
 
+function greet(id: string, utcOffsetMinutes = 345) {
+  return request(`/${id}/greeting`, "POST", {
+    utcOffsetMinutes,
+  });
+}
+
 async function snapshot(id: string, query = "") {
   const response = await request(`/${id}${query}`);
   expect(response.status).toBe(200);
@@ -99,6 +99,7 @@ async function expectMissing(id: string) {
     request(`${route}/messages`, "POST", {
       text: "Unavailable",
     }),
+    greet(id),
     request(`${route}/stop`, "POST"),
     request(`${route}/events`),
   ])) {
@@ -179,9 +180,10 @@ test("concurrent last-chat deletes replace root once and never restore an earlie
   });
   const [replacement] = chats;
   expect(replacement.id).not.toBe(root.id);
-  expect((await snapshot(replacement.id)).messages).toEqual([
-    greeting,
-  ]);
+  expect(await snapshot(replacement.id)).toMatchObject({
+    messages: [],
+    canGreet: true,
+  });
 
   const extra = await create();
   const deleted = await Promise.all([
@@ -208,12 +210,13 @@ test("concurrent last-chat deletes replace root once and never restore an earlie
   }
 });
 
-function holdReplies() {
+function holdReplies(partial = false) {
   const calls: string[] = [];
   const release = Promise.withResolvers<void>();
   globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
-    calls.push(await new Request(input, init).text());
-    await release.promise;
+    const request = new Request(input, init);
+    calls.push(await request.text());
+    request.signal.throwIfAborted();
     const event = JSON.stringify({
       id: "example",
       object: "chat.completion.chunk",
@@ -230,7 +233,32 @@ function holdReplies() {
         },
       ],
     });
-    return new Response(`data: ${event}\n\ndata: [DONE]\n\n`, {
+    const stream = new ReadableStream({
+      async start(controller) {
+        if (partial && calls.length === 1) {
+          const chunk = {
+            choices: [
+              {
+                index: 0,
+                delta: {
+                  content: "Unfinished",
+                },
+                finish_reason: null,
+              },
+            ],
+          };
+          controller.enqueue(Buffer.from(`data: ${JSON.stringify(chunk)}\n\n`));
+        }
+        request.signal.addEventListener("abort", () => controller.error(request.signal.reason), {
+          once: true,
+        });
+        await release.promise;
+        if (request.signal.aborted) return;
+        controller.enqueue(Buffer.from(`data: ${event}\n\ndata: [DONE]\n\n`));
+        controller.close();
+      },
+    });
+    return new Response(stream, {
       headers: {
         "content-type": "text/event-stream",
       },
@@ -254,7 +282,7 @@ async function completed(id: string, count: number) {
   throw new Error("No completed reply");
 }
 
-test("greetings are stable display-only bubbles and pending replies prevent deletion", async () => {
+test("new chats wait for input and pending replies prevent deletion", async () => {
   const model = holdReplies();
   await start();
   const [root] = await list();
@@ -275,15 +303,13 @@ test("greetings are stable display-only bubbles and pending replies prevent dele
       id: chat.id,
       title: chat.title,
       status: "idle",
-      messages: [
-        greeting,
-      ],
+      messages: [],
+      canGreet: true,
     });
     expect(await snapshot(chat.id, "?nerd=1&tools=paired")).toEqual(initial);
   }
   expect(model.calls).toHaveLength(0);
 
-  const first = (await snapshot(created.id)).messages[0];
   const route = `/${created.id}`;
   const key = randomUUID();
   const send = (text: string, requestId: string) =>
@@ -307,6 +333,7 @@ test("greetings are stable display-only bubbles and pending replies prevent dele
     expect(sent.status).toBe(202);
     expect(await (await send("First", key)).json()).toEqual(await sent.json());
     expect((await request(route, "DELETE")).status).toBe(409);
+    expect((await greet(created.id)).status).toBe(204);
     expect((await send("Second", randomUUID())).status).toBe(202);
     expect((await request(route, "DELETE")).status).toBe(409);
     expect((await snapshot(created.id)).status).toBe("responding");
@@ -314,18 +341,16 @@ test("greetings are stable display-only bubbles and pending replies prevent dele
     model.release();
   }
 
-  const chat = await completed(created.id, 5);
+  const chat = await completed(created.id, 4);
   expect(chat.title).toBe("Manual title");
-  expect(chat.messages[0]).toEqual(first);
   expect(chat.messages.map((row: { text: string }) => row.text)).toEqual([
-    greeting.text,
     "First",
     "Answer",
     "Second",
     "Answer",
   ]);
   expect(model.calls).toHaveLength(2);
-  expect(model.calls.join("")).not.toContain(greeting.text);
+  expect(model.calls.join("")).not.toContain("<%GREET_ME%>");
   expect((await list())[1].lastMessage).toBe("Answer");
 
   await server.close();
@@ -398,14 +423,20 @@ async function legacyRoot(history: boolean, catalog: boolean) {
   }
 }
 
-test("upgrading an empty root keeps its saved title and adds one greeting", async () => {
+test("an empty root without a previous greeting keeps its saved title", async () => {
+  const model = holdReplies();
+  model.release();
   await legacyRoot(false, true);
   await start();
   const [root] = await list();
   expect(root.title).toBe("Saved title");
-  expect((await snapshot(root.id)).messages).toEqual([
-    greeting,
-  ]);
+  expect((await snapshot(root.id)).canGreet).toBe(true);
+  expect((await greet(root.id)).status).toBe(204);
+  expect((await completed(root.id, 1)).title).toBe(root.title);
+  await request(`/${root.id}/messages`, "POST", {
+    text: "First",
+  });
+  expect((await completed(root.id, 3)).title).toBe(root.title);
 });
 
 for (const catalog of [
@@ -417,7 +448,9 @@ for (const catalog of [
     await start();
     const [root] = await list();
     expect(root.title).toBe(catalog ? "Saved title" : "Earlier question");
+    expect((await greet(root.id)).status).toBe(204);
     const chat = await snapshot(root.id);
+    expect(chat.canGreet).toBeUndefined();
     expect(chat.messages).toEqual([
       {
         id: expect.any(String),
@@ -431,3 +464,181 @@ for (const catalog of [
     expect(await snapshot(root.id)).toEqual(chat);
   });
 }
+
+test("greeting requires authentication and only accepts a device UTC offset", async () => {
+  const model = holdReplies();
+  model.release();
+  await start();
+  const [root] = await list();
+  const route = `/${root.id}/greeting`;
+  expect(
+    (
+      await http(new URL(path + route, server.url), {
+        method: "POST",
+      })
+    ).status,
+  ).toBe(401);
+  expect((await request(route)).status).toBe(405);
+  const invalid = [
+    "0",
+    1.5,
+    841,
+    -841,
+  ].map((utcOffsetMinutes) => ({
+    utcOffsetMinutes,
+  }));
+  for (const body of [
+    null,
+    {},
+    {
+      utcOffsetMinutes: 0,
+      text: "Injected",
+    },
+    ...invalid,
+  ]) {
+    expect((await request(route, "POST", body)).status).toBe(400);
+  }
+  expect(model.calls).toHaveLength(0);
+  expect((await snapshot(root.id)).canGreet).toBe(true);
+});
+
+test("only the greeting control input is hidden, even during generation, retries and restarts", async () => {
+  const model = holdReplies();
+  await start();
+  const [root] = await list();
+  const { id } = root;
+  try {
+    const responses = await Promise.all([
+      greet(id),
+      greet(id),
+      greet(id),
+    ]);
+    for (const response of responses) expect(response.status).toBe(204);
+    expect((await request(`/${id}`, "DELETE")).status).toBe(409);
+    const running = {
+      id,
+      title: "New Chat",
+      status: "responding",
+      messages: [],
+    };
+    expect(await snapshot(id)).toEqual(running);
+    expect(await snapshot(id, "?nerd=1&tools=paired")).toEqual(running);
+    expect((await list())[0]).toMatchObject({
+      title: "New Chat",
+      lastMessage: "",
+      status: "responding",
+    });
+  } finally {
+    model.release();
+  }
+
+  const chat = await completed(id, 1);
+  expect(chat.messages[0]).toMatchObject({
+    role: "assistant",
+    text: "Answer",
+    state: "complete",
+  });
+  expect(chat.title).toBe("New Chat");
+  expect((await list())[0].lastMessage).toBe("Answer");
+  await server.close();
+  await start();
+  expect((await greet(id, -840)).status).toBe(204);
+  expect(await snapshot(id)).toEqual(chat);
+  expect(model.calls).toHaveLength(1);
+  const [system, control] = JSON.parse(model.calls[0]).messages;
+  expect(system.role).toBe("system");
+  expect(system.content).toContain("<%GREET_ME%>");
+  expect(system.content).toContain("Do not use tools");
+  expect(control).toEqual({
+    role: "user",
+    content: [
+      {
+        type: "text",
+        text: expect.stringMatching(
+          /^\[Sent: \w+, \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} UTC\+05:45\]\n\n$/,
+        ),
+      },
+      {
+        type: "text",
+        text: "<%GREET_ME%>",
+      },
+    ],
+  });
+
+  await request(`/${id}/messages`, "POST", {
+    text: "<%GREET_ME%>",
+    utcOffsetMinutes: -210,
+  });
+  const next = await completed(id, 3);
+  expect(next.title).toBe("<%GREET_ME%>");
+  expect(next.messages[1]).toMatchObject({
+    role: "user",
+    text: "<%GREET_ME%>",
+  });
+  expect((await snapshot(id, "?nerd=1")).messages).toEqual(next.messages);
+  const history = JSON.parse(model.calls[1]).messages;
+  expect(history[0].content).not.toContain("<%GREET_ME%>");
+  expect(history[1]).toEqual(control);
+  expect(history[2]).toMatchObject({
+    role: "assistant",
+    content: "Answer",
+  });
+  expect(history[3].content[0].text).toContain("UTC-03:30");
+  expect(history[3].content[1].text).toBe("<%GREET_ME%>");
+  expect(model.calls).toHaveLength(2);
+});
+
+test("a real message wins over an unfinished greeting and never gets stuck behind it", async () => {
+  const model = holdReplies(true);
+  await start();
+  const { id } = await create();
+  try {
+    expect((await greet(id)).status).toBe(204);
+    for (let attempt = 0; attempt < 100; attempt++) {
+      if ((await snapshot(id)).messages[0]?.text === "Unfinished") break;
+      await Bun.sleep(10);
+    }
+    expect((await snapshot(id)).messages[0]?.state).toBe("streaming");
+    const [sent, retry] = await Promise.all([
+      request(`/${id}/messages`, "POST", {
+        text: "Question",
+      }),
+      greet(id),
+    ]);
+    expect(sent.status).toBe(202);
+    expect(retry.status).toBe(204);
+    expect((await snapshot(id)).messages).toMatchObject([
+      {
+        role: "user",
+        text: "Question",
+      },
+    ]);
+  } finally {
+    model.release();
+  }
+  const chat = await completed(id, 2);
+  expect(chat.title).toBe("Question");
+  expect(chat.messages[1].text).toBe("Answer");
+});
+
+test("an interrupted greeting is not eligible again even when the visible chat is empty", async () => {
+  const model = holdReplies();
+  await start();
+  const [root] = await list();
+  try {
+    expect((await greet(root.id)).status).toBe(204);
+    expect((await request(`/${root.id}/stop`, "POST")).status).toBe(204);
+  } finally {
+    model.release();
+  }
+
+  const count = model.calls.length;
+  await server.close();
+  await start();
+  expect((await greet(root.id)).status).toBe(204);
+  const chat = await snapshot(root.id);
+  expect(chat.messages).toEqual([]);
+  expect(chat.status).toBe("idle");
+  expect(chat.canGreet).toBeUndefined();
+  expect(model.calls).toHaveLength(count);
+});

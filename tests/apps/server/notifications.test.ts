@@ -229,6 +229,15 @@ async function delivery(enabled: boolean) {
     });
     expect(removed.status).toBe(200);
     expect((await request(path, send)).status).toBe(404);
+    const replacement = (await removed.json()).conversations[0].id;
+    const greeting = await request(`/v1/conversations/${replacement}/greeting`, {
+      ...send,
+      body: JSON.stringify({
+        utcOffsetMinutes: 60,
+      }),
+    });
+    expect(greeting.status).toBe(204);
+    await Bun.sleep(100);
     expect(calls).toHaveLength(1);
   } finally {
     answer.resolve();

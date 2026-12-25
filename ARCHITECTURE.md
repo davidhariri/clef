@@ -130,11 +130,14 @@ PATCH  /v1/conversations/:id
 DELETE /v1/conversations/:id
 GET    /v1/conversations/:id
 POST   /v1/conversations/:id/messages
+POST   /v1/conversations/:id/greeting
 POST   /v1/conversations/:id/stop
 GET    /v1/conversations/:id/events
 ```
 
-Pi Durable stores each chat as an independent conversation. The conversations use the same model and instructions. A session document stores chat names and creation keys. The server keeps existing chat histories during an upgrade. For new chats, the server adds a greeting to the snapshot only. The model does not receive the greeting.
+Pi Durable stores each chat as an independent conversation. The conversations use the same model and instructions. A session document stores chat names and creation keys. The server keeps existing chat histories during an upgrade. An empty, idle chat has `canGreet: true` in its snapshot. The app requests a greeting when it opens this chat.
+
+The server submits a hidden user message with the date, time, UTC offset, and `<%GREET_ME%>` signal. It adds system instructions for a short greeting and blocks tools for this turn. Pi Durable retains the user message and the answer. The app receives the answer and can request usage data. The user can still send the same text as a visible message. Sending a message interrupts an unfinished greeting.
 
 The server can remove an idle chat from the catalog. It closes the event streams for the chat and rejects subsequent requests for its ID. Pi Durable keeps the original data. The catalog keeps the creation key to prevent a retry from creating the chat again. If the user removes the last chat, the server creates a new chat in the same transaction.
 

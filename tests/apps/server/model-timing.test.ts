@@ -168,7 +168,7 @@ async function send() {
     text: "Question",
   });
   expect(result.status).toBe(202);
-  return events(paired, (snapshot) => snapshot.status === "idle" && snapshot.messages.length > 2);
+  return events(paired, (snapshot) => snapshot.status === "idle" && snapshot.messages.length >= 2);
 }
 
 test("Nerd Mode measures each tool and answer stream independently and replays rates after restart", async () => {
@@ -209,7 +209,6 @@ test("Nerd Mode measures each tool and answer stream independently and replays r
   expect(requests[1]).not.toContain("tokensPerSecond");
   expect(requests[1]).not.toContain("turnLatencyMs");
   expect(snapshot.messages.map((message) => message.role)).toEqual([
-    "assistant",
     "user",
     "toolCall",
     "usage",
@@ -218,7 +217,7 @@ test("Nerd Mode measures each tool and answer stream independently and replays r
     "assistant",
     "usage",
   ]);
-  expect(snapshot.messages[2]).toMatchObject({
+  expect(snapshot.messages[1]).toMatchObject({
     state: "complete",
   });
   const usage = snapshot.messages.filter((message) => message.role === "usage");
@@ -238,7 +237,7 @@ test("Nerd Mode measures each tool and answer stream independently and replays r
       turnLatencyMs: 17000,
     },
   ]);
-  expect(snapshot.messages[4]).toMatchObject({
+  expect(snapshot.messages[3]).toMatchObject({
     previous: 80,
     cached: 50,
   });
@@ -256,7 +255,6 @@ test("Nerd Mode measures each tool and answer stream independently and replays r
 
   const normal = await events("", () => true);
   expect(normal.messages.map((message) => message.role)).toEqual([
-    "assistant",
     "user",
     "assistant",
   ]);
@@ -321,14 +319,14 @@ test("each turn starts at its own user message and ignores a reversed clock", as
   await request(`${chat}/messages`, {
     text: "Next",
   });
-  const second = await events(paired, (s) => s.status === "idle" && s.messages.length === 7);
+  const second = await events(paired, (s) => s.status === "idle" && s.messages.length === 6);
   expect(second.messages.at(-1)).toHaveProperty("turnLatencyMs", 100);
 
   now = 3000;
   await request(`${chat}/messages`, {
     text: "Last",
   });
-  const last = await events(paired, (s) => s.status === "idle" && s.messages.length === 10);
+  const last = await events(paired, (s) => s.status === "idle" && s.messages.length === 9);
   expect(last.messages.at(-1)).not.toHaveProperty("turnLatencyMs");
 });
 
@@ -336,8 +334,76 @@ test("a model without usage does not gain a usage row", async () => {
   globalThis.fetch = Object.assign(async () => response(text), http);
   const { messages } = await send();
   expect(messages.map((message) => message.role)).toEqual([
-    "assistant",
     "user",
     "assistant",
   ]);
+});
+
+test("a greeting starts a timed turn and blocks unsolicited tool calls even with Internet access on", async () => {
+  const requests: string[] = [];
+  const local = new Date(Date.now() - 210 * 60_000).toISOString().slice(0, 19).replace("T", " ");
+  globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+    requests.push(await new Request(input, init).text());
+    if (requests.length === 1) {
+      return response(
+        [
+          tool(10, '{"code":"return 1"}'),
+        ],
+        1,
+        "tool_calls",
+      );
+    }
+    return response(text, 4);
+  }, http);
+  await request(
+    "/v1/permissions",
+    {
+      internet: true,
+    },
+    "PATCH",
+  );
+  expect(
+    (
+      await request(`${chat}/greeting`, {
+        utcOffsetMinutes: -210,
+      })
+    ).status,
+  ).toBe(204);
+  const snapshot = await events(paired, (s) => s.status === "idle" && s.messages.length === 4);
+  expect(snapshot.messages).toMatchObject([
+    {
+      role: "toolCall",
+      state: "error",
+      result: expect.stringContaining("blocked"),
+    },
+    {
+      role: "usage",
+      output: 1,
+    },
+    {
+      role: "assistant",
+      text: "AB",
+    },
+    {
+      role: "usage",
+      input: 100,
+      output: 4,
+      tokensPerSecond: 3,
+      turnLatencyMs: 2000,
+    },
+  ]);
+  expect(JSON.stringify(snapshot)).not.toContain("<%GREET_ME%>");
+  expect(requests).toHaveLength(2);
+  expect(requests[0]).toContain(`${local} UTC-03:30`);
+  for (const request of requests) expect(JSON.parse(request).tools ?? []).toEqual([]);
+  expect(
+    (
+      await request(`${chat}/messages`, {
+        text: "Question",
+      })
+    ).status,
+  ).toBe(202);
+  const next = await events(paired, (s) => s.status === "idle" && s.messages.length === 7);
+  expect(next.title).toBe("Question");
+  expect(JSON.parse(requests[2]).tools[0].function.name).toBe("codemode");
 });
