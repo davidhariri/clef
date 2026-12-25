@@ -1,0 +1,113 @@
+import { timingSafeEqual } from "node:crypto";
+import { type ClientHttp2Session, connect } from "node:http2";
+import { serve } from "bun";
+import { apple } from "./apns.ts";
+import { configuration } from "./config.ts";
+import { issue, open } from "./handles.ts";
+
+async function field(request: Request, name: string, pattern: RegExp) {
+  if (request.headers.get("content-type")?.split(";")[0] !== "application/json") {
+    return;
+  }
+
+  try {
+    const value = await request.json();
+    if (
+      value &&
+      Object.keys(value).length === 1 &&
+      typeof value[name] === "string" &&
+      pattern.test(value[name])
+    ) {
+      return value[name] as string;
+    }
+  } catch {
+    return;
+  }
+
+  return;
+}
+
+function empty(status: number | "apnsUnavailable") {
+  const headers = new Headers({
+    "cache-control": "no-store",
+  });
+  if (status === 429) {
+    headers.set("retry-after", "60");
+  } else if (status === "apnsUnavailable") {
+    headers.set("retry-after", "900");
+    status = 503;
+  }
+
+  return new Response(null, {
+    status,
+    headers,
+  });
+}
+
+export function startRelay(
+  env: NodeJS.ProcessEnv,
+  dial: (origin: string) => ClientHttp2Session = connect,
+  clock: () => number = Date.now,
+) {
+  const config = configuration(env);
+  const now = () => Math.floor(clock() / 1000);
+  const provider = apple(config, dial, now);
+
+  async function register(request: Request) {
+    const auth = Buffer.from(request.headers.get("authorization") ?? "");
+    if (auth.length !== config.registration.length || !timingSafeEqual(auth, config.registration)) {
+      return empty(401);
+    }
+
+    const token = await field(request, "deviceToken", /^(?:[a-fA-F0-9]{2}){16,256}$/);
+    if (!token) {
+      return empty(400);
+    }
+
+    return Response.json(issue(config, token, now()), {
+      headers: {
+        "cache-control": "no-store",
+      },
+    });
+  }
+
+  async function notify(request: Request) {
+    const auth = request.headers.get("authorization");
+    const token = auth?.startsWith("Bearer ") && open(config, auth.slice(7), now());
+    if (!token) {
+      return empty(401);
+    }
+
+    const id = await field(request, "conversationId", /^[0-9]{1,20}$/);
+    return id ? empty(await provider.send(token, id)) : empty(400);
+  }
+
+  const server = serve({
+    hostname: config.hostname,
+    port: config.port,
+    development: false,
+    maxRequestBodySize: 1024,
+    idleTimeout: 10,
+    routes: {
+      "/health": {
+        GET: () => empty(200),
+      },
+      "/v1/handles": {
+        POST: register,
+      },
+      "/v1/notifications": {
+        POST: notify,
+      },
+    },
+    fetch: () => empty(404),
+    error: () => empty(500),
+  });
+
+  return {
+    url: server.url,
+    async close() {
+      await server.stop(false);
+      provider.close();
+    },
+  };
+}

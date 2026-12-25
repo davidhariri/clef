@@ -1,0 +1,9 @@
+{
+  "name": "@clef/push-relay",
+  "version": "0.1.0-alpha.16",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@types/bun": "1.5.0"
+  }
+}

@@ -133,10 +133,16 @@ Each server feature owns its request and response contract. The Apple app define
 
 APNs requires a public provider with the app's private push key. That is the only required Clef-operated service.
 
+The relay runs as a separate Bun service. It uses one APNs environment and one app ID. It reuses an HTTP/2 connection to Apple. It limits the number of requests and the time for each request. It does not retry a request if the result is unknown.
+
+The relay has two operations. A private deployment uses a separate registration token. A push handle permits only notification delivery. Each replica can read the same handles. The relay does not require a database.
+
+The Apple app and the Clef server do not use the relay yet. The following steps describe the planned connection.
+
 Registration:
 
 1. The Apple app gets its APNs device token.
-2. The app sends the token once to the push relay.
+2. The app sends the token to the push relay. It repeats this step before the handle expires or when the device token changes.
 3. The relay returns an encrypted, expiring push handle.
 4. The app saves that handle on its Clef server.
 
@@ -149,7 +155,7 @@ Delivery:
 
 The relay is stateless. It stores no device registry, account, prompt, response, server URL, or Clef client token. The notification contains no conversation text.
 
-The relay source is open. The official Apple app uses the official relay because APNs credentials are tied to its bundle ID. A custom-signed app can use another relay.
+The relay source is open. The official Apple app will use the official relay because APNs credentials are tied to its bundle ID. A custom-signed app can use another relay.
 
 ## Security boundaries
 

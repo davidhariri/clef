@@ -70,6 +70,27 @@ On a hardware keyboard, press Return to send or Shift-Return for a new line. Com
 
 **Web search** and **Read web pages** are off by default. Each switch in Settings applies to every chat and device on this server. Search sends the query to [Mwmbl](https://mwmbl.org/). Reading sends a public HTTPS URL to [Jina Reader](https://jina.ai/reader/). These public services can return incomplete or cached results and can limit requests. Keep the switches off for sensitive work: the model chooses queries and URLs, and they can reveal information from the conversation.
 
+## Push relay on Railway
+
+The relay is ready for private testing. The app and chat server do not send notifications yet. The chat server does not need the relay to run.
+
+Create a separate Railway service with root directory `/apps/push-relay`. Use its Dockerfile, enable HTTPS, and set the HTTP health check to `/health`. This checks the process, not delivery to Apple. Keep sleeping off. For redundancy, run at least two replicas. Set the restart policy to Always and allow 15 seconds for shutdown.
+
+Set these variables on the relay only. Use the same values on all replicas.
+
+- `APNS_ENVIRONMENT`: `sandbox` or `production`. Use a separate service for each.
+- `APNS_TOPIC`: the app's bundle ID.
+- `APNS_TEAM_ID` and `APNS_KEY_ID`: the 10-character Apple team and APNs key IDs.
+- `APNS_PRIVATE_KEY`: the multiline contents of the APNs signing key (.p8), not an App Store Connect key.
+- `RELAY_HANDLE_KEY` and `RELAY_REGISTRATION_TOKEN`: two different secrets. Generate each with `openssl rand -hex 32`. Changing the handle key invalidates all handles.
+
+Keep the registration token private. Do not put it in a distributed app. Never send a Clef server token or chat content to the relay.
+
+1. Send `POST /v1/handles` with the registration token as a bearer token and JSON `{"deviceToken":"<APNs token in hex>"}`. Save the returned `handle` as a secret. Renew it before `expiresAt` (Unix seconds, 30 days after registration).
+2. Send `POST /v1/notifications` with that handle as the bearer token and JSON `{"conversationId":"123"}`. The alert is always **Reply ready**. A 204 means Apple accepted the request, not that a device received it.
+
+Use `Content-Type: application/json`. Discard a rejected or expired handle (401 or 410). Respect `Retry-After` on 429 or 503. A lost connection can leave delivery uncertain.
+
 ## Chat API
 
 Every request requires `Authorization: Bearer <token>`.
