@@ -25,6 +25,11 @@ export function notifications(
   CREATE TABLE IF NOT EXISTS deliveries (
     submission INTEGER PRIMARY KEY, installation TEXT, created INTEGER NOT NULL DEFAULT (unixepoch())
   );
+  CREATE TABLE IF NOT EXISTS alerts (
+    answer INTEGER NOT NULL, installation TEXT NOT NULL, created INTEGER NOT NULL DEFAULT (unixepoch()),
+    PRIMARY KEY (answer, installation)
+  );
+  DELETE FROM alerts WHERE created < unixepoch() - 2592000;
   DELETE FROM devices WHERE updated < unixepoch() - 2592000;
   DELETE FROM deliveries WHERE created < unixepoch() - 2592000;`);
 
@@ -40,6 +45,9 @@ export function notifications(
   );
   const target = db.prepare(
     "SELECT installation, handle, previewKey FROM devices JOIN deliveries USING (installation) WHERE submission = ?",
+  );
+  const claimAlert = db.prepare(
+    "INSERT OR IGNORE INTO alerts (answer, installation) VALUES (?, ?)",
   );
   const registered = db.prepare("SELECT 1 FROM devices WHERE installation = ? AND handle = ?");
   const remove = db.prepare("DELETE FROM devices WHERE handle = ?");
@@ -64,7 +72,9 @@ export function notifications(
       result.status !== "done" ||
       result.type !== "input" ||
       typeof handle !== "string" ||
-      !hasConversation(conversationId)
+      typeof device?.installation !== "string" ||
+      !hasConversation(conversationId) ||
+      !claimAlert.run(result.answer, device.installation).changes
     ) {
       return;
     }
@@ -82,7 +92,7 @@ export function notifications(
     if (
       closed ||
       !hasConversation(conversationId) ||
-      !registered.get(device?.installation ?? null, handle)
+      !registered.get(device.installation, handle)
     ) {
       return;
     }

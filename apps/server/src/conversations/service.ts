@@ -1,7 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import { type Conversation, createRegistry, Harness } from "@earendil-works/pi-durable";
+import { createRegistry, Harness, type Storage } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import {
   type CustomInstructions,
@@ -22,6 +22,7 @@ import {
   type NerdMode,
   userContent,
 } from "./snapshot.ts";
+import { openTranscript } from "./transcript.ts";
 
 export type { ConversationSummary } from "./catalog.ts";
 
@@ -76,6 +77,9 @@ export async function openConversations(options: ConversationOptions): Promise<C
     {
       models,
       registry,
+      settings: {
+        steeringMode: "all",
+      },
     },
     BACKGROUND_CONTEXT,
   );
@@ -124,11 +128,12 @@ export async function openConversations(options: ConversationOptions): Promise<C
     };
   });
 
-  return createConversations(harness, catalog, files, web, push);
+  return createConversations(harness, storage, catalog, files, web, push);
 }
 
 function createConversations(
   harness: Harness,
+  storage: Storage,
   catalog: Catalog,
   files: InstructionFiles,
   web: WebAccess,
@@ -196,12 +201,12 @@ function createConversations(
         return undefined;
       }
 
-      const state = await conversation.viewState(BACKGROUND_CONTEXT);
+      const { state, requestIds, dispose } = await openTranscript(conversation, harness, storage);
       try {
         const chat = catalog.find(id);
-        return chat && createSnapshot(state.value, chat, nerd);
+        return chat && createSnapshot(state.value, chat, nerd, requestIds);
       } finally {
-        state.dispose();
+        dispose();
       }
     },
     has: catalog.has,
@@ -235,6 +240,7 @@ function createConversations(
             type: "input",
             content: userContent(text, utcOffsetMinutes),
             requestId,
+            whenBusy: "steer",
           },
           BACKGROUND_CONTEXT,
         );
@@ -266,23 +272,23 @@ function createConversations(
         return undefined;
       }
 
-      return subscribe(conversation, catalog, nerd, listener, onRemoved);
+      const transcript = await openTranscript(conversation, harness, storage);
+      return subscribe(id, transcript, catalog, nerd, listener, onRemoved);
     },
   };
 }
 
-async function subscribe(
-  conversation: Conversation,
+function subscribe(
+  id: string,
+  { state, requestIds, dispose }: Awaited<ReturnType<typeof openTranscript>>,
   catalog: Catalog,
   nerd: NerdMode,
   listener: (snapshot: ConversationSnapshot) => void | Promise<void>,
   onRemoved: () => void,
 ) {
-  const state = await conversation.viewState(BACKGROUND_CONTEXT);
-  const id = String(conversation.id);
   const chat = catalog.find(id);
   if (!chat) {
-    state.dispose();
+    dispose();
     return undefined;
   }
 
@@ -305,7 +311,7 @@ async function subscribe(
       responding = active;
     }
 
-    return listener(createSnapshot(view, current, nerd));
+    return listener(createSnapshot(view, current, nerd, requestIds));
   });
   const unwatch = catalog.state.subscribe(async () => {
     const next = catalog.find(id);
@@ -313,13 +319,13 @@ async function subscribe(
       onRemoved();
     } else if (current.title !== next.title) {
       current = next;
-      await listener(createSnapshot(state.value, current, nerd));
+      await listener(createSnapshot(state.value, current, nerd, requestIds));
     }
   });
 
   return () => {
     unwatch();
     unsubscribe();
-    state.dispose();
+    dispose();
   };
 }

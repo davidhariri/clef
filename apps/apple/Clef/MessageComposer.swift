@@ -2,35 +2,110 @@ import SwiftUI
 
 @MainActor @Observable
 final class MessageDraft {
+    struct Outgoing {
+        enum Delivery: Equatable {
+            case queued, accepted, failed(ChatError)
+        }
+
+        let key = UUID()
+        let message: Snapshot.Message
+        let body: Data
+        var delivery = Delivery.queued
+
+        init(_ text: String) throws {
+            body = try ChatAPI.messageBody(text)
+            message = Snapshot.Message(
+                id: key.uuidString, requestId: key.uuidString, role: "user", state: "complete", text: text,
+                name: nil, result: nil, input: nil, output: nil, cached: nil, tokensPerSecond: nil,
+                turnLatencyMs: nil, previous: nil
+            )
+        }
+    }
+
     var text = ""
-    var sending = false
-    var sendError: String?
-    var sendKey = UUID()
     var focusOnOpen = false
+    private(set) var pending: [Outgoing] = []
+    @ObservationIgnored private var delivery: Task<Void, Never>?
+
+    var isEmpty: Bool { text.isEmpty && pending.isEmpty && delivery == nil }
+
+    func submit(_ message: String, to api: ChatAPI) throws {
+        pending.append(try Outgoing(message))
+        text = ""
+        sendNext(to: api)
+    }
+
+    func reconcile(_ messages: [Snapshot.Message]) {
+        guard !pending.isEmpty else { return }
+
+        let keys = Set(pending.map { $0.key.uuidString })
+        let placed = keys.intersection(messages.reversed().lazy.filter { $0.role == "user" }.compactMap(\.requestId))
+        pending.removeAll { placed.contains($0.key.uuidString) }
+    }
+
+    func retry(_ key: UUID, to api: ChatAPI) {
+        guard let index = pending.firstIndex(where: { $0.key == key }),
+              case .failed = pending[index].delivery else { return }
+
+        pending[index].delivery = .queued
+        sendNext(to: api)
+    }
+
+    func discard(_ key: UUID) {
+        pending.removeAll { $0.key == key }
+    }
+
+    func disconnect() {
+        delivery?.cancel()
+        delivery = nil
+        for index in pending.indices where pending[index].delivery == .queued {
+            pending[index].delivery = .failed(.unavailable)
+        }
+    }
+
+    private func sendNext(to api: ChatAPI) {
+        guard delivery == nil, let next = pending.first(where: { $0.delivery == .queued }) else { return }
+
+        delivery = Task {
+            let result: Outgoing.Delivery
+            do {
+                try await api.send(next.body, key: next.key, installation: ReplyNotifications.shared.installation)
+                result = .accepted
+            } catch {
+                result = .failed(error as? ChatError ?? .unavailable)
+            }
+            guard !Task.isCancelled else { return }
+
+            if result == .accepted { ReplyNotifications.shared.sent() }
+            if let index = pending.firstIndex(where: { $0.key == next.key }) {
+                pending[index].delivery = result
+            }
+            delivery = nil
+            sendNext(to: api)
+        }
+    }
 }
 
 struct MessageComposer: View {
-    let draft: MessageDraft
+    @Bindable var draft: MessageDraft
     let api: ChatAPI?
-    let responding: Bool
     let tint: ChatTint
-
+    @State private var sendError: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let enabled = canSend
 
         HStack(alignment: .bottom, spacing: 2) {
-            MessageField(text: input, focusOnOpen: draft.focusOnOpen, submit: submit)
+            MessageField(text: $draft.text, focusOnOpen: draft.focusOnOpen, submit: submit)
                 .overlay(alignment: .topLeading) {
-                    if input.wrappedValue.isEmpty {
+                    if draft.text.isEmpty {
                         Text("Message").foregroundStyle(Color(.placeholderText))
                             .allowsHitTesting(false)
                             .accessibilityHidden(true)
                     }
                 }
                 .padding(.vertical, 11)
-                .animation(reduceMotion ? nil : .smooth(duration: 0.22), value: draft.sending)
 
             Button(action: submit) {
                 Image(systemName: "arrow.up")
@@ -54,29 +129,17 @@ struct MessageComposer: View {
         .padding(.vertical, 3)
         .modifier(ComposerSurface())
         .alert("Couldn’t send message", isPresented: Binding(
-            get: { draft.sendError != nil },
-            set: { if !$0 { draft.sendError = nil } }
+            get: { sendError != nil },
+            set: { if !$0 { sendError = nil } }
         )) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text(draft.sendError ?? "")
-        }
-    }
-
-    private var input: Binding<String> {
-        Binding {
-            draft.sending ? "" : draft.text
-        } set: { value in
-            guard !draft.sending, draft.text != value else { return }
-
-            draft.text = value
-            draft.sendKey = UUID()
-            draft.sendError = nil
+            Text(sendError ?? "")
         }
     }
 
     private var canSend: Bool {
-        api != nil && !draft.sending && !responding && !text.isEmpty
+        api != nil && !text.isEmpty
     }
 
     private var text: String {
@@ -84,23 +147,14 @@ struct MessageComposer: View {
     }
 
     private func submit() {
-        Task { await send() }
-    }
-
-    private func send() async {
-        guard let api, canSend else { return }
-
-        draft.sending = true
-        draft.sendError = nil
-        defer { draft.sending = false }
+        guard let api, !text.isEmpty else { return }
 
         do {
-            try await api.send(text, key: draft.sendKey, installation: ReplyNotifications.shared.installation)
-            ReplyNotifications.shared.sent()
-            draft.text = ""
-            draft.sendKey = UUID()
+            try withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) {
+                try draft.submit(text, to: api)
+            }
         } catch {
-            draft.sendError = (error as? ChatError)?.errorDescription ?? "Send not confirmed. Tap Send to retry."
+            sendError = error.localizedDescription
         }
     }
 }
@@ -164,6 +218,7 @@ private struct MessageField: UIViewRepresentable {
             guard markedTextRange == nil else { return }
 
             field?.submit()
+            if field?.text.isEmpty == true { text = "" }
         }
 
         @objc private func insertLine() {

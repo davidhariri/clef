@@ -14,6 +14,7 @@ struct Conversation: Decodable, Identifiable, Sendable {
 struct Snapshot: Decodable, Equatable, Sendable {
     struct Message: Decodable, Identifiable, Equatable, Sendable {
         let id: String
+        let requestId: String?
         let role: String
         let state: String
         let text: String
@@ -27,6 +28,11 @@ struct Snapshot: Decodable, Equatable, Sendable {
         let previous: Int?
 
         var isChat: Bool { role == "user" || role == "assistant" }
+
+        var displayID: String {
+            if role == "user", let requestId { return "request:\(requestId)" }
+            return id
+        }
     }
 
     let id: String
@@ -215,22 +221,27 @@ struct ChatAPI: Sendable {
         try Self.check(response, expected: 204)
     }
 
-    func send(_ text: String, key: UUID, installation: String?) async throws {
+    static func messageBody(_ text: String) throws -> Data {
         struct Input: Encodable {
             let text: String
             let utcOffsetMinutes: Int
         }
 
+        guard text.utf16.count <= 32_000 else { throw ChatError.tooLong }
+        let input = Input(text: text, utcOffsetMinutes: TimeZone.current.secondsFromGMT() / 60)
+        let body = try JSONEncoder().encode(input)
+        guard body.count <= 65_536 else { throw ChatError.tooLong }
+
+        return body
+    }
+
+    func send(_ body: Data, key: UUID, installation: String?) async throws {
         var request = Self.request(connection, id: id, action: "messages")
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(key.uuidString, forHTTPHeaderField: "Idempotency-Key")
         request.setValue(installation, forHTTPHeaderField: "X-Clef-Installation")
-        let input = Input(text: text, utcOffsetMinutes: TimeZone.current.secondsFromGMT() / 60)
-        request.httpBody = try JSONEncoder().encode(input)
-        guard (request.httpBody?.count ?? 0) <= 65_536, text.utf16.count <= 32_000 else {
-            throw ChatError.tooLong
-        }
+        request.httpBody = body
 
         let (_, response) = try await Self.session.data(for: request)
         try Self.check(response, expected: 202)

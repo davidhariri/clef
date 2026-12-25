@@ -5,7 +5,7 @@ import type {
   ToolResultMessage,
   UserMessage,
 } from "@earendil-works/pi-ai";
-import type { ConversationView, LiveState } from "@earendil-works/pi-durable";
+import type { ConversationView, EntryId, LiveState } from "@earendil-works/pi-durable";
 import type { Chat } from "./catalog.ts";
 import { modelTiming } from "./model-timing.ts";
 
@@ -26,7 +26,11 @@ export type ConversationMessage = {
   text: string;
 } & (
   | {
-      role: "assistant" | "user";
+      role: "user";
+      requestId?: string;
+    }
+  | {
+      role: "assistant";
       error?: string;
     }
   | {
@@ -63,9 +67,10 @@ export type ConversationSnapshot = {
 export function createSnapshot(
   view: ConversationView,
   chat: Chat,
-  nerd: NerdMode = false,
+  nerd: NerdMode,
+  requestIds: ReadonlyMap<EntryId, string>,
 ): ConversationSnapshot {
-  const messages = transcript(view, nerd);
+  const messages = transcript(view, nerd, requestIds);
   const live = view.docs["pi.live"] as LiveState | undefined;
   const partial = live?.generation?.message;
 
@@ -91,7 +96,11 @@ export function createSnapshot(
   };
 }
 
-function transcript(view: ConversationView, nerd: NerdMode) {
+function transcript(
+  view: ConversationView,
+  nerd: NerdMode,
+  requestIds: ReadonlyMap<EntryId, string>,
+) {
   const calls: PendingCalls | undefined = nerd === "paired" ? new Map() : undefined;
   const messages: ConversationMessage[] = [];
 
@@ -116,7 +125,7 @@ function transcript(view: ConversationView, nerd: NerdMode) {
     } else if (nerd && message.role === "toolResult") {
       appendResult(messages, id, message, calls);
     } else if (isChatMessage(message, stats.turn)) {
-      messages.push(chatRow(id, message));
+      messages.push(chatRow(id, message, requestIds.get(entry.id)));
     }
   }
 
@@ -156,18 +165,30 @@ type ChatMessage = Extract<
   }
 >;
 
-function chatRow(id: string, message: ChatMessage): ConversationMessage {
-  const assistant = message.role === "assistant" ? message : undefined;
+function chatRow(id: string, message: ChatMessage, requestId?: string): ConversationMessage {
+  if (message.role === "user") {
+    return {
+      id,
+      role: "user",
+      state: "complete",
+      text: messageText(message),
+      ...(requestId
+        ? {
+            requestId,
+          }
+        : {}),
+    };
+  }
 
   return {
-    ...(assistant?.errorMessage
+    ...(message.errorMessage
       ? {
-          error: assistant.errorMessage,
+          error: message.errorMessage,
         }
       : {}),
     id,
     role: message.role,
-    state: assistant?.stopReason === "error" ? "error" : "complete",
+    state: message.stopReason === "error" ? "error" : "complete",
     text: messageText(message),
   };
 }

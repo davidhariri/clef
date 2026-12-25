@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import * as childProcess from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -48,13 +49,19 @@ afterEach(async () => {
   });
 });
 
-function request(path: string, body?: unknown, method = "POST") {
+function request(
+  path: string,
+  body?: unknown,
+  method = "POST",
+  headers: Record<string, string> = {},
+) {
   return http(new URL(path, server.url), {
     method: body ? method : "GET",
     headers: {
       authorization: `Bearer ${token}`,
       "idempotency-key": randomUUID(),
       "content-type": "application/json",
+      ...headers,
     },
     body: JSON.stringify(body),
   });
@@ -276,6 +283,191 @@ const buffered = [
   content(1000, "B"),
   chunk(2000),
 ];
+
+function holdToolResult() {
+  const exec = childProcess.execFile;
+  const ready = Promise.withResolvers<() => void>();
+  const spy = spyOn(childProcess, "execFile").mockImplementation((file, args, options, callback) =>
+    exec(file, args, options, (error, output, stderr) => {
+      ready.resolve(() => callback(error, output, stderr));
+    }),
+  );
+  return {
+    ready: ready.promise,
+    restore: () => spy.mockRestore(),
+  };
+}
+
+async function postMessage(text: string, key: string, installation: string) {
+  const result = await request(
+    `${chat}/messages`,
+    {
+      text,
+    },
+    "POST",
+    {
+      "idempotency-key": key,
+      "x-clef-installation": installation,
+    },
+  );
+  expect(result.status).toBe(202);
+  return (await result.json()).submissionId;
+}
+
+test("one tool round places all steers before the next request and times the answer from placement", async () => {
+  const requests: string[] = [];
+  const notices: string[] = [];
+  const delivered = Promise.withResolvers<void>();
+  globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const outgoing = new Request(input, init);
+    if (new URL(outgoing.url).pathname === "/v1/notifications") {
+      notices.push(outgoing.headers.get("authorization") ?? "");
+      if (notices.length === 2) delivered.resolve();
+      return new Response(null, {
+        status: 204,
+      });
+    }
+
+    requests.push(await outgoing.text());
+    if (requests.length === 1) {
+      return response(
+        [
+          tool(100, '{"code":"return 1"}'),
+        ],
+        1,
+        "tool_calls",
+      );
+    }
+    return response(text, 4);
+  }, http);
+
+  await request(
+    "/v1/permissions",
+    {
+      internet: true,
+    },
+    "PATCH",
+  );
+
+  const first = randomUUID();
+  const second = randomUUID().toUpperCase();
+  const third = randomUUID();
+  const original = randomUUID();
+  const steering = randomUUID();
+  const phone = "a".repeat(86);
+  const tablet = "b".repeat(86);
+  await request(
+    "/v1/notifications",
+    {
+      installation: original,
+      handle: phone,
+    },
+    "PUT",
+  );
+  await request(
+    "/v1/notifications",
+    {
+      installation: steering,
+      handle: tablet,
+    },
+    "PUT",
+  );
+
+  const held = holdToolResult();
+  const placing = (view: ConversationSnapshot) =>
+    view.messages.filter((row) => row.role === "user").length > 1;
+  const ordinary = events("", placing);
+  const nerd = events("?nerd=1", placing);
+  let queued: string;
+  let release: (() => void) | undefined;
+  try {
+    await postMessage("First", first, original);
+    release = await held.ready;
+    queued = await postMessage("Second", second, steering);
+    expect(await postMessage("Second", second, steering)).toEqual(queued);
+    await postMessage("First", third, steering);
+    expect(notices).toEqual([]);
+    expect(requests).toHaveLength(1);
+    const pending = await (await request(chat)).json();
+    expect(pending.messages).toMatchObject([
+      {
+        text: "First",
+        requestId: first,
+      },
+    ]);
+    now = 500;
+  } finally {
+    held.restore();
+    release?.();
+  }
+
+  const placed = await ordinary;
+  const separate = await nerd;
+  expect(placed.status).toBe("responding");
+  expect(placed.messages).toMatchObject([
+    {
+      text: "First",
+      requestId: first,
+    },
+    {
+      text: "Second",
+      requestId: second,
+    },
+    {
+      text: "First",
+      requestId: third,
+    },
+  ]);
+  expect(separate.messages.map((row) => row.role)).toEqual([
+    "user",
+    "toolCall",
+    "usage",
+    "toolResult",
+    "user",
+    "user",
+  ]);
+  expect(separate.messages.filter((row) => row.role === "user")).toEqual(placed.messages);
+
+  const completed = await events(paired, (view) => view.status === "idle");
+  expect(completed.messages.at(-1)).toMatchObject({
+    role: "usage",
+    turnLatencyMs: 1500,
+  });
+  expect(completed.messages.filter((row) => row.role === "user")).toEqual(placed.messages);
+  const diagnostics = completed.messages.filter((row) => row.role !== "user");
+  expect(JSON.stringify(diagnostics)).not.toContain("requestId");
+
+  expect(requests).toHaveLength(2);
+  const next = JSON.parse(requests[1]).messages;
+  expect(next.at(-3)).toMatchObject({
+    role: "tool",
+    content: "1",
+  });
+  expect(next.at(-2).content[1].text).toBe("Second");
+  expect(next.at(-1).content[1].text).toBe("First");
+  for (const key of [
+    first,
+    second,
+    third,
+  ]) {
+    expect(requests.join("")).not.toContain(key);
+  }
+
+  await delivered.promise;
+  expect(notices.sort()).toEqual([
+    `Bearer ${phone}`,
+    `Bearer ${tablet}`,
+  ]);
+
+  await server.close();
+  server = await start();
+  expect(await postMessage("Second", second, steering)).toEqual(queued);
+  expect(await (await request(chat + paired)).json()).toEqual(completed);
+  expect(await events(paired, () => true)).toEqual(completed);
+  expect((await (await request(chat)).json()).messages.slice(0, 3)).toEqual(placed.messages);
+  expect(requests).toHaveLength(2);
+  expect(notices).toHaveLength(2);
+});
 
 test("a text stream counts tokens after the first delta through completion, including a length stop", async () => {
   globalThis.fetch = Object.assign(async () => response(text, 4, "length"), http);

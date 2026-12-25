@@ -60,6 +60,8 @@ A new server starts with **Chief**. Each agent has one ongoing conversation and 
 
 When you first open an empty conversation, Clef asks the model for a short greeting. This counts as a model call. You can send a message without waiting.
 
+Messages appear as soon as you send them. You can send more while the agent works. After a round of tools, the agent reads all your updates in order before its next model call. If it finishes an answer without tools, it reads the updates for the next reply. If a send is not confirmed, tap the red alert beside the message to retry or discard it.
+
 Swipe left on an agent to **Rename** or **Delete** it. Wait for any reply to finish before deleting. Deletion removes the agent from Clef on all devices. The server keeps its history and files. If you delete the last agent, Clef creates a new Chief with an empty history and blank instructions.
 
 Open **Settings** in the conversation to choose a tint color for outgoing messages, the send button, and controls. Changes to tint color and Nerd Mode sync through iCloud on the same Apple Account. Sync can take time. You can still change preferences without iCloud. When you upgrade, Clef keeps your existing settings on each device until you change them or iCloud delivers an update.
@@ -132,7 +134,7 @@ Every request requires `Authorization: Bearer <token>`. Check the server with `G
 
 1. `GET /v1/conversations` lists summaries with `id`, `title`, `status`, `lastMessage`, and `activity`. Each ID identifies one agent and its conversation. Sort by descending activity for recent conversations.
 2. `GET /v1/conversations/:id/events` streams complete conversation snapshots.
-3. `POST /v1/conversations/:id/messages` can include `X-Clef-Installation` with the installation UUID from the notification subscription. Without it, the server sends no alert for this message. It accepts `{"text":"Hello","utcOffsetMinutes":-300}` and requires an `Idempotency-Key` header. The server adds the date and time above the text for the model only. The optional offset defaults to UTC.
+3. `POST /v1/conversations/:id/messages` can include `X-Clef-Installation` with the installation UUID from the notification subscription. Without it, the server sends no alert for this message. It accepts `{"text":"Hello","utcOffsetMinutes":-300}` and requires an `Idempotency-Key` header. The server adds the date and time above the text for the model only. The optional offset defaults to UTC. With a UUID key, the matching user row includes that key as `requestId` when the message enters the conversation.
 4. `POST /v1/conversations/:id/stop` stops the active response.
 5. `GET /v1/conversations/:id` returns the current snapshot. Add `?nerd=1` to this URL or the events URL to include `thinking`, `toolCall`, `toolResult`, `usage`, and `cacheBreak` rows in `messages` instead of streaming fragments.
 6. `POST /v1/conversations` accepts `{"title":"Research"}` with an `Idempotency-Key` header. It creates a named agent and returns its summary.

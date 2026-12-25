@@ -66,6 +66,17 @@ async function create(key: string = randomUUID()) {
   return response.json();
 }
 
+function message(id: string, text: string, key: string) {
+  return request(
+    `/${id}/messages`,
+    "POST",
+    {
+      text,
+    },
+    key,
+  );
+}
+
 function greet(id: string, utcOffsetMinutes = 345) {
   return request(`/${id}/greeting`, "POST", {
     utcOffsetMinutes,
@@ -342,15 +353,9 @@ test("new chats wait for input and pending replies prevent deletion", async () =
 
   const route = `/${created.id}`;
   const key = randomUUID();
-  const send = (text: string, requestId: string) =>
-    request(
-      `${route}/messages`,
-      "POST",
-      {
-        text,
-      },
-      requestId,
-    );
+  const second = randomUUID().toUpperCase();
+  const third = randomUUID();
+  const send = (text: string, key: string) => message(created.id, text, key);
   try {
     expect(
       (
@@ -364,22 +369,40 @@ test("new chats wait for input and pending replies prevent deletion", async () =
     expect(await (await send("First", key)).json()).toEqual(await sent.json());
     expect((await request(route, "DELETE")).status).toBe(409);
     expect((await greet(created.id)).status).toBe(204);
-    expect((await send("Second", randomUUID())).status).toBe(202);
+    expect((await send("Second", second)).status).toBe(202);
+    expect((await send("Third", third)).status).toBe(202);
     expect((await request(route, "DELETE")).status).toBe(409);
-    expect((await snapshot(created.id)).status).toBe("responding");
+    expect(await snapshot(created.id)).toMatchObject({
+      status: "responding",
+      messages: [
+        {
+          role: "user",
+          requestId: key,
+          text: "First",
+        },
+      ],
+    });
   } finally {
     model.release();
   }
 
-  const chat = await completed(created.id, 4);
+  const chat = await completed(created.id, 5);
   expect(chat.title).toBe("Manual title");
   expect(chat.messages.map((row: { text: string }) => row.text)).toEqual([
     "First",
     "Answer",
     "Second",
+    "Third",
     "Answer",
   ]);
   expect(model.calls).toHaveLength(2);
+  expect(chat.messages.map((row: { requestId?: string }) => row.requestId)).toEqual([
+    key,
+    undefined,
+    second,
+    third,
+    undefined,
+  ]);
   expect(model.calls.join("")).not.toContain("<%GREET_ME%>");
   expect((await list())[1].lastMessage).toBe("Answer");
 
@@ -389,6 +412,46 @@ test("new chats wait for input and pending replies prevent deletion", async () =
   expect((await request(route, "DELETE")).status).toBe(200);
   expect((await send("First", key)).status).toBe(404);
   expect(model.calls).toHaveLength(2);
+});
+
+test("a retry after restart keeps queued input behind an unfinished answer", async () => {
+  const model = holdReplies();
+  await start();
+  const [{ id }] = await list();
+  const key = randomUUID();
+  const steer = () => message(id, "Next", key);
+  try {
+    expect((await message(id, "First", "legacy-key")).status).toBe(202);
+    const queued = await (await steer()).json();
+    expect(queued).toEqual({
+      submissionId: expect.any(String),
+    });
+    await server.close();
+    await start();
+    expect(await (await steer()).json()).toEqual(queued);
+    const pending = await snapshot(id);
+    expect(pending.messages).toHaveLength(1);
+    expect(pending.messages[0]).not.toHaveProperty("requestId");
+  } finally {
+    model.release();
+  }
+
+  const chat = await completed(id, 4);
+  expect(chat.messages).toMatchObject([
+    {
+      text: "First",
+    },
+    {
+      text: "Answer",
+    },
+    {
+      text: "Next",
+      requestId: key,
+    },
+    {
+      text: "Answer",
+    },
+  ]);
 });
 
 test("a send racing deletion either owns the chat or is rejected", async () => {
@@ -541,6 +604,7 @@ test("a real message wins over an unfinished greeting and never gets stuck behin
   const model = holdReplies(true);
   await start();
   const { id } = await create();
+  const key = randomUUID();
   try {
     expect((await greet(id)).status).toBe(204);
     for (let attempt = 0; attempt < 100; attempt++) {
@@ -549,9 +613,7 @@ test("a real message wins over an unfinished greeting and never gets stuck behin
     }
     expect((await snapshot(id)).messages[0]?.state).toBe("streaming");
     const [sent, retry] = await Promise.all([
-      request(`/${id}/messages`, "POST", {
-        text: "Question",
-      }),
+      message(id, "Question", key),
       greet(id),
     ]);
     expect(sent.status).toBe(202);
@@ -559,6 +621,7 @@ test("a real message wins over an unfinished greeting and never gets stuck behin
     expect((await snapshot(id)).messages).toMatchObject([
       {
         role: "user",
+        requestId: key,
         text: "Question",
       },
     ]);

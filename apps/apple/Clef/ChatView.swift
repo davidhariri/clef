@@ -42,8 +42,10 @@ struct ChatView: View {
         }
         .sheet(isPresented: $settings) {
             SettingsView(connection: connection, agent: current, status: status, notice: connectionError,
-                         paused: paused, reconnecting: reconnecting, toggleConnection: toggleConnection,
-                         connected: connected)
+                         paused: paused, reconnecting: reconnecting, toggleConnection: toggleConnection) { next in
+                if next != connection { disconnectDrafts() }
+                connected(next)
+            }
         }
         .task(id: reconnecting) {
             if reconnecting { await reconnect() }
@@ -124,8 +126,14 @@ struct ChatView: View {
         } else {
             paused = true
             api = nil
+            disconnectDrafts()
             notifications.disconnect(connection)
         }
+    }
+
+    private func disconnectDrafts() {
+        draft.disconnect()
+        for other in drafts.values { other.disconnect() }
     }
 
     private func reconnect() async {
@@ -226,18 +234,20 @@ struct ChatView: View {
     }
 
     private var transcript: some View {
-        ScrollView {
+        let rows = messages + draft.pending.map(\.message)
+
+        return ScrollView {
             LazyVStack(spacing: 10) {
-                ForEach(messages) { message in
+                ForEach(rows, id: \.displayID) { message in
                     if message.isChat {
-                        Bubble(message: message, agentName: agentName, tint: tint)
+                        Bubble(message: message, agentName: agentName, tint: tint, draft: draft, api: api)
                             .transition(entrance(outgoing: message.role == "user"))
                     } else {
                         ActivityRow(message: message) { activityDetail = $0 }
                     }
                 }
 
-                if responding, messages.last(where: \.isChat)?.role != "assistant" {
+                if responding, rows.last(where: \.isChat)?.role != "assistant" {
                     Color.clear.frame(height: minimumReplyHeight)
                         .overlay(alignment: .leading) {
                             if api != nil { TypingIndicator(agentName: agentName) }
@@ -252,7 +262,7 @@ struct ChatView: View {
         }
         .defaultScrollAnchor(.bottom)
         .modifier(TranscriptLift())
-        .id(messages.first?.id)
+        .id(current?.id)
         .scrollDismissesKeyboard(.interactively)
     }
 
@@ -264,7 +274,7 @@ struct ChatView: View {
         guard !reduceMotion else { return .identity }
 
         let leading: CGFloat = direction == .leftToRight ? -1 : 1
-        let arrival = AnyTransition.offset(x: outgoing ? leading * 24 : 0, y: outgoing ? 72 : 8)
+        let arrival = AnyTransition.offset(x: outgoing ? leading * 24 : 0, y: outgoing ? 16 : 8)
             .combined(with: .scale(scale: 0.96, anchor: outgoing ? .bottomTrailing : .bottomLeading))
             .combined(with: .opacity)
 
@@ -276,7 +286,7 @@ struct ChatView: View {
         if paused {
             Color.clear.frame(height: composerHeight)
         } else {
-            MessageComposer(draft: draft, api: api, responding: responding && !messages.isEmpty, tint: tint)
+            MessageComposer(draft: draft, api: api, tint: tint)
                 .id(ObjectIdentifier(draft))
                 .frame(maxWidth: readingWidth)
                 .frame(maxWidth: .infinity)
@@ -310,7 +320,7 @@ struct ChatView: View {
             return
         }
 
-        if let current, !draft.text.isEmpty { drafts[current.id] = draft }
+        if let current, !draft.isEmpty { drafts[current.id] = draft }
         open(chat, created: created)
     }
 
@@ -326,18 +336,20 @@ struct ChatView: View {
     }
 
     private func receive(_ snapshot: Snapshot, from client: ChatAPI) {
-        let animation = api == nil ? nil : movement
-        if api == nil {
-            api = client
-            connectionError = nil
-            if snapshot.canGreet == true, snapshot.messages.isEmpty, snapshot.status == "idle" {
-                Task { try? await client.greet() }
-            }
+        let animation = api == nil && draft.pending.isEmpty ? nil : movement
+        if api == nil, snapshot.canGreet == true, snapshot.messages.isEmpty, snapshot.status == "idle", draft.pending.isEmpty {
+            Task { try? await client.greet() }
         }
 
-        if let title = snapshot.title, title != current?.title { current?.title = title }
         withAnimation(animation) {
+            if api == nil {
+                api = client
+                connectionError = nil
+            }
+            if let title = snapshot.title, title != current?.title { current?.title = title }
+
             messages = snapshot.messages
+            draft.reconcile(snapshot.messages)
             responding = snapshot.status == "responding"
         }
     }
@@ -462,6 +474,9 @@ private struct Bubble: View {
     let message: Snapshot.Message
     let agentName: String
     let tint: ChatTint
+    let draft: MessageDraft
+    let api: ChatAPI?
+    @Environment(\.layoutDirection) private var direction
 
     var body: some View {
         let outgoing = message.role == "user"
@@ -488,6 +503,24 @@ private struct Bubble: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel(outgoing ? "You" : agentName)
         .accessibilityValue(Text((message.state == "error" ? "Incomplete reply. " : "") + String(content.characters)))
+        .overlay(alignment: .bottomLeading) {
+            if outgoing, let requestId = message.requestId,
+               let item = draft.pending.first(where: { $0.message.requestId == requestId }),
+               case .failed(let error) = item.delivery {
+                Menu {
+                    Text(error == .unavailable ? "Send not confirmed" : error.localizedDescription)
+                    Button("Retry") { if let api { draft.retry(item.key, to: api) } }
+                        .disabled(api == nil)
+                    Button("Discard", role: .destructive) { draft.discard(item.key) }
+                } label: {
+                    Image(systemName: "exclamationmark.circle.fill")
+                        .foregroundStyle(.red)
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("Send not confirmed. Message options")
+                .offset(x: direction == .leftToRight ? -44 : 44)
+            }
+        }
         .frame(maxWidth: .infinity, alignment: outgoing ? .trailing : .leading)
         .padding(outgoing ? .leading : .trailing, 48)
     }
