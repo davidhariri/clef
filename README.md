@@ -86,7 +86,9 @@ Clef creates an empty `agents/<id>/AGENTS.md` for each agent. Renaming the agent
 
 Turn on **Settings → Internet access** to let Clef search the web and read public HTTPS pages. This switch applies to every agent and device on this server. It does not sync through iCloud. It is off by default. When you upgrade, it stays on only if both **Web search** and **Read web pages** were on.
 
-Clef sends search queries to [Mwmbl](https://mwmbl.org/) and page URLs to [Jina Reader](https://jina.ai/reader/). These services can return incomplete or cached results and can limit requests. Keep Internet access off for sensitive work. The model chooses queries and URLs, which can reveal information from the conversation.
+Clef sends search queries to [Mwmbl](https://mwmbl.org/). Your server downloads public HTTPS pages directly and extracts the article locally. It does not send page URLs to a separate reading service. Sites see your server's public IP address. Search terms and URLs can reveal details from the conversation, so keep Internet access off for sensitive work.
+
+The reader handles HTML, plain text, Markdown, and JSON. It does not run page scripts or use browser cookies. Pages that require JavaScript or a login may not be readable.
 
 ## Reply notifications
 

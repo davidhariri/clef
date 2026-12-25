@@ -222,8 +222,10 @@ Each relay uses one APNs environment and app ID. It reuses an HTTP/2 connection 
 - The server denies tool access by default. An authenticated client can read or change the `internet` Boolean at `/v1/permissions`. A session document stores this permission. An upgrade keeps Internet access on only if both previous permissions were on.
 - The model receives the current permission. When Internet access is on, Pi Codemode makes `tools.search` and `tools.read` available. When a client turns access off, the server stops active web tasks and removes the `codemode` tool.
 - Pi Codemode runs JavaScript in QuickJS in a separate process without server credentials. The server limits memory, time, concurrent tasks, requests, and output.
-- The process sends searches to Mwmbl and public HTTPS page addresses to Jina Reader. It does not connect directly to addresses from the model. Search terms and addresses can contain private information.
-- The worker returns only public HTTPS search results. It can repeat a search once with fewer words. The retry counts toward the limit of three requests per task. A failed page read produces an error, even if the reader reports the failure in an HTTP 200 response.
+- The worker sends search terms to Mwmbl. It reads public HTTPS pages directly. Sites can see the server's public IP address. Search terms and URLs can contain private information.
+- The worker checks each URL and each redirect. It rejects credentials, nonstandard ports, IP literals, and hosts that resolve to nonpublic addresses. It connects to a checked address and uses the original host name for HTTPS. It sends no cookies.
+- The reader uses the same article extraction libraries as Pi Web Access. LinkeDOM parses HTML without a browser. Mozilla Readability selects the article. Turndown converts it to Markdown. The worker does not run page scripts.
+- Each task can make three requests. Redirects and a shorter search retry count toward this limit. The worker limits a page to 2,000,000 bytes and the result to 12,000 UTF-16 code units.
 
 Preview encryption protects notification text between the server and the device. It does not provide end-to-end encryption for the chat. A selected cloud model receives the context sent to it. A compromised running server can read its own data.
 

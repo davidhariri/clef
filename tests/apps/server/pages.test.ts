@@ -1,0 +1,67 @@
+import { expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+
+function web(code: string) {
+  const result = spawnSync(
+    process.execPath,
+    [
+      "--no-env-file",
+      "--preload",
+      "./tests/apps/server/fixtures/pages.ts",
+      "apps/server/src/web/worker.ts",
+    ],
+    {
+      input: JSON.stringify({
+        code,
+      }),
+      encoding: "utf8",
+      env: {},
+      timeout: 5000,
+    },
+  );
+  if (result.error || result.stderr) {
+    throw result.error ?? new Error(result.stderr);
+  }
+
+  return result.stdout;
+}
+
+test("reads the selected article locally and resolves links against the final page", () => {
+  const text = web(
+    'const [page] = await tools.search({query:"Weekly news"}); return await tools.read({url:page.url})',
+  );
+  expect(text).toContain("Weekly news");
+  expect(text).toContain("**Details**");
+  expect(text).toContain("[full report](https://news.example.com/weekly/report)");
+  expect(text).not.toContain("Site navigation");
+  expect(text).not.toContain("hidden script");
+});
+
+test("rejects non-public destinations before connecting, including on redirects", () => {
+  for (const url of [
+    "https://127.0.0.1",
+    "https://user@news.example.com",
+    "https://news.example.com:8443",
+    "https://news.example.com/insecure",
+  ]) {
+    expect(web(`return await tools.read({url:"${url}"})`)).toContain("public HTTPS");
+  }
+
+  for (const url of [
+    "https://news.example.com/private",
+    "https://local.example.com",
+    "https://mapped.example.com",
+  ]) {
+    expect(web(`return await tools.read({url:"${url}"})`)).toContain("public addresses");
+  }
+});
+
+test("bounds redirects, response size and output and reports unsuccessful reads", () => {
+  const read = (path: string) =>
+    web(`return await tools.read({url:"https://news.example.com/${path}"})`);
+  expect(read("repeat")).toContain("Request limit reached");
+  expect(read("large")).toContain("Page too large");
+  expect(read("long")).toHaveLength(12_000);
+  expect(read("missing")).toContain("HTTP 404");
+  expect(read("block")).toContain("Page blocked");
+});
