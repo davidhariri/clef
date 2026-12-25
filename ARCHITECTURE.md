@@ -56,7 +56,7 @@ The push relay is not in the chat data path. If it is unavailable, chat still wo
 ```text
 clef/
   apps/
-    server/       TypeScript server, installer, and local administration
+    server/       TypeScript server and local configuration
     apple/        SwiftUI iOS app; macOS can follow
     push-relay/   Small public APNs relay
 ```
@@ -79,7 +79,7 @@ The server owns:
 
 - Conversations and messages.
 - Active and interrupted agent work.
-- Model connections and encrypted provider credentials.
+- Model connections.
 - Tool permissions and approvals.
 - Client access tokens.
 - Push notification handles and preview keys.
@@ -91,7 +91,7 @@ The server does not depend on Clef-operated hosting. It loads only the selected 
 
 The Apple app is a thin client. It owns no agent loop and no canonical conversation database.
 
-One SwiftUI target supports iPhone, iPhone Duo, and iPad. The system places the message field and the conversation on separate sides of an active fold. The app accepts a server address and a client token. The user can enter the values or scan a QR code. The app saves both values in a Keychain item that stays on the device.
+The SwiftUI app target supports iPhone, iPhone Duo, and iPad. A separate notification service extension decrypts reply previews. The system places the message field and the conversation on separate sides of an active fold. The app accepts a server address and a client token. The user can enter the values or scan a QR code. The app saves both values in a Keychain item that stays on the device.
 
 After a successful connection, the app saves a separate copy in iCloud Keychain if available. A new installation can copy this connection to its own Keychain item. A change to the shared copy does not change an existing installation.
 
@@ -145,35 +145,61 @@ Each server feature owns its request and response contract. The Apple app define
 
 ## Push
 
-APNs requires a public provider with the app's private push key. That is the only required Clef-operated service.
+The official app uses the Clef relay for notifications only. The relay holds the signing key for Apple Push Notification service (APNs). The Clef server does not need Apple credentials. Chat works without the relay.
 
-The relay runs as a separate Bun service. It uses one APNs environment and one app ID. It reuses an HTTP/2 connection to Apple. It limits the number of requests and the time for each request. It does not retry a request if the result is unknown.
+**The message selects the device, not the chat.** Each installation has its own ID, push handle, and preview key. Two devices can use the same server token and read the same chat. If the phone sends one message and the tablet sends the next, each device gets the alert for its own message.
 
-Apple App Attest identifies the app. The app signs a short-lived relay challenge and its device token. The relay checks the signature and limits registration attempts. Each replica rejects local reuse of an accepted challenge. The replicas do not share a replay list. A private test can use a separate registration token instead.
+```mermaid
+sequenceDiagram
+    participant D as Sending device
+    participant S as Clef server
+    participant R as Push relay
+    participant A as Apple APNs
 
-A push handle permits only notification delivery. Each replica can read the same handles. The relay does not require a database.
+    Note over D,A: Registration on each device
+    D->>A: Register for notifications
+    A-->>D: Device token
+    D->>R: Device token and App Attest proof
+    R-->>D: Encrypted push handle
+    D->>S: Installation ID, handle<br/>and preview key over HTTPS
 
-Registration:
+    Note over D,A: One message from this device
+    D->>S: Message and installation ID
+    S-->>D: Message accepted
+    S->>S: Finish reply and find<br/>the sending installation
+    S->>S: Encrypt title and excerpt<br/>with its preview key
+    S->>R: Handle, chat ID and encrypted preview
+    R->>A: Device token, chat ID,<br/>encrypted preview and generic alert
+    A-->>D: Chat ID, encrypted preview and generic alert
+    D->>D: Decrypt preview or show Reply ready
+    D->>S: Fetch chat on tap
+```
 
-1. The Apple app gets its APNs device token.
-2. The app sends the token to the push relay. It repeats this step before the handle expires or when the device token changes.
-3. The relay returns an encrypted, expiring push handle.
-4. The app saves that handle on its Clef server. The server maps an installation ID to the handle in `notifications.sqlite`. The device token and App Attest data do not go to the Clef server.
-5. The app makes a random 256-bit preview key. It keeps this key in a device-only Keychain group that it shares with its notification extension. The extension cannot read the server login. The app replaces the key if the connection or installation changes.
-6. The app sends the key to its Clef server with the handle over HTTPS. The server stores the key with the handle. The app repeats registration on launch. An existing user does not get a second permission request.
+### Registration
 
-Delivery:
+1. The app gets a device token from APNs. It sends the token directly to the relay. The app uses Apple App Attest to sign a short-lived challenge and the token. The relay checks the proof.
+2. The relay encrypts the token and an expiry time with its own handle key. It returns this **push handle** to the app. The handle lasts 30 days. The app reuses it until the last day or until the device token changes.
+3. The app creates a random 256-bit **preview key**. This key stays in a device-only Keychain group that the app shares with the extension. It does not sync through iCloud. The extension cannot read the server login. The app replaces the key when the installation, server address, or access token changes.
+4. The app sends the installation ID, handle, and preview key to its server in one authenticated `PUT /v1/notifications` request over HTTPS. The server saves them in `notifications.sqlite`. It does not receive the APNs token or App Attest proof.
 
-1. The server records the installation ID with the submission ID. It waits for Pi Durable to complete the reply. It resumes pending waits after a restart. A failed or cancelled submission does not send an alert.
-2. If the device has a preview key, the server reads the exact answer for the submission. It encrypts the title and a short excerpt with AES-256-GCM. It uses a new random 12-byte nonce and the conversation ID as authenticated data.
-3. The server sends the handle, conversation ID, and optional encrypted preview to the relay. The preview uses Base64 for the nonce, ciphertext, and authentication tag in that order.
-4. The relay decrypts only the handle. It sends the ID and a generic alert through APNs. If a preview is present, it includes the encrypted preview and sets `mutable-content`.
-5. The iOS notification service extension decrypts the preview on the device. iOS controls preview visibility. If the preview is absent or decryption fails, the alert says `Reply ready`.
-6. When the user taps the alert, the app opens the conversation and fetches it from the server.
+On launch, a connected app with permission registers with its server again. This adds previews to existing subscriptions without a new permission request. When the user disconnects or the app detects that notifications are off, it sends `handle: null` to remove this subscription. Other installations keep their subscriptions.
 
-The relay is stateless. It stores no device registry, account, prompt, response, server URL, or Clef client token. Only the server and device have the preview key.
+### Delivery
 
-The relay source is open. The official Apple app uses the official relay because APNs credentials are tied to its bundle ID. A custom-signed app can use another relay.
+1. The app sends the installation ID in `X-Clef-Installation` with the message. The server records this ID with the Pi Durable submission ID. It waits for the answer in the background. It resumes pending waits after a restart.
+2. When the submission succeeds, the server looks up only that installation. It skips delivery if there is no subscription. It does not send alerts for failed or cancelled submissions. It marks the submission before sending to prevent duplicate alerts.
+3. If a preview key is available, the server reads the exact answer for that submission. It encrypts a JSON object with `title` and `body` using AES-256-GCM. The title limit is 72 UTF-16 code units. The body limit is 240. The server uses a fresh 12-byte nonce and the UTF-8 conversation ID as authenticated data. The `preview` field is the Base64 encoding of the nonce, ciphertext, and 16-byte authentication tag in that order.
+4. The server sends the handle as the bearer token to the relay's `POST /v1/notifications` endpoint. The body contains `conversationId` and the optional `preview`. The relay decrypts only the handle. It sends a generic alert and the conversation ID to APNs. If a preview is present, it includes the encrypted preview and sets `mutable-content` to `1`.
+5. iOS can run the extension without opening Clef. The extension checks and decrypts the preview locally. It makes no network request. If the preview is absent or cannot be verified, the alert says `Reply ready`. iOS controls when the text is visible. Clef suppresses the foreground alert for the selected chat.
+6. When the user taps the alert, the connected app uses the conversation ID to open the chat and fetch it from the server.
+
+### Relay boundaries
+
+The relay and APNs can see the device token, conversation ID, and encrypted preview. Neither gets readable chat text or the preview key. The relay does not receive the server URL or client token. Protect `notifications.sqlite` and its backups. They contain keys and handles, not just delivery records.
+
+The relay has no database. Replicas share the handle key, so any replica can process a valid handle. Each replica limits registration attempts and rejects local reuse of an accepted challenge. Replicas do not share a replay list. Private tests can use a separate registration token instead of App Attest.
+
+Each relay uses one APNs environment and app ID. It reuses an HTTP/2 connection to Apple. It limits concurrent requests and request duration. It does not retry a request if the result is unknown.
 
 ## Security boundaries
 
@@ -189,7 +215,7 @@ The relay source is open. The official Apple app uses the official relay because
 - The process sends searches to Mwmbl and public HTTPS page addresses to Jina Reader. It does not connect directly to addresses from the model. Search terms and addresses can contain private information.
 - The worker returns only public HTTPS search results. It can repeat a search once with fewer words. The retry counts toward the limit of three requests per task. A failed page read produces an error, even if the reader reports the failure in an HTTP 200 response.
 
-This is not end-to-end encryption. A selected cloud model receives the context sent to it. A compromised running server can read its own data.
+Preview encryption protects notification text between the server and the device. It does not provide end-to-end encryption for the chat. A selected cloud model receives the context sent to it. A compromised running server can read its own data.
 
 ## What we are deleting
 
@@ -199,8 +225,6 @@ This is not end-to-end encryption. A selected cloud model receives the context s
 - Model execution, provider keys, and tools inside the Apple app.
 - Duplicate conversation state shared between client and server.
 - Product work that does not support the server, Apple client, or push relay.
-
-A small local command remains for install, start, stop, status, recovery, and client-token creation.
 
 ## Migration rule
 

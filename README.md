@@ -18,7 +18,7 @@ OPENAI_API_KEY=replace-with-an-openai-api-key \
 bun start
 ```
 
-The server listens on `127.0.0.1:8787` by default. On Linux and macOS, it keeps `config.env` and `conversations.sqlite` together in `~/.config/clef/`. If `XDG_CONFIG_HOME` is an absolute path, Clef uses `$XDG_CONFIG_HOME/clef/` instead. Set `CLEF_HOME` to override the entire directory. Docker uses `/data`.
+The server listens on `127.0.0.1:8787` by default. On Linux and macOS, it keeps `config.env`, `conversations.sqlite`, and `notifications.sqlite` together in `~/.config/clef/`. If `XDG_CONFIG_HOME` is an absolute path, Clef uses `$XDG_CONFIG_HOME/clef/` instead. Set `CLEF_HOME` to override the entire directory. Docker uses `/data`.
 
 On first start, Clef creates `config.env` with default settings. Edit `CLEF_HOST`, `CLEF_PORT`, or `CLEF_MODEL` in this file and restart the server. Environment variables take priority. Supply `CLEF_TOKEN` and `OPENAI_API_KEY` only through the process environment.
 
@@ -44,7 +44,7 @@ For Ollama, replace `-e OPENAI_API_KEY` with `-e CLEF_MODEL=ollama/llama3.2` and
 
 ## Connect an iPhone or iPad
 
-Open `apps/apple/Clef.xcodeproj` in Xcode. Select a signing team and a unique bundle ID. Run Clef on iOS 18 or iPadOS 18 or later. Use Xcode 27.1 or later for fold-aware layout on iPhone Duo.
+If you have a TestFlight invitation, install the official app. Otherwise, build Clef from `apps/apple/Clef.xcodeproj` in Xcode. For a custom build, select the same signing team for both targets. Choose a unique bundle ID for Clef and append `.previews` to that ID for the Previews extension. To send notifications from a custom build, [configure your own relay](#push-relay-on-railway). Run Clef on iOS 18 or iPadOS 18 or later. Use Xcode 27.1 or later for fold-aware layout on iPhone Duo.
 
 Use a trusted HTTPS address that your device can reach. For example, with both devices on the same Tailscale network, run `tailscale serve --bg --https=8443 http://127.0.0.1:8787` on the server. Enter the resulting HTTPS address and the server's `CLEF_TOKEN` in Clef.
 
@@ -82,15 +82,21 @@ Clef sends search queries to [Mwmbl](https://mwmbl.org/) and page URLs to [Jina 
 
 ## Reply notifications
 
-After your first successful send, iOS asks whether you want notifications. You can decline and keep chatting. Open **Settings → Reply notifications** to check the status on this device. Choose **Open Notification Settings** to change it. If Settings opens at the top level, choose **Notifications → Clef**.
+**Only the device that sent the message gets the alert.** If you ask a question on your iPhone, your iPad stays quiet, even if both use the same server and Apple Account. You can still read the reply on either device. If you're already looking at that chat in Clef, the app skips the banner.
 
-The official TestFlight app registers directly with the relay using Apple App Attest. Your server needs no Apple key or registration secret. Open the updated app once to enable encrypted previews. If you already allowed notifications, you don't need to grant permission again. Your phone shares a device-specific preview key with your own server over HTTPS. Your server encrypts the chat title and a short excerpt of the completed reply. Neither the relay nor Apple's push servers receive the text or key.
+The official app needs no Apple credentials on your server. iOS asks for permission after your first successful send on each device. You can decline and keep chatting. If you already allowed notifications, update your server and open the updated app once on each device. Clef sets up previews without another prompt.
 
-Choose **Settings → Notifications → Clef → Show Previews** in iOS to control when text is visible. If a preview is unavailable, the alert says **Reply ready**. Tap it to return to the chat. A reply that finishes before registration completes won't generate an alert.
+- **Check or change permission:** While connected, open Clef's **Settings → Reply notifications**. Choose **Enable Notifications** or **Open Notification Settings**.
+- **Control lock screen text:** In iOS, go to **Settings → Notifications → Clef → Show Previews**. Choose **When Unlocked** to hide the text until you unlock the device.
+- **Open the chat:** Tap the alert. Clef needs a connection to your server to load the full chat, but not to display the preview.
+
+Your server encrypts the chat title and a short excerpt for the sending device. The device decrypts them locally. Neither the push relay nor Apple's push servers get the readable text or preview key. See [how Clef routes and encrypts notifications](ARCHITECTURE.md#push).
+
+**Reply ready** means the alert arrived without a usable preview. If the reply finishes before the device registers, there is no alert for that reply. If Settings shows **Setup incomplete**, reopen Clef while connected to retry.
 
 ## Push relay on Railway
 
-The relay is optional. If you sign your own app, use a separate relay for your Apple team, bundle ID and APNs environment. Set its HTTPS address in both the app and server before building.
+Skip this section if you use the official app. For a custom build, use a separate relay for your Apple team, app bundle ID, and Apple Push Notification service (APNs) environment. Set its HTTPS address in `apps/apple/Clef/PushRelay.swift` and `apps/server/src/notifications/index.ts` before building. Update the relay before the server when adding encrypted previews.
 
 Create a separate Railway service with the repository root as its build context and `apps/push-relay/Dockerfile` as the Dockerfile. Enable HTTPS, and set the HTTP health check to `/health`. This checks the process, not delivery to Apple. Keep sleeping off. For redundancy, run at least two replicas. Set the restart policy to Always and allow 15 seconds for shutdown.
 
@@ -106,17 +112,17 @@ Set these variables on the relay only. Use the same values on all replicas.
 The app requests a short-lived challenge from `GET /v1/challenge` and signs it with the device token. For a manual test, use the following steps instead. Keep the registration token private. Do not put it in a distributed app. Never send a Clef server token or chat content to the relay.
 
 1. Send `POST /v1/handles` with the registration token as a bearer token and JSON `{"deviceToken":"<APNs token in hex>"}`. Save the returned `handle` as a secret. Renew it before `expiresAt` (Unix seconds, 30 days after registration).
-2. Send `POST /v1/notifications` with that handle as the bearer token and JSON `{"conversationId":"123"}`. This test sends **Reply ready** without a preview. A 204 means Apple accepted the request, not that a device received it.
+2. Send `POST /v1/notifications` with that handle as the bearer token and JSON `{"conversationId":"123"}`. This test sends **Reply ready** without a preview. For an encrypted alert, include the optional Base64 `preview` field described in [Push](ARCHITECTURE.md#push). Never send `previewKey` to the relay. A 204 means Apple accepted the request, not that a device received it.
 
 Use `Content-Type: application/json`. Discard a rejected or expired handle (401 or 410). Respect `Retry-After` on 429 or 503. A lost connection can leave delivery uncertain.
 
 ## Chat API
 
-Every request requires `Authorization: Bearer <token>`.
+Every request requires `Authorization: Bearer <token>`. Check the server with `GET /v1/status`. It returns `{"status":"ok","version":1}`.
 
 1. `GET /v1/conversations` lists summaries with `id`, `title`, `status`, `lastMessage`, and `activity`. The original chat stays first for older clients. Sort by descending activity for recent chats.
 2. `GET /v1/conversations/:id/events` streams complete conversation snapshots.
-3. `POST /v1/conversations/:id/messages` can include `X-Clef-Installation` with a device installation UUID. It accepts `{"text":"Hello","utcOffsetMinutes":-300}` and requires an `Idempotency-Key` header. The server adds the date and time above the text for the model only. The optional offset defaults to UTC.
+3. `POST /v1/conversations/:id/messages` can include `X-Clef-Installation` with the installation UUID from the notification subscription. Without it, the server sends no alert for this message. It accepts `{"text":"Hello","utcOffsetMinutes":-300}` and requires an `Idempotency-Key` header. The server adds the date and time above the text for the model only. The optional offset defaults to UTC.
 4. `POST /v1/conversations/:id/stop` stops the active response.
 5. `GET /v1/conversations/:id` returns the current snapshot. Add `?nerd=1` to this URL or the events URL to include `thinking`, `toolCall`, `toolResult`, `usage`, and `cacheBreak` rows in `messages` instead of streaming fragments.
 6. `POST /v1/conversations` accepts `{}` with an `Idempotency-Key` header and returns a chat summary.
