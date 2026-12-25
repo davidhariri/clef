@@ -87,7 +87,9 @@ struct ChatsView: View {
                         if chat.status == "responding" {
                             Text("Clef is typing…").foregroundStyle(.secondary)
                         } else if let preview = chat.lastMessage, !preview.isEmpty {
-                            Text(verbatim: preview).foregroundStyle(.secondary).lineLimit(2)
+                            Text(verbatim: String(AttributedString.reply(preview).characters))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)

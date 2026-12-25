@@ -234,9 +234,11 @@ private struct Bubble: View {
 
     var body: some View {
         let outgoing = message.role == "user"
+        let content = outgoing ? AttributedString(message.text) : .reply(message.text)
+
         VStack(alignment: .leading, spacing: 4) {
             if !message.text.isEmpty {
-                Text(verbatim: message.text)
+                Text(content)
                     .textSelection(.enabled)
             }
 
@@ -253,7 +255,7 @@ private struct Bubble: View {
         )
         .accessibilityElement(children: .combine)
         .accessibilityLabel(outgoing ? "You" : "Clef")
-        .accessibilityValue(message.state == "error" ? "Incomplete reply. " + message.text : message.text)
+        .accessibilityValue(Text((message.state == "error" ? "Incomplete reply. " : "") + String(content.characters)))
         .frame(maxWidth: .infinity, alignment: outgoing ? .trailing : .leading)
         .padding(outgoing ? .leading : .trailing, 48)
     }
