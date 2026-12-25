@@ -18,9 +18,9 @@ struct ChatsView: View {
     var body: some View {
         List(chats) { chat in
             row(chat)
-                .listRowBackground(Color.clear)
         }
         .listStyle(.sidebar)
+        .contentMargins(.top, 8, for: .scrollContent)
         .scrollContentBackground(.hidden)
         .background(sidebarColor)
         .disabled(saving)
@@ -28,7 +28,7 @@ struct ChatsView: View {
             if chats.isEmpty && loading { ProgressView("Loading chats") }
             if saving { ProgressView("Saving") }
         }
-        .navigationTitle("Chats")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("New Chat", systemImage: "square.and.pencil") {
@@ -99,31 +99,30 @@ struct ChatsView: View {
     }
 
     private func row(_ chat: Conversation) -> some View {
-        Button {
+        let selected = chat.id == current?.id
+
+        return Button {
             select(chat, false)
         } label: {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: chat.name).font(.headline).lineLimit(1)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: chat.name).font(.headline).lineLimit(1)
+                Group {
                     if chat.status == "responding" {
-                        Text("Clef is typing…").foregroundStyle(.secondary)
+                        Text("Clef is typing…")
                     } else if let preview = chat.lastMessage, !preview.isEmpty {
-                        Text(verbatim: String(AttributedString.reply(preview).characters))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
+                        Text(verbatim: String(AttributedString.reply(preview).characters)).lineLimit(2)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                if chat.id == current?.id {
-                    Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityHidden(true)
-                }
+                .foregroundStyle(selected ? .primary : .secondary)
+                .opacity(selected ? 0.75 : 1)
             }
-            .frame(minHeight: 44)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(chat.id == current?.id ? .isSelected : [])
+        .listRowBackground(RoundedRectangle(cornerRadius: 16).fill(selected ? Color(.systemFill) : .clear))
+        .listRowSeparator(selected ? .hidden : .automatic)
+        .accessibilityAddTraits(selected ? .isSelected : [])
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button("Delete", systemImage: "trash") { deleting = chat }
                 .tint(.red)
