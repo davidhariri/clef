@@ -1,8 +1,8 @@
-import { type StatusResponse, statusResponseSchema } from "@clef/protocol";
+import type { StatusResponse } from "@clef/protocol";
 
 export function getStatus(): StatusResponse {
-  return statusResponseSchema.parse({
+  return {
     status: "ok",
     version: 1,
-  });
+  };
 }

@@ -35,6 +35,9 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing system boundaries.
 
 ## Implementation
 
+- Keep dependencies to the minimum needed for the product. Prefer Node and platform APIs before third-party packages.
+- Add a dependency only when it removes meaningful complexity that the project would otherwise need to own. Record the reason in the change that adds it.
+- Do not add a package for behavior that is small, stable, and easy to implement and test locally.
 - Delete obsolete code, tests, dependencies, and documentation when behavior is removed.
 - Add behavior through a public interface and test the behavior, not private implementation details.
 - Use strict TypeScript and Biome. Do not add competing formatters or linters.

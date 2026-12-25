@@ -1,4 +1,4 @@
 export {
+  parseStatusResponse,
   type StatusResponse,
-  statusResponseSchema,
 } from "./status.ts";
