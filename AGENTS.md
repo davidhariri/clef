@@ -52,9 +52,12 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing system boundaries.
 ## Releases
 
 - Use Semantic Versioning for every release.
+- Treat each completed code, API, configuration, packaging, or architecture change made with the maintainer as a release. Group only the changes requested as one coherent outcome.
+- Pure wording and agent-policy edits do not consume a version unless they change user-visible behavior or release contents.
 - Keep the root package and all workspace package versions identical.
 - Use prerelease versions until the project is ready for general use.
-- Release only from a clean `main` branch after `npm run check` and `docker build .` pass.
+- Before reporting a system change as complete, bump the version, run `npm run check` and `docker build .`, commit, push `main`, tag the version, and publish GitHub release notes.
+- Release only from a clean `main` branch after the required checks pass.
 - Tag releases as `v<version>` and publish them as GitHub releases. Mark development releases as prereleases.
 - Keep release notes in GitHub. Do not add a changelog file.
 - Do not publish npm packages until distribution through npm is an explicit project decision.
