@@ -61,6 +61,7 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing system boundaries.
 - Move related elements together. For example, the messages and composer should rise with the keyboard. Respect Reduce Motion.
 - Verify the whole interaction, not just the final screen. Replay it several times, including interruption and reversal. For motion changes, compare recordings frame by frame with the previous build and any supplied reference.
 - Check representative layouts and content, including short chats, long mixed-height histories, and larger text. Distinguish simulator observations from device measurements.
+- For transcript changes, replay slow drags, reversals, and fast flicks with `bun tests/apps/apple/scroll.ts` on Apple silicon with the iPhone Duo simulator, AXe, and FFmpeg. Set `KEEP_RECORDINGS=1` to inspect the frames.
 
 ## Performance
 

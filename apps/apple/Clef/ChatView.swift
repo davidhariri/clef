@@ -278,20 +278,18 @@ struct ChatView: View {
     private func history(_ rows: [Snapshot.Message], receipt: Snapshot.Message?, bottom: CGFloat) -> some View {
         let split = min(messages.count, historyCount)
         return ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
-                if split > 0 {
-                    LazyVStack(alignment: .leading, spacing: 10) {
-                        transcriptRows(rows.prefix(split), receipt: receipt)
-                    }
-                }
-                transcriptRows(rows.dropFirst(split), receipt: receipt)
+            LazyVStack(alignment: .leading, spacing: 10) {
+                transcriptRows(rows.prefix(split), receipt: receipt)
+                VStack(alignment: .leading, spacing: 10) {
+                    transcriptRows(rows.dropFirst(split), receipt: receipt)
 
-                if responding, rows.last(where: \.isChat)?.role != "assistant" {
-                    Color.clear.frame(height: minimumReplyHeight)
-                        .overlay(alignment: .leading) {
-                            if api != nil { TypingIndicator(agentName: agentName) }
-                        }
-                        .transition(.identity)
+                    if responding, rows.last(where: \.isChat)?.role != "assistant" {
+                        Color.clear.frame(height: minimumReplyHeight)
+                            .overlay(alignment: .leading) {
+                                if api != nil { TypingIndicator(agentName: agentName) }
+                            }
+                            .transition(.identity)
+                    }
                 }
             }
             .frame(maxWidth: readingWidth, alignment: .leading)
@@ -507,15 +505,14 @@ private struct TranscriptLift: ViewModifier {
     let replying: Bool
     let bottom: CGFloat
     @State private var reading = false
+    @State private var scrolling = false
+    @State private var readingOffset: CGFloat?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var position = ScrollPosition(edge: .bottom)
-    @State private var offset = ScrollOffset()
-    @State private var lift: CGFloat = 0
 
     func body(content: Content) -> some View {
         content
             .scrollPosition($position)
-            .modifier(AnimatedLift(lift: lift, offset: offset, position: $position))
             .overlay(alignment: .bottomTrailing) {
                 if reading {
                     Button {
@@ -534,44 +531,22 @@ private struct TranscriptLift: ViewModifier {
                     .padding(.bottom, bottom + 8)
                 }
             }
-            .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { old, new in
-                offset.y = new.contentOffset.y + new.contentInsets.top
-                let remaining = new.contentSize.height - new.visibleRect.maxY
+            .onScrollPhaseChange { _, phase in
+                scrolling = phase != .idle
+            }
+            .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { _, new in
+                let y = new.contentOffset.y + new.contentInsets.top
+                let remaining = new.contentSize.height - y - new.containerSize.height
+                readingOffset = remaining > 0.5 ? y : nil
                 if reading != (remaining > 80) { reading = remaining > 80 }
-                guard !replying else { return }
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { old, new in
+                guard new > old, !replying, !scrolling, let readingOffset else { return }
 
-                let amount = old.containerSize.height - new.containerSize.height
-                let bottom = old.contentOffset.y + old.contentInsets.top + old.containerSize.height
-                guard amount > 0.5, bottom < old.contentSize.height - 0.5,
-                      old.containerSize.width == new.containerSize.width else { return }
-
-                if #available(iOS 26, *), !reduceMotion {
-                    withAnimation(.smooth(duration: 0.22)) { lift += amount }
-                } else {
-                    Task { @MainActor in position.scrollTo(y: offset.y + amount) }
+                withAnimation(reduceMotion ? nil : .smooth(duration: 0.22)) {
+                    position.scrollTo(y: readingOffset + (new - old))
                 }
             }
-    }
-
-    private final class ScrollOffset {
-        var y: CGFloat = 0
-    }
-
-    private struct AnimatedLift: ViewModifier, Animatable {
-        var lift: CGFloat
-        let offset: ScrollOffset
-        @Binding var position: ScrollPosition
-
-        nonisolated var animatableData: CGFloat {
-            get { lift }
-            set { lift = newValue }
-        }
-
-        func body(content: Content) -> some View {
-            content.onChange(of: lift) { old, new in
-                position.scrollTo(y: offset.y + new - old)
-            }
-        }
     }
 }
 
