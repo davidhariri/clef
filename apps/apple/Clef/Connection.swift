@@ -1,5 +1,4 @@
 import Foundation
-import Security
 
 struct Connection: Codable, Equatable, Sendable {
     let server: URL
@@ -22,7 +21,7 @@ struct Connection: Codable, Equatable, Sendable {
 
     static func saved() -> Connection? {
         do {
-            let local = try Item.device.read()
+            let local = try read(.device)
             if let local, UserDefaults.standard.bool(forKey: "connectionPinned") {
                 return local.connection
             }
@@ -32,7 +31,7 @@ struct Connection: Codable, Equatable, Sendable {
                 return local.connection
             }
 
-            guard let connection = (try? Item.lastUsed.read())?.connection ?? local?.connection else {
+            guard let connection = (try? read(.lastUsed))?.connection ?? local?.connection else {
                 return nil
             }
 
@@ -44,62 +43,21 @@ struct Connection: Codable, Equatable, Sendable {
     }
 
     func save() throws {
-        try Item.device.write(self)
+        try KeychainItem.device.write(JSONEncoder().encode(self))
         UserDefaults.standard.set(true, forKey: "connectionPinned")
     }
 
     func remember() async {
-        guard !Task.isCancelled, (try? Item.lastUsed.read())?.connection != self else { return }
+        guard !Task.isCancelled, (try? Self.read(.lastUsed))?.connection != self else { return }
 
-        try? Item.lastUsed.write(self)
+        try? KeychainItem.lastUsed.write(JSONEncoder().encode(self))
     }
 
-    private enum Item: String {
-        case device = "connection"
-        case lastUsed = "lastConnection"
+    private static func read(_ key: KeychainItem) throws -> (connection: Connection, legacy: Bool)? {
+        guard let item = try key.read() else { return nil }
 
-        private var key: [String: Any] {
-            [
-                kSecClass as String: kSecClassGenericPassword,
-                kSecAttrService as String: Bundle.main.bundleIdentifier ?? "Clef",
-                kSecAttrAccount as String: rawValue,
-                kSecAttrSynchronizable as String: self == .lastUsed
-            ]
-        }
-
-        func read() throws -> (connection: Connection, legacy: Bool)? {
-            var query = key
-            query[kSecReturnData as String] = true
-            query[kSecReturnAttributes as String] = true
-            var result: CFTypeRef?
-            let status = SecItemCopyMatching(query as CFDictionary, &result)
-            if status == errSecItemNotFound { return nil }
-
-            guard status == errSecSuccess, let item = result as? [String: Any],
-                  let data = item[kSecValueData as String] as? Data else { throw ChatError.keychain }
-
-            let stored = try JSONDecoder().decode(Connection.self, from: data)
-            let connection = try Connection(address: stored.server.absoluteString, token: stored.token)
-            return (connection, self == .device && item[kSecAttrGeneric as String] == nil)
-        }
-
-        func write(_ connection: Connection) throws {
-            var values: [String: Any] = [
-                kSecValueData as String: try JSONEncoder().encode(connection),
-                kSecAttrAccessible as String: self == .device
-                    ? kSecAttrAccessibleWhenUnlockedThisDeviceOnly : kSecAttrAccessibleWhenUnlocked
-            ]
-            if self == .device {
-                values[kSecAttrGeneric as String] = Data("pinned".utf8)
-            }
-
-            var status = SecItemUpdate(key as CFDictionary, values as CFDictionary)
-            if status == errSecItemNotFound {
-                values.merge(key) { _, new in new }
-                status = SecItemAdd(values as CFDictionary, nil)
-            }
-
-            guard status == errSecSuccess else { throw ChatError.keychain }
-        }
+        let stored = try JSONDecoder().decode(Connection.self, from: item.data)
+        let connection = try Connection(address: stored.server.absoluteString, token: stored.token)
+        return (connection, item.legacy)
     }
 }

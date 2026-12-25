@@ -8,8 +8,8 @@ struct ChatView: View {
     @Environment(\.layoutDirection) private var direction
     @ScaledMetric(relativeTo: .body) private var readingWidth = 720
     @Environment(\.colorScheme) private var scheme
-    @AppStorage("nerdMode") private var nerdMode = false
-    @AppStorage("chatTint") private var tint = ChatTint.blue
+    private var nerdMode: Bool { Preferences.shared.nerdMode }
+    private var tint: ChatTint { Preferences.shared.tint }
     @State private var composerHeight: CGFloat = 0
     @State private var settings = false
     @State private var activityDetail: ActivityDetail?
@@ -49,13 +49,16 @@ struct ChatView: View {
                 }
                 .sheet(item: $activityDetail) { ActivitySheet(detail: $0) }
                 .sheet(isPresented: $settings) {
-                    ConnectionView(current: connection, tint: $tint.color, notice: connectionError, connected: connected)
+                    ConnectionView(current: connection, notice: connectionError, connected: connected)
                 }
         }
         .navigationSplitViewStyle(.balanced)
         .tint(tint.accent(in: scheme))
         .task(id: api != nil) {
             if api != nil { await connection.remember() }
+        }
+        .onChange(of: phase, initial: true) {
+            if phase == .active { Preferences.shared.refresh() }
         }
         .onChange(of: nerdMode) {
             if !nerdMode {

@@ -4,14 +4,13 @@ import VisionKit
 
 struct ConnectionView: View {
     var current: Connection?
-    var tint: Binding<Color>?
     var notice: ChatError?
     let connected: (Connection) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var address = ""
     @State private var token = ""
     @State private var scannedAddress: String?
-    @AppStorage("nerdMode") private var nerdMode = false
+    @Bindable private var preferences = Preferences.shared
     @State private var scanning = false
     @State private var checking = false
     @State private var error: String?
@@ -19,13 +18,13 @@ struct ConnectionView: View {
     var body: some View {
         NavigationStack {
             Form {
-                if let tint {
-                    Section {
-                        ColorPicker("Tint color", selection: tint, supportsOpacity: false)
-                    }
-                }
-
                 if let current {
+                    Section {
+                        ColorPicker("Tint color", selection: $preferences.tint.color, supportsOpacity: false)
+                    } footer: {
+                        Text("Tint color and Nerd Mode sync across your devices when iCloud Keychain is on.")
+                    }
+
                     WebSettings(connection: current)
                 }
 
@@ -72,11 +71,11 @@ struct ConnectionView: View {
 
                 if current != nil {
                     Section {
-                        Toggle("Nerd Mode", isOn: $nerdMode)
+                        Toggle("Nerd Mode", isOn: $preferences.nerdMode)
                     } header: {
                         Text("Advanced")
                     } footer: {
-                        Text("Show tool calls, results, available thinking blocks, and token and cache usage on this device.")
+                        Text("Show tool calls, results, available thinking blocks, and token and cache usage.")
                     }
                 }
             }
@@ -91,7 +90,10 @@ struct ConnectionView: View {
                 }
             }
             .interactiveDismissDisabled(checking)
-            .onAppear { if address.isEmpty { address = current?.server.absoluteString ?? "" } }
+            .onAppear {
+                if current != nil { preferences.refresh() }
+                if address.isEmpty { address = current?.server.absoluteString ?? "" }
+            }
             .sheet(isPresented: $scanning) {
                 NavigationStack {
                     CodeScanner { value in
