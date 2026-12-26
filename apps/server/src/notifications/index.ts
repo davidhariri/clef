@@ -13,7 +13,7 @@ export type Notifications = ReturnType<typeof notifications>;
 
 export function notifications(
   directory: string,
-  harness: Harness,
+  harness: Pick<Harness, "submission">,
   hasConversation: (id: string) => boolean,
   readPreview: ReadPreview,
 ) {
@@ -37,11 +37,17 @@ export function notifications(
     db.exec("ALTER TABLE devices ADD COLUMN previewKey TEXT");
   }
 
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('deliveries') WHERE name = 'claimed'").get()) {
+    db.exec("ALTER TABLE deliveries ADD COLUMN claimed INTEGER NOT NULL DEFAULT 0");
+  }
+
   const track = db.prepare(
     "INSERT OR IGNORE INTO deliveries (submission, installation) VALUES (?, ?)",
   );
+  const trackFollowUp = db.prepare(`INSERT OR IGNORE INTO deliveries (submission, installation)
+    SELECT ?, installation FROM deliveries WHERE submission = ? AND installation IS NOT NULL`);
   const claim = db.prepare(
-    "UPDATE deliveries SET installation = NULL WHERE submission = ? AND installation IS NOT NULL",
+    "UPDATE deliveries SET claimed = 1 WHERE submission = ? AND claimed = 0",
   );
   const target = db.prepare(
     "SELECT installation, handle, previewKey FROM devices JOIN deliveries USING (installation) WHERE submission = ?",
@@ -128,8 +134,21 @@ export function notifications(
     }
   }
 
+  function watchDelivery(submission: Submission, source: string | SubmissionId) {
+    try {
+      const followUp = typeof source === "number";
+      const insert = followUp ? trackFollowUp : track;
+      if (insert.run(submission.id, source).changes) {
+        const delivery = followUp ? resume(submission.id) : deliver(submission);
+        void delivery.catch(report);
+      }
+    } catch {
+      report();
+    }
+  }
+
   for (const row of db
-    .prepare("SELECT submission FROM deliveries WHERE installation IS NOT NULL")
+    .prepare("SELECT submission FROM deliveries WHERE claimed = 0 AND installation IS NOT NULL")
     .all()) {
     void resume(row.submission as SubmissionId).catch(report);
   }
@@ -143,13 +162,10 @@ export function notifications(
       }
     },
     watch(submission: Submission, installation: string) {
-      try {
-        if (track.run(submission.id, installation).changes) {
-          void deliver(submission).catch(report);
-        }
-      } catch {
-        report();
-      }
+      watchDelivery(submission, installation);
+    },
+    watchFollowUp(submission: Submission, originatingSubmissionId: SubmissionId) {
+      watchDelivery(submission, originatingSubmissionId);
     },
     close() {
       closed = true;
