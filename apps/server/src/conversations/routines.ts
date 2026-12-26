@@ -16,6 +16,7 @@ import {
   type RoutineState,
   routineState,
 } from "./routine-state.ts";
+import type { Mutate } from "./service.ts";
 import { userContent } from "./snapshot.ts";
 
 type Change =
@@ -29,7 +30,6 @@ type Change =
   | {
       id: string;
     };
-type Mutate = <T>(id: string, operation: () => Promise<T>) => Promise<T>;
 
 function createRoutine(state: RoutineState, agent: string, change: RoutineDraft) {
   const item = state.items.find((entry) => entry.id === change.id && entry.agent === agent);

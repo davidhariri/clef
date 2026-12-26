@@ -22,7 +22,12 @@ import type { Providers } from "../providers/index.ts";
 import { openWeb, type WebAccess } from "../web/index.ts";
 import { fileBytes, type fileContent } from "./attachments.ts";
 import { type Catalog, type ConversationSummary, openCatalog } from "./catalog.ts";
-import { type Consultation, consultationExtension, submitConsultation } from "./consultations.ts";
+import {
+  type Consultation,
+  consultationExtension,
+  consultBeforeRequest,
+  submitConsultation,
+} from "./consultations.ts";
 import { greetingExtension, isGreetingRunning, submitGreeting } from "./greeting.ts";
 import { installHelpers } from "./helpers.ts";
 import { installImageGeneration } from "./image-generation.ts";
@@ -128,11 +133,13 @@ export async function openConversations(options: ConversationOptions): Promise<C
       throw error;
     },
   );
+  const mutate = conversationMutations();
+  registry.install(consultBeforeRequest(harness, storage, catalog, mutate));
   installCustomInstructions(registry, files, catalog, (message) => {
     if (Array.isArray(message.content) && message.content.length === 2) return messageText(message);
     return undefined;
   });
-  registry.install(consultationExtension(harness, storage, catalog));
+  registry.install(consultationExtension(storage, catalog));
   if (options.providers.credentials) {
     registry.install(temporaryChatGPTSessionHeaders((id) => catalog.find(id)?.cacheSessionId));
   }
@@ -186,19 +193,13 @@ export async function openConversations(options: ConversationOptions): Promise<C
     push,
     coding.preflight,
     generateImage,
+    mutate,
   );
 }
 
-function createConversations(
-  harness: Harness,
-  storage: Storage,
-  catalog: Catalog,
-  files: InstructionFiles,
-  web: WebAccess,
-  push: Notifications,
-  preflight: Preflight,
-  generateImage: Conversations["generateImage"],
-): Conversations {
+export type Mutate = <T>(id: string, operation: () => Promise<T>) => Promise<T>;
+
+function conversationMutations(): Mutate {
   const mutations = new Map<string, Promise<unknown>>();
 
   async function mutate<T>(id: string, operation: () => Promise<T>) {
@@ -215,6 +216,20 @@ function createConversations(
     }
   }
 
+  return mutate;
+}
+
+function createConversations(
+  harness: Harness,
+  storage: Storage,
+  catalog: Catalog,
+  files: InstructionFiles,
+  web: WebAccess,
+  push: Notifications,
+  preflight: Preflight,
+  generateImage: Conversations["generateImage"],
+  mutate: Mutate,
+): Conversations {
   function agentId(id: string) {
     const chat = catalog.find(id);
     if (!chat) {

@@ -2010,6 +2010,74 @@ test("a consultation waits for its exact submission and ignores later turns, too
   expect(JSON.parse(source).tools).toBeUndefined();
 });
 
+test("the question is durable before dispatch and the source uses only current instructions", async () => {
+  const model = holdReplies();
+  await start();
+  const [{ id }] = await list();
+  const target = await create();
+  const key = randomUUID();
+  const instructions = `/${id}/custom-instructions`;
+  await request(instructions, "PUT", {
+    text: "Withdrawn guidance",
+  });
+  const ollama = globalThis.fetch;
+  const dispatch = Promise.withResolvers<boolean>();
+  globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const source = await snapshot(id);
+    dispatch.resolve(source.messages.some((row: { requestId?: string }) => row.requestId === key));
+    return ollama(input, init);
+  }, http);
+
+  try {
+    expect((await consult(id, target.id, key)).status).toBe(202);
+    expect(await dispatch.promise).toBe(true);
+    expect(
+      (
+        await request(instructions, "PUT", {
+          text: "Updated guidance",
+        })
+      ).status,
+    ).toBe(200);
+  } finally {
+    model.release();
+  }
+
+  await completed(id, 2);
+  expect(model.calls).toHaveLength(2);
+  expect(model.calls[1]).not.toContain("Withdrawn guidance");
+  expect(model.calls[1]).toContain("Updated guidance");
+});
+
+test("resuming an interrupted consultation reuses the exact completed answer", async () => {
+  const targetModel = holdReplies();
+  const reply = globalThis.fetch;
+  targetModel.release();
+  const sourceModel = holdReplies();
+  const pending = globalThis.fetch;
+  globalThis.fetch = Object.assign(
+    (input: RequestInfo | URL, init?: RequestInit) =>
+      targetModel.calls.length ? pending(input, init) : reply(input, init),
+    http,
+  );
+
+  await start();
+  const [{ id }] = await list();
+  const target = await create();
+  const key = randomUUID();
+  const receipt = await (await consult(id, target.id, key)).json();
+  await completed(target.id, 2);
+  for (let i = 0; i < 100 && !sourceModel.calls.length; i++) await Bun.sleep(5);
+  expect(sourceModel.calls).toHaveLength(1);
+  await server.close();
+  sourceModel.release();
+  await start();
+  expect(await (await consult(id, target.id, key)).json()).toEqual(receipt);
+  await completed(id, 2);
+  expect((await snapshot(target.id)).messages).toHaveLength(2);
+  expect(sourceModel.calls).toHaveLength(2);
+  expect(sourceModel.calls[1]).toBe(sourceModel.calls[0]);
+});
+
 test("a consultation stops unsolicited tool calls and never forwards tool data or partial answers", async () => {
   const model = holdReplies();
   model.release();

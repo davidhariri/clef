@@ -16,6 +16,7 @@ import {
 } from "@earendil-works/pi-durable";
 import { HttpError } from "../http/index.ts";
 import type { Catalog } from "./catalog.ts";
+import type { Mutate } from "./service.ts";
 import { messageText, userContent } from "./snapshot.ts";
 
 export type Consultation = {
@@ -30,7 +31,7 @@ const fields = new Set([
   "confirmCloud",
 ]);
 const question = "\n\n[One-time consultation without history or tools]";
-const receipt = /^\n\n\[Consultation ([1-9]\d*)\]$/;
+const receipt = /^\n\n\[Consultation ([1-9]\d*)( cloud)?\]$/;
 const timeout = 60_000;
 
 export function consultationInput(body: object, consulting: boolean) {
@@ -95,22 +96,6 @@ export async function submitConsultation(
 
   await requireIdle(source, confirmCloud);
   await requireIdle(target, confirmCloud);
-  const asked = await target.submit(
-    {
-      type: "input",
-      content: [
-        ...userContent(text, offset),
-        {
-          type: "text",
-          text: question,
-        },
-      ],
-      requestId: `clef:consultation\n${id}\n${requestId}`,
-      whenBusy: "reject",
-    },
-    BACKGROUND_CONTEXT,
-  );
-
   return source.submit(
     {
       type: "input",
@@ -118,7 +103,7 @@ export async function submitConsultation(
         ...userContent(`@${agent.title} #${targetId}\n${text}`, offset),
         {
           type: "text",
-          text: `\n\n[Consultation ${asked.id}]`,
+          text: `\n\n[Consultation ${targetId}${confirmCloud ? " cloud" : ""}]`,
         },
       ],
       requestId,
@@ -196,7 +181,12 @@ function consultationMarker(user: UserMessage) {
   const marker = user.content[2];
   if (marker?.type !== "text") return;
   if (marker.text === question) return question;
-  return receipt.exec(marker.text)?.[1];
+  const match = receipt.exec(marker.text);
+  if (!match?.[1]) return;
+  return {
+    targetId: match[1],
+    confirmCloud: !!match[2],
+  };
 }
 
 async function consulting(storage: Storage, api: HookApi, context: Context) {
@@ -211,32 +201,94 @@ async function consulting(storage: Storage, api: HookApi, context: Context) {
   return message?.role === "user" && !!consultationMarker(message);
 }
 
-export function consultationExtension(harness: Harness, storage: Storage, catalog: Catalog) {
+async function ask(
+  catalog: Catalog,
+  storage: Storage,
+  { targetId, confirmCloud }: Consultation,
+  input: SubmissionId,
+  user: UserMessage,
+  context: Context,
+) {
+  const target = await catalog.get(targetId);
+  if (!target || !Array.isArray(user.content) || user.content[0]?.type !== "text") return;
+  const requestId = `clef:consultation\n${input}`;
+  const existing = await storage.submissionByRequest(target.id, requestId, context);
+  if (existing) return existing.id;
+
+  await catalog.forInput(targetId);
+  await requireIdle(target, confirmCloud);
+  const text = messageText(user);
+  const asked = await target.submit(
+    {
+      type: "input",
+      content: [
+        user.content[0],
+        {
+          type: "text",
+          text: text.slice(text.indexOf("\n") + 1),
+        },
+        {
+          type: "text",
+          text: question,
+        },
+      ],
+      requestId,
+      whenBusy: "reject",
+    },
+    context,
+  );
+  return asked.id;
+}
+
+export function consultBeforeRequest(
+  harness: Harness,
+  storage: Storage,
+  catalog: Catalog,
+  mutate: Mutate,
+) {
   return defineExtension({
-    name: "consultations",
+    name: "consultation-replies",
     hooks: [
       hook(GenerationTask, {
         async beforeRequest({ messages }, api, context) {
           const user = messages.findLast((message) => message.role === "user");
           if (!user) return;
           const marker = consultationMarker(user);
-          if (!marker) return;
+          if (!marker || marker === question) return;
 
-          if (marker === question) {
-            const name = catalog.find(String(api.conversationId))?.title ?? "Agent";
+          const live = await api.snapshot(LiveDoc, api.conversationId, context);
+          const input = live?.run?.inputs[0];
+          if (!input)
             return {
-              messages: isolatedQuestion(user, name),
+              messages: withAnswer(messages, undefined),
             };
-          }
-
-          const answer = await answerText(
-            harness,
-            storage,
-            Number(marker) as SubmissionId,
-            context,
+          const id = await mutate(marker.targetId, () =>
+            ask(catalog, storage, marker, input, user, context),
           ).catch(() => undefined);
+          const answer =
+            id && (await answerText(harness, storage, id, context).catch(() => undefined));
           return {
             messages: withAnswer(messages, answer),
+          };
+        },
+      }),
+    ],
+  });
+}
+
+export function consultationExtension(storage: Storage, catalog: Catalog) {
+  return defineExtension({
+    name: "consultations",
+    hooks: [
+      hook(GenerationTask, {
+        beforeRequest({ messages }, api) {
+          const user = messages.findLast((message) => message.role === "user");
+          if (!user) return;
+          const marker = consultationMarker(user);
+          if (marker !== question) return;
+          const name = catalog.find(String(api.conversationId))?.title ?? "Agent";
+          return {
+            messages: isolatedQuestion(user, name),
           };
         },
         async afterResponse(message, api, context) {
