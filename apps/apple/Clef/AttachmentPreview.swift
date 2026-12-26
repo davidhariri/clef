@@ -99,23 +99,34 @@ private struct AttachmentTile: View {
     var compact = false
     let local: @MainActor () -> MessageAttachment?
     var load: (@MainActor () async throws -> MessageAttachment)? = nil
-    @State private var preview = false
+    @State private var showPhoto = false
+    @State private var showDocument = false
     @State private var thumbnail: UIImage?
     @State private var visible = false
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: pending ? 15 : 19, style: .continuous)
+        let radius: CGFloat = pending ? 15 : 19
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
 
-        Button { preview = true } label: {
+        Button {
+            if info.isImage { showPhoto = true } else { showDocument = true }
+        } label: {
             ZStack {
                 Color(.secondarySystemFill)
-                if let image = local()?.thumbnail ?? thumbnail {
+                if showPhoto {
+                    PhotoPresentation(thumbnail: local()?.thumbnail ?? thumbnail, radius: radius,
+                                      load: file) { showPhoto = false }
+                } else if let image = local()?.thumbnail ?? thumbnail {
                     GeometryReader { geometry in
                         Image(uiImage: image)
                             .resizable()
                             .scaledToFill()
                             .frame(width: geometry.size.width, height: geometry.size.height)
                     }
+                } else if info.isImage {
+                    Image(systemName: "photo")
+                        .font(.title2)
+                        .foregroundStyle(.secondary)
                 } else {
                     label
                 }
@@ -124,11 +135,11 @@ private struct AttachmentTile: View {
             .overlay(shape.strokeBorder(.primary.opacity(0.06)))
             .contentShape(shape)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(AttachmentPress())
         .accessibilityLabel("Preview \(info.name), \(size)")
         .onScrollVisibilityChange(threshold: 0.1) { visible = $0 }
-        .task(id: visible && connected && !preview) {
-            guard visible, connected, !preview, info.isImage, local() == nil, thumbnail == nil, let load else { return }
+        .task(id: visible && connected && !showPhoto) {
+            guard visible, connected, !showPhoto, info.isImage, local() == nil, thumbnail == nil, let load else { return }
             do {
                 try await Task.sleep(for: .milliseconds(180))
                 thumbnail = try await load().thumbnail
@@ -136,16 +147,18 @@ private struct AttachmentTile: View {
                 return
             }
         }
-        .onDisappear { thumbnail = nil }
-        .sheet(isPresented: $preview) {
-            AttachmentPreview(name: info.name) {
-                if let file = local() { return file }
-                guard let load else { throw AttachmentError.unreadable }
-                let result = try await load()
-                thumbnail = result.thumbnail
-                return result
-            }
+        .onDisappear { if !showPhoto { thumbnail = nil } }
+        .sheet(isPresented: $showDocument) {
+            DocumentPreview(name: info.name, load: file)
         }
+    }
+
+    private func file() async throws -> MessageAttachment {
+        if let file = local() { return file }
+        guard let load else { throw AttachmentError.unreadable }
+        let result = try await load()
+        thumbnail = result.thumbnail
+        return result
     }
 
     private var size: String {
@@ -153,11 +166,11 @@ private struct AttachmentTile: View {
     }
 
     private var label: some View {
-        let stacked = compact || info.isImage
+        let stacked = compact
         let layout = stacked ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
 
         return layout {
-            Image(systemName: info.isImage ? "photo" : "doc.text.fill")
+            Image(systemName: "doc.text.fill")
                 .font(.title2)
                 .foregroundStyle(Color.accentColor)
 
@@ -177,11 +190,16 @@ private struct AttachmentTile: View {
     }
 }
 
-private struct AttachmentPreview: View {
+private struct AttachmentPress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.brightness(configuration.isPressed ? -0.06 : 0)
+    }
+}
+
+private struct DocumentPreview: View {
     let name: String
     let load: @MainActor () async throws -> MessageAttachment
     @Environment(\.dismiss) private var dismiss
-    @State private var image: UIImage?
     @State private var text: String?
     @State private var failed = false
     @State private var attempt = 0
@@ -189,9 +207,7 @@ private struct AttachmentPreview: View {
     var body: some View {
         NavigationStack {
             Group {
-                if let image {
-                    ZoomablePhoto(image: image)
-                } else if let text {
+                if let text {
                     ScrollView {
                         Text(verbatim: text)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -219,44 +235,11 @@ private struct AttachmentPreview: View {
                 failed = false
                 do {
                     let file = try await load()
-                    if file.info.isImage {
-                        image = try await AttachmentProcessor.shared.preview(file)
-                    } else {
-                        text = String(decoding: file.data, as: UTF8.self)
-                    }
+                    text = String(decoding: file.data, as: UTF8.self)
                 } catch {
                     if !Task.isCancelled { failed = true }
                 }
             }
         }
-    }
-}
-
-private struct ZoomablePhoto: UIViewRepresentable {
-    let image: UIImage
-
-    func makeUIView(context: Context) -> PhotoScrollView {
-        PhotoScrollView(image: image)
-    }
-
-    func updateUIView(_ view: PhotoScrollView, context: Context) {}
-
-    final class PhotoScrollView: UIScrollView, UIScrollViewDelegate {
-        let photo: UIImageView
-
-        init(image: UIImage) {
-            photo = UIImageView(image: image)
-            super.init(frame: .zero)
-            photo.contentMode = .scaleAspectFit
-            photo.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            photo.frame = bounds
-            addSubview(photo)
-            maximumZoomScale = 5
-            delegate = self
-        }
-
-        required init?(coder: NSCoder) { nil }
-
-        func viewForZooming(in scrollView: UIScrollView) -> UIView? { photo }
     }
 }
