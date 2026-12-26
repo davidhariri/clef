@@ -584,6 +584,9 @@ test("each model request uses the latest user guidance without exposing it in ch
     "rich_reply",
     "codemode",
     "delegate",
+    "message_agent",
+    "list_routines",
+    "draft_routine",
   ]);
 
   await writeFile(path, "Direct edit");
