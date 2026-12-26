@@ -150,6 +150,7 @@ GET    /v1/conversations/:id
 POST   /v1/conversations/:id/messages
 PUT    /v1/conversations/:id/messages/:entryId/reaction
 GET    /v1/conversations/:id/messages/:entryId/attachments/:index
+POST   /v1/conversations/:id/messages/:entryId/photos/:index
 POST   /v1/conversations/:id/greeting
 POST   /v1/conversations/:id/stop
 GET    /v1/conversations/:id/events
@@ -194,6 +195,8 @@ The `delegate` tool creates a Pi Durable conversation for the tool task. It uses
 For a consultation, the server checks both agents and cloud consent. It saves the question in the source conversation first. The source submission ID identifies the request in the other conversation. A restart can reuse that submission. The other agent receives the question without history or guidance. The server waits up to 60 seconds for that answer. It treats the answer as untrusted data. It then reads the current source instructions. Neither agent can use tools for this exchange.
 
 The `rich_reply` tool accepts plain text choices and public HTTPS links. The server checks the fields and limits before it adds the result to a completed assistant message. The app uses native controls. A choice changes the draft, not the conversation.
+
+The user can request a photo from a link card. The app sends the displayed host in `X-Clef-Photo-Host`. The server checks it against the saved message and link index. The web worker requests only that public HTTPS JPEG. It rejects redirects. The server limits the response to 1 MiB and 1,600 pixels on each axis. The app keeps the photo in memory. Turning off Internet access stops active downloads.
 
 A Pi session document stores up to 16 routines per agent. A routine starts paused. The server saves the next time before it starts work. It checks the agent and model before submission. A preflight script requires confirmation. It runs in the agent workspace with the same environment as Bash. Only exit code 0 permits submission. The server does not send script output to the model. A pause cancels a pending check, not a submitted message.
 
