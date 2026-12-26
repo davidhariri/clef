@@ -90,7 +90,7 @@ function finish(query: URLSearchParams) {
   });
 }
 
-function openAI(query: URLSearchParams) {
+function openAI(query: URLSearchParams, outputs: object[] = []) {
   const calls: Request[] = [];
   const mock = {
     access: randomUUID(),
@@ -198,6 +198,7 @@ function openAI(query: URLSearchParams) {
         });
       case "https://api.openai.com/v1/responses":
         calls.push(req);
+        if (outputs.length) return modelOutput(outputs.shift());
         return new Response(
           `data: {"type":"response.completed","response":{"id":"r","status":"completed","output":[],"usage":{"input_tokens":2048,"input_tokens_details":{"cached_tokens":${mock.cached},"cache_write_tokens":256},"output_tokens":5}}}\n\n`,
           {
@@ -595,6 +596,114 @@ async function prompt(mock: ReturnType<typeof openAI>, text: string, path = chat
   }
   throw new Error("Missing model response");
 }
+
+function modelOutput(item: object | undefined) {
+  const events = [
+    {
+      type: "response.output_item.done",
+      output_index: 0,
+      item,
+    },
+    {
+      type: "response.completed",
+      response: {
+        id: randomUUID(),
+        status: "completed",
+        output: [
+          item,
+        ],
+        usage: {
+          input_tokens: 2048,
+          input_tokens_details: {
+            cached_tokens: 0,
+          },
+          output_tokens: 5,
+        },
+      },
+    },
+  ];
+  return new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""), {
+    headers: {
+      "content-type": "text/event-stream",
+    },
+  });
+}
+
+test("ChatGPT sign-in supports routine drafts while the helper stays isolated", async () => {
+  await start();
+  const query = await begin();
+  const tool = (name: string, args: object) => ({
+    type: "function_call",
+    name,
+    call_id: randomUUID(),
+    id: randomUUID(),
+    arguments: JSON.stringify(args),
+  });
+  const answer = (text: string) => ({
+    type: "message",
+    id: randomUUID(),
+    role: "assistant",
+    content: [
+      {
+        type: "output_text",
+        text,
+        annotations: [],
+      },
+    ],
+  });
+  const mock = openAI(query, [
+    tool("delegate", {
+      task: "Pick a time.",
+    }),
+    answer("Seven thirty."),
+    tool("draft_routine", {
+      prompt: "Morning brief",
+      intervalMinutes: 1440,
+      dailyTime: "07:30",
+    }),
+    answer("Review this draft."),
+  ]);
+  expect((await finish(query)).status).toBe(200);
+  await update(`${chat}/settings`, {
+    provider: "openai",
+    model: mock.slug,
+  });
+  await update(
+    `${chat}/custom-instructions`,
+    {
+      text: "Private guidance",
+    },
+    "PUT",
+  );
+  const input = JSON.stringify(await prompt(mock, "Make a daily brief."));
+  for (const name of [
+    "delegate",
+    "draft_routine",
+    "list_routines",
+    "message_agent",
+    "request_secret",
+  ])
+    expect(input).toContain(name);
+  expect(mock.calls).toHaveLength(4);
+  const helper = mock.calls[1];
+  expect(helper?.headers.has("session_id")).toBe(false);
+  const body = await helper?.text();
+  expect(body).toContain("Pick a time.");
+  expect(body).not.toMatch(/additional_tools|Private guidance|Make a daily brief/);
+  expect(await mock.calls[2]?.text()).toContain("Seven thirty.");
+  expect(await mock.calls[3]?.text()).toContain("Saved paused");
+  const { routines } = await (await request(`${chat}/routines`)).json();
+  expect(routines).toHaveLength(1);
+  expect(routines[0]).toMatchObject({
+    dailyTime: "07:30",
+    nextAt: null,
+  });
+  const { messages } = await (await request(chat)).json();
+  expect(messages.at(-1)).toMatchObject({
+    routineId: routines[0].id,
+    text: "Review this draft.",
+  });
+});
 
 test("OpenAI keeps the same history before private guidance and incremental tool changes", async () => {
   await start();
