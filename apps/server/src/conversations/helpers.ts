@@ -44,6 +44,7 @@ const delegation = defineDoc<{
   kind: "clef.delegation",
   version: 1,
   scope: "conversation",
+  checkpointWhen: () => false,
   history: "latest",
   fork: "initial",
   initial: () => ({}),
@@ -56,6 +57,7 @@ const budget = defineDoc<{
   kind: "clef.helper-budget",
   version: 1,
   scope: "conversation",
+  checkpointWhen: () => false,
   history: "latest",
   fork: "initial",
   initial: () => ({
@@ -347,7 +349,7 @@ function delegate(job: ReturnType<typeof reporter>) {
     ) {
       await api.commit((tx) => startBatch(tx, api, job, tasks), context);
       return {
-        content: [
+        output: [
           {
             type: "text",
             text: "Started. Acknowledge briefly now and keep chatting. Do not poll or invent answers. A single private report will arrive later.",

@@ -5,6 +5,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type RunningServer, startServer } from "../../../apps/server/src/index.ts";
+import { mockOllama } from "./fixtures/ollama.ts";
 
 const http = globalThis.fetch;
 const token = randomUUID();
@@ -60,7 +61,7 @@ beforeEach(async () => {
   responses.length = 0;
   alerts.length = 0;
   hold = undefined;
-  globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+  globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
     if (new URL(request.url).pathname === "/v1/notifications") {
       alerts.push(request);

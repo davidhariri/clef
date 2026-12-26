@@ -166,7 +166,7 @@ export const richReplyTool = defineTool({
   },
   async execute(reply: RichReply) {
     return {
-      content: [
+      output: [
         {
           type: "text",
           text: "Ready. Answer in text now.",

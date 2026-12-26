@@ -58,7 +58,7 @@ function requestSecret(saved: NonNullable<SecretStore["savedFor"]>, directInput:
       if (!(await directInput(api, context))) throw new Error("Only available for direct requests");
       const stored = saved(String(api.conversationId), labels.collection, labels.name);
       return {
-        content: [
+        output: [
           {
             type: "text",
             text: stored

@@ -9,6 +9,7 @@ import {
   openConversations,
 } from "../../../apps/server/src/conversations/index.ts";
 import { openProviders } from "../../../apps/server/src/providers/index.ts";
+import { mockOllama } from "./fixtures/ollama.ts";
 
 const http = globalThis.fetch;
 const alerts: string[] = [];
@@ -41,7 +42,7 @@ function open(modelId = "ollama/default") {
 
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), "clef-helpers-"));
-  globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+  globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
     if (request.url.endsWith("/api/show")) return Response.json({});
     if (request.url.endsWith("/v1/notifications")) {

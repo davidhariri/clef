@@ -37,6 +37,7 @@ const catalog = defineDoc<{
   kind: "clef.chats",
   version: 1,
   scope: "session",
+  checkpointWhen: () => false,
   initial: () => ({
     chats: [],
   }),

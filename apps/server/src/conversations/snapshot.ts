@@ -7,6 +7,7 @@ import type {
 } from "@earendil-works/pi-ai";
 import {
   AssistantEntry,
+  CompactionEntry,
   type ConversationView,
   type EntryId,
   type EntryRecord,
@@ -64,6 +65,9 @@ export type ConversationMessage = {
   | {
       role: "thinking";
     }
+  | {
+      role: "compaction";
+    }
   | ToolCall
   | {
       role: "toolResult";
@@ -104,6 +108,19 @@ export function createSnapshot(
   const live = view.docs["pi.live"] as LiveState | undefined;
   const partial = live?.generation?.message;
 
+  if (nerd) {
+    for (const compaction of live?.compactions ?? []) {
+      messages.push({
+        id: `compaction:${compaction.taskId}`,
+        role: "compaction",
+        state: "streaming",
+        text: compaction.blocking
+          ? "Compacting history before replying…"
+          : "Compacting history in the background…",
+      });
+    }
+  }
+
   if (!nerd && partial?.role === "assistant") {
     messages.push({
       id: "streaming",
@@ -143,7 +160,16 @@ function transcript(view: ConversationView, nerd: NerdMode, details: MessageDeta
     user: undefined,
   };
 
-  for (const entry of view.entries) {
+  for (const entry of view.entries.toSorted((a, b) => a.id - b.id)) {
+    if (nerd && CompactionEntry.is(entry)) {
+      messages.push({
+        id: String(entry.id),
+        role: "compaction",
+        state: "complete",
+        text: "History compacted. Earlier messages were summarized; the next request may reuse less cache.",
+      });
+      continue;
+    }
     appendEntry(messages, entry, stats, details, nerd, calls);
   }
 

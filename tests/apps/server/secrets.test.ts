@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { type RunningServer, startServer } from "../../../apps/server/src/index.ts";
+import { mockOllama } from "./fixtures/ollama.ts";
 
 const http = globalThis.fetch;
 const token = randomUUID();
@@ -371,7 +372,7 @@ test("saved secrets stay out of model requests, the shell environment and chat s
       }),
     },
   };
-  globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+  globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
     calls.push(await new Request(input, init).text());
     const first = calls.length === 1;
     const event = JSON.stringify({

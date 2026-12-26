@@ -24,6 +24,7 @@ export const messageState = defineDoc<MessageState>({
   kind: "clef.messages",
   version: 1,
   scope: "conversation",
+  checkpointWhen: () => false,
   history: "latest",
   fork: "initial",
   initial: () => ({

@@ -26,6 +26,8 @@ If you used the previous default directory, stop Clef and set `CLEF_HOME="$HOME/
 
 To use Ollama instead of OpenAI, set `CLEF_MODEL=ollama/<model>` in `config.env`. Replace `<model>` with an installed model from `ollama list` that supports tools. Restart Clef. Omit `OPENAI_API_KEY`. Clef connects to Ollama on port `11434` and does not fall back to OpenAI.
 
+Clef reads the model's active context limit from Ollama before preparing a reply. If the model is unloaded, Clef loads it first. Ollama must report `context_length` in `/api/ps`; an unknown limit produces a retryable chat error instead of a guessed limit. Cloud models use their provider catalog limits.
+
 To offer additional models, set `CLEF_MODELS` to a comma-separated list in the same format as `CLEF_MODEL`. For example, with `CLEF_MODEL=ollama/llama3.2`, add `CLEF_MODELS=ollama/gemma3` to offer a second installed model. Restart the server after changing the list. The default applies to new agents. Existing agents keep their selection. If you remove a model, select another one for each affected agent before sending more messages. For API billing, specify the OpenAI model ID without a prefix and supply `OPENAI_API_KEY` in the server environment. For a ChatGPT plan, use [Sign in with ChatGPT](#sign-in-with-chatgpt) instead.
 
 Use `bun run dev` to restart the server when source files change.
@@ -93,6 +95,8 @@ Nerd Mode syncs through iCloud on the same Apple Account. You can also use it wi
 **Settings → Advanced → Nerd Mode** is off by default. Turn it on to inspect tool calls, results, and any thinking blocks the model shares. Tap a tool row to switch between **Call** and **Result** in one sheet. **Copy** copies the selected tab. This also works for saved chats and does not turn on model thinking or Internet access.
 
 Each model call shows total input tokens, output tokens, and the percentage of input read from cache. A yellow **Cache break** means the model reused fewer tokens than on its previous measured call in that chat. A longer prompt can lower the percentage without breaking the cache. A rate of 0% means the provider reported no reused tokens. Matching history alone does not guarantee a cache hit.
+
+Nerd Mode also shows when history is being compacted in the background, when a reply must wait for compaction, and when the summary is applied. Pi starts background compaction before the context fills and applies the summary between requests. Compaction can still reduce cache reuse. Ollama may queue the summary and reply if it cannot run both at once.
 
 **tok/s** estimates how many output tokens the server receives per second during each model call. It excludes the wait for the first token and time spent running tools. Older replies and calls without reliable timing omit this number.
 
@@ -201,7 +205,7 @@ Every request requires `Authorization: Bearer <token>`. Check the server with `G
 2. `GET /v1/conversations/:id/events` streams complete conversation snapshots.
 3. `POST /v1/conversations/:id/messages` can include `X-Clef-Installation` with the installation UUID from the notification subscription. Without it, the server sends no alert for this message. It accepts `{"text":"Hello","utcOffsetMinutes":-300}` and requires an `Idempotency-Key` header. The server adds the date and time above the text for the model only. The optional offset defaults to UTC. With a UUID key, the matching user row includes that key as `requestId` when the message enters the conversation.
 4. `POST /v1/conversations/:id/stop` stops the active response and background helpers and cancels queued input.
-5. `GET /v1/conversations/:id` returns the current snapshot. `status` describes the foreground reply. Snapshots include `helpers: { remaining, total }` while a batch is active, even if `status` is `idle`. Add `?nerd=1` to this URL or the events URL to include `thinking`, `toolCall`, `toolResult`, `usage`, and `cacheBreak` rows in `messages` instead of streaming fragments.
+5. `GET /v1/conversations/:id` returns the current snapshot. `status` describes the foreground reply. Snapshots include `helpers: { remaining, total }` while a batch is active, even if `status` is `idle`. Add `?nerd=1` to this URL or the events URL to include `thinking`, `toolCall`, `toolResult`, `usage`, `compaction`, and `cacheBreak` rows in `messages` instead of streaming fragments. A `compaction` row has state `streaming` while work is active and `complete` when the summary is applied.
 6. `POST /v1/conversations` accepts `{"title":"Research"}` with an `Idempotency-Key` header. It creates a named agent and returns its summary.
 7. `PATCH /v1/conversations/:id` accepts `{"title":"Trip planning"}` and returns the updated summary. For both creation and rename, the name must fit on one line and use 1 to 80 UTF-16 code units.
 8. `DELETE /v1/conversations/:id` returns the updated list, 404 for a missing chat, or 409 for a pending or active reply.

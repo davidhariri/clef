@@ -89,7 +89,7 @@ export function codeMode(permission: AbortSignal) {
       const output = await runWebTask("code", input.code, signal);
 
       return {
-        content: [
+        output: [
           {
             type: "text",
             text: output.toString(),

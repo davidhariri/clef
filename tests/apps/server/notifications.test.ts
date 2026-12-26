@@ -6,6 +6,7 @@ import { join } from "node:path";
 import type { ConversationId, EntryId, Submission, SubmissionId } from "@earendil-works/pi-durable";
 import { startServer } from "../../../apps/server/src/index.ts";
 import { notifications } from "../../../apps/server/src/notifications/index.ts";
+import { mockOllama } from "./fixtures/ollama.ts";
 
 test("notifies only the sender without replaying retries on existing installations", () =>
   delivery(false));
@@ -36,7 +37,7 @@ test("follow-ups keep the first installation across retries, acknowledgment and 
   const handle = "a".repeat(86);
   const original = globalThis.fetch;
   const calls: Request[] = [];
-  globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+  globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
     calls.push(new Request(input, init));
     return new Response(null, {
       status: 204,
@@ -139,7 +140,7 @@ async function delivery(enabled: boolean) {
   const notified = Promise.withResolvers<void>();
   const urls: string[] = [];
 
-  globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+  globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
     urls.push(url.pathname);

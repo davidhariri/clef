@@ -33,6 +33,7 @@ export const routineState = defineDoc<RoutineState>({
   kind: "clef.routines",
   version: 1,
   scope: "session",
+  checkpointWhen: () => false,
   initial: () => ({
     items: [],
     deleted: [],

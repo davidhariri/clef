@@ -21,6 +21,7 @@ const imageRequests = defineDocFamily<
   kind: "clef.imageRequests",
   version: 1,
   scope: "session",
+  checkpointWhen: () => false,
   family: true,
   initial: () => ({
     claimed: false,

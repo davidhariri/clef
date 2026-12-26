@@ -589,7 +589,7 @@ struct ChatAPI: Sendable {
             try Task.checkCancellation()
             var snapshot = try decoder.decode(Snapshot.self, from: Data(line.dropFirst(5).utf8))
             guard snapshot.id == id else { throw ChatError.unavailable }
-            snapshot.messages.removeAll { $0.state == "streaming" || (!nerdMode && !$0.isChat) }
+            snapshot.messages.removeAll { ($0.isChat && $0.state == "streaming") || (!nerdMode && !$0.isChat) }
             guard snapshot != last else { continue }
 
             last = snapshot

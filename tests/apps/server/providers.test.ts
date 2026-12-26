@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { type RunningServer, startServer } from "../../../apps/server/src/index.ts";
+import { mockOllama } from "./fixtures/ollama.ts";
 
 const http = globalThis.fetch;
 const token = randomUUID();
@@ -167,7 +168,7 @@ function openAI(query: URLSearchParams, outputs: object[] = []) {
     });
   }
 
-  globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+  globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
     const req = new Request(input, init);
     switch (req.url) {
       case `${issuer}/api/accounts/oauth/token`:

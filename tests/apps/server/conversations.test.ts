@@ -4,6 +4,7 @@ import { lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, symlink } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type RunningServer, startServer } from "../../../apps/server/src/index.ts";
+import { mockOllama } from "./fixtures/ollama.ts";
 
 const path = "/v1/conversations";
 const token = randomUUID();
@@ -274,7 +275,7 @@ test("concurrent last-chat deletes replace root once and never restore an earlie
 function holdReplies(partial = false, levels: Record<string, unknown[]> = {}) {
   const calls: string[] = [];
   const release = Promise.withResolvers<void>();
-  globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+  globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
     if (request.url.endsWith("/api/show")) {
       const { model } = await request.json();
@@ -1443,7 +1444,7 @@ test("settings distinguish unavailable tool support from unknown Ollama metadata
     extraLocal,
   ]);
   const [{ id }] = await list();
-  globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+  globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
     expect(request.url).toEndWith("/api/show");
     const { model } = await request.json();
@@ -1515,7 +1516,7 @@ test("thinking edits cannot interrupt a reply and missing metadata does not eras
 test("OpenAI uses Pi's model levels and sends the selected effort only to the approved model", () =>
   withTestKey(async () => {
     const calls: Request[] = [];
-    globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+    globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
       calls.push(new Request(input, init));
       return openAIReply();
     }, http);
@@ -1648,7 +1649,7 @@ test("only the selected approved provider gets the next request and only OpenAI 
     localStub.release();
     const ollama = globalThis.fetch;
     const calls: Request[] = [];
-    globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+    globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
       const request = new Request(input, init);
       if (request.url.endsWith("/api/show")) return ollama(request);
       calls.push(request.clone());
@@ -1791,7 +1792,7 @@ test("resumed work cannot contact a revoked OpenAI model even if another OpenAI 
 
 test("an OpenAI authentication error cannot return or persist the provider key", () =>
   withTestKey(async () => {
-    globalThis.fetch = Object.assign(
+    globalThis.fetch = mockOllama(
       async () =>
         Response.json(
           {
@@ -1993,7 +1994,7 @@ test("a consultation waits for its exact submission and ignores later turns, too
   const ollama = globalThis.fetch;
   const release = Promise.withResolvers<void>();
   let first = true;
-  globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+  globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
     if (!first) return ollama(input, init);
     first = false;
     await release.promise;
@@ -2052,7 +2053,7 @@ test("the question is durable before dispatch and the source uses only current i
   });
   const ollama = globalThis.fetch;
   const dispatch = Promise.withResolvers<boolean>();
-  globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+  globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
     const source = await snapshot(id);
     dispatch.resolve(source.messages.some((row: { requestId?: string }) => row.requestId === key));
     return ollama(input, init);
@@ -2084,7 +2085,7 @@ test("resuming an interrupted consultation reuses the exact completed answer", a
   targetModel.release();
   const sourceModel = holdReplies();
   const pending = globalThis.fetch;
-  globalThis.fetch = Object.assign(
+  globalThis.fetch = mockOllama(
     (input: RequestInfo | URL, init?: RequestInit) =>
       targetModel.calls.length ? pending(input, init) : reply(input, init),
     http,
@@ -2113,7 +2114,7 @@ test("a consultation stops unsolicited tool calls and never forwards tool data o
   model.release();
   const ollama = globalThis.fetch;
   let first = true;
-  globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+  globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
     if (!first) return ollama(input, init);
     first = false;
     const tool = {
@@ -2168,7 +2169,7 @@ test("consultations require explicit cloud consent in either direction and do no
     model.release();
     const ollama = globalThis.fetch;
     const cloudCalls: string[] = [];
-    globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+    globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
       const request = new Request(input, init);
       if (!request.url.endsWith("/responses")) return ollama(request);
       cloudCalls.push(await request.text());
@@ -2470,7 +2471,7 @@ function scriptedReplies() {
   const answer = globalThis.fetch;
   const calls: string[] = [];
   const replies: (Response | ((request: Request) => Promise<Response>))[] = [];
-  globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+  globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
     if (request.url.endsWith("/api/show")) return answer(request);
     calls.push(await request.clone().text());

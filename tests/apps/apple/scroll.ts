@@ -52,7 +52,7 @@ function transcript() {
     [
       "We can walk through the steps. This one has several lines to read.",
       ...steps,
-      "Which part would you like to explore next?",
+      "Which part?",
     ].join("\n\n"),
   );
   add("usage", "", {
@@ -61,6 +61,9 @@ function transcript() {
     cached: 14932,
     tokensPerSecond: 89.9,
     turnLatencyMs: 4200,
+  });
+  add("compaction", "Compacting history in the background…", {
+    state: "streaming",
   });
   return `data: ${JSON.stringify({
     ...agent,
@@ -239,6 +242,7 @@ try {
   await $`xcrun simctl launch ${device} app.clef.ScrollProbe ${connection} -nerdMode YES`;
   await Bun.sleep(3500);
   await check(device, folder);
+  await $`xcrun simctl io ${device} screenshot --display=1 ${folder}/compaction.png`;
 } finally {
   server.stop(true);
   if (device) await $`xcrun simctl delete ${device}`;

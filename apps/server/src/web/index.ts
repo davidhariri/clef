@@ -16,6 +16,7 @@ const permissions = defineDoc<{
   kind: "clef.web",
   version: 2,
   scope: "session",
+  checkpointWhen: () => false,
   initial: () => ({
     internet: false,
   }),

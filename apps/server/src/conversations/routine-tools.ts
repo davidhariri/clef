@@ -88,7 +88,7 @@ export function routineTools(
         own.map(async (item) => summary(item, await statusOf(item))),
       );
       return {
-        content: [
+        output: [
           {
             type: "text",
             text: JSON.stringify(entries),
@@ -156,7 +156,7 @@ export function routineTools(
       }, context);
 
       return {
-        content: [
+        output: [
           {
             type: "text",
             text: "Saved paused, not running. Reply in text: tap Review Routine (or Agent Settings → Routines), review it and enable it. Only the user can enable it.",

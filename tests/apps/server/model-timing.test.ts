@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ConversationSnapshot } from "../../../apps/server/src/conversations/index.ts";
 import { type RunningServer, startServer } from "../../../apps/server/src/index.ts";
+import { mockOllama } from "./fixtures/ollama.ts";
 
 const http = globalThis.fetch;
 const token = randomUUID();
@@ -196,7 +197,7 @@ async function expectHiddenTarget(id: string) {
 
 test("Nerd Mode measures each tool and answer stream independently and replays rates after restart", async () => {
   const requests: string[] = [];
-  globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+  globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
     requests.push(await new Request(input, init).text());
     if (requests.length === 1) {
       const calls = [
@@ -338,7 +339,7 @@ test("one tool round places all steers before the next request and times the ans
   const requests: string[] = [];
   const notices: string[] = [];
   const delivered = Promise.withResolvers<void>();
-  globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+  globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
     const outgoing = new Request(input, init);
     if (new URL(outgoing.url).pathname === "/v1/notifications") {
       notices.push(outgoing.headers.get("authorization") ?? "");
@@ -500,7 +501,7 @@ test("one tool round places all steers before the next request and times the ans
 
 test("one emoji reacts to the last user, retains Nerd usage and stays in model history after a durable clear", async () => {
   const requests: string[] = [];
-  globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+  globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
     requests.push(await new Request(input, init).text());
     const answer = requests.length === 1 ? "👩🏽‍💻" : "👍👍";
     return response(
@@ -577,7 +578,7 @@ test("one emoji reacts to the last user, retains Nerd usage and stays in model h
 });
 
 test("an emoji greeting is a visible assistant message, never a reaction to the hidden control", async () => {
-  globalThis.fetch = Object.assign(
+  globalThis.fetch = mockOllama(
     async () =>
       response(
         [
@@ -612,7 +613,7 @@ test("an emoji greeting is a visible assistant message, never a reaction to the 
 
 test("seen reaches ordinary and Nerd events before any response and survives an interrupted request", async () => {
   const release = Promise.withResolvers<void>();
-  globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+  globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
     const { signal } = new Request(input, init);
     signal.throwIfAborted();
     signal.addEventListener("abort", () => release.resolve(), {
@@ -649,7 +650,7 @@ test("seen reaches ordinary and Nerd events before any response and survives an 
 });
 
 test("a text stream counts tokens after the first delta through completion, including a length stop", async () => {
-  globalThis.fetch = Object.assign(async () => response(text, 4, "length"), http);
+  globalThis.fetch = mockOllama(async () => response(text, 4, "length"), http);
   const { messages } = await send();
   expect(messages.at(-1)).toMatchObject({
     role: "usage",
@@ -670,7 +671,7 @@ const unreliable = {
 
 for (const [name, reply] of Object.entries(unreliable)) {
   test(`omits an unreliable output rate: ${name}`, async () => {
-    globalThis.fetch = Object.assign(async () => reply(), http);
+    globalThis.fetch = mockOllama(async () => reply(), http);
     const { messages } = await send();
     const usage = messages.find((message) => message.role === "usage");
     expect(usage).toBeDefined();
@@ -684,7 +685,7 @@ for (const [name, reply] of Object.entries(unreliable)) {
 }
 
 test("each turn starts at its own user message and ignores a reversed clock", async () => {
-  globalThis.fetch = Object.assign(async () => response(text, 4), http);
+  globalThis.fetch = mockOllama(async () => response(text, 4), http);
   await send();
   now = 1900;
   await request(`${chat}/messages`, {
@@ -702,7 +703,7 @@ test("each turn starts at its own user message and ignores a reversed clock", as
 });
 
 test("a model without usage does not gain a usage row", async () => {
-  globalThis.fetch = Object.assign(async () => response(text), http);
+  globalThis.fetch = mockOllama(async () => response(text), http);
   const { messages } = await send();
   expect(messages.map((message) => message.role)).toEqual([
     "user",
@@ -713,7 +714,7 @@ test("a model without usage does not gain a usage row", async () => {
 test("a greeting starts a timed turn and blocks unsolicited tool calls even with Internet access on", async () => {
   const requests: string[] = [];
   const local = new Date(Date.now() - 210 * 60_000).toISOString().slice(0, 19).replace("T", " ");
-  globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+  globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
     requests.push(await new Request(input, init).text());
     if (requests.length === 1) {
       return response(

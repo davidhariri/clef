@@ -1,5 +1,6 @@
 import dns from "node:dns/promises";
 import { jpeg } from "./jpeg.ts";
+import { mockOllama } from "./ollama.ts";
 
 const address = "93.184.216.34";
 Object.assign(dns, {
@@ -107,7 +108,7 @@ const html = `<html><head><title>Weekly news</title>
 <p>The river reopened on Monday after a week of rain. <strong>Details</strong> are available in the <a href="./report">full report</a>.</p>
 <script>throw new Error("hidden script")</script></article></body></html>`;
 
-globalThis.fetch = Object.assign(
+globalThis.fetch = mockOllama(
   async (
     input: URL,
     options: RequestInit & {

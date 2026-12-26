@@ -4,6 +4,7 @@ import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type RunningServer, startServer } from "../../../apps/server/src/index.ts";
+import { mockOllama } from "./fixtures/ollama.ts";
 
 const token = randomUUID();
 const http = globalThis.fetch;
@@ -135,7 +136,7 @@ test("agents can discover, inspect and reuse a workspace script on request with 
     done(),
   ];
   const calls: string[] = [];
-  globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+  globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
     calls.push(await new Request(input, init).text());
     const reply = replies.shift();
     if (!reply) throw new Error("Unexpected model request");
@@ -196,7 +197,7 @@ test("agents can edit files and run a shell with Clef-owned Pi configuration", a
     ),
   ];
 
-  globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+  globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
     calls.push(JSON.parse(await new Request(input, init).text()));
     const reply = replies.shift();
     if (!reply) throw new Error("Unexpected model request");

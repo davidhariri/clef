@@ -159,7 +159,7 @@ export function selfConfiguration(files: InstructionFiles, settings: SelfSetting
       }
 
       return {
-        content: [
+        output: [
           {
             type: "text",
             text: "Saved for this agent.",

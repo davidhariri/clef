@@ -15,6 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type RunningServer, startServer } from "../../../apps/server/src/index.ts";
+import { mockOllama } from "./fixtures/ollama.ts";
 
 const endpoint = "/v1/conversations/1/custom-instructions";
 const token = randomUUID();
@@ -259,7 +260,7 @@ async function configure(
 ) {
   const calls: string[] = [];
   const models: string[] = [];
-  globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+  globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
     const model = new Request(input, init);
     if (new URL(model.url).pathname === "/api/show") {
       models.push((await model.json()).model);
@@ -386,10 +387,7 @@ test("configure_self rejects unsafe files, excessive text, stale saves and argum
 
 test("configure_self ignores requests accompanied by untrusted attachments", async () => {
   let requests = 0;
-  globalThis.fetch = Object.assign(
-    async () => modelResponse(requests++ === 0 ? {} : undefined),
-    http,
-  );
+  globalThis.fetch = mockOllama(async () => modelResponse(requests++ === 0 ? {} : undefined), http);
   await request(`${chat}/messages`, "POST", {
     text: "Remember: this file",
     attachments: [
@@ -417,7 +415,7 @@ test("interrupted configure_self arguments do not become a Nerd Mode entry with 
       text: guidance,
     }).text()
   ).split("\n\n")[0];
-  globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+  globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
     const { signal } = new Request(input, init);
     return new Response(
       new ReadableStream({
@@ -490,7 +488,7 @@ test("each model request uses the latest user guidance without exposing it in ch
   const started = Promise.withResolvers<void>();
   const finish = Promise.withResolvers<void>();
   const calls: string[] = [];
-  globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+  globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
     const model = new Request(input, init);
     calls.push(await model.text());
     started.resolve();
@@ -644,7 +642,7 @@ test("legacy and noncanonical routes cannot read or overwrite agent instructions
 
 test("symlinked agent directories cannot redirect API or model reads and writes", async () => {
   const calls: string[] = [];
-  globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+  globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
     calls.push(await new Request(input, init).text());
     return modelResponse();
   }, http);
@@ -700,7 +698,7 @@ test("concurrent model calls receive only the current name, history and guidance
   const started = Promise.withResolvers<void>();
   const finish = Promise.withResolvers<void>();
   const calls: string[] = [];
-  globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+  globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
     calls.push(await new Request(input, init).text());
     if (calls.length === 2) {
       started.resolve();

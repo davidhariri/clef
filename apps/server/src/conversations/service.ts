@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
+  AgentDoc,
   createRegistry,
   type EntryId,
   Harness,
@@ -98,7 +99,7 @@ export type ConversationOptions = {
 };
 
 export async function openConversations(options: ConversationOptions): Promise<Conversations> {
-  const { models, model, choices } = selectModels(
+  const { models, model, choices, prepare, compaction } = selectModels(
     options.modelId,
     options.additionalModelIds,
     options.providers,
@@ -118,10 +119,14 @@ export async function openConversations(options: ConversationOptions): Promise<C
     {
       models,
       registry,
-      env: (target) =>
-        catalog.has(String(target.conversationId)) ? coding.environment(target) : undefined,
+      env: async (target, context) => {
+        const agent = await target.read.snapshot(AgentDoc, target.conversationId, context);
+        await prepare(agent?.model, context.abortSignal);
+        return catalog.has(String(target.conversationId)) ? coding.environment(target) : undefined;
+      },
       settings: {
         steeringMode: "all",
+        compaction,
       },
     },
     BACKGROUND_CONTEXT,
@@ -463,6 +468,7 @@ function subscribe(
   let lastEntry: number | undefined;
   let lastActivity: boolean | JsonObject | undefined;
   let lastMetadata: typeof metadata.value | undefined;
+  let lastCompactions: string | undefined;
   const update = () => {
     const view = state.value;
     if (!catalog.has(id)) {
@@ -472,8 +478,16 @@ function subscribe(
     const entry = view.entries.at(-1)?.id;
     const live = view.docs["pi.live"] as LiveState | undefined;
     const activity = (!nerd && live?.generation?.message) || Boolean(live?.run);
-    if (entry === lastEntry && activity === lastActivity && lastMetadata === metadata.value) return;
+    const compactions = nerd ? JSON.stringify(live?.compactions) : undefined;
+    if (
+      entry === lastEntry &&
+      activity === lastActivity &&
+      lastMetadata === metadata.value &&
+      compactions === lastCompactions
+    )
+      return;
 
+    lastCompactions = compactions;
     lastMetadata = metadata.value;
     lastEntry = entry;
     lastActivity = activity;

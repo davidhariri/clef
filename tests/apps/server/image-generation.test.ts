@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type RunningServer, startServer } from "../../../apps/server/src/index.ts";
 import { jpeg } from "./fixtures/jpeg.ts";
+import { mockOllama } from "./fixtures/ollama.ts";
 
 const http = globalThis.fetch;
 const saved = process.env.OPENAI_API_KEY;
@@ -38,7 +39,7 @@ beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), "clef-image-"));
   calls.length = 0;
   respond = () => image(jpeg);
-  globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+  globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
     if (request.url.endsWith("/api/show")) return Response.json({});
     calls.push(request);

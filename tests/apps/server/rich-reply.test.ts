@@ -7,6 +7,7 @@ import { join } from "node:path";
 import type { ConversationSnapshot } from "../../../apps/server/src/conversations/index.ts";
 import { type RunningServer, startServer } from "../../../apps/server/src/index.ts";
 import { jpeg } from "./fixtures/jpeg.ts";
+import { mockOllama } from "./fixtures/ollama.ts";
 
 const http = globalThis.fetch;
 const token = randomUUID();
@@ -52,7 +53,7 @@ beforeEach(async () => {
   requests.length = 0;
   responses.length = 0;
   server = await start();
-  globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+  globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
     requests.push(await new Request(input, init).json());
     const next = responses.shift();
     if (!next) throw new Error("Unexpected model request");

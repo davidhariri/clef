@@ -17,6 +17,10 @@ struct ActivityRow: View {
                 usage
             case "cacheBreak":
                 cacheBreak
+            case "compaction":
+                Label(message.text, systemImage: message.state == "streaming" ? "clock.arrow.circlepath" : "text.badge.checkmark")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             default:
                 EmptyView()
             }

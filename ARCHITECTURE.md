@@ -74,6 +74,10 @@ The server is a single TypeScript process built on:
 - HTTP JSON for commands.
 - Server-Sent Events for live conversation snapshots.
 
+Before Pi prepares an Ollama request, the server prepares the model in the conversation environment. It reads the active context limit from `/api/ps`. If the model is absent, it loads the model with `/api/generate` and reads `/api/ps` again. The model's training limit is not the active limit. If discovery fails, the server does not send a model request. It retries discovery for the next turn.
+
+Pi owns compaction. The server supplies the active limit and per-model compaction settings. For Ollama, the reply reserve and background margin are each one eighth of the context, capped at 16,384 and 32,768 tokens. Pi retains one quarter of the context, capped at 20,000 tokens. Cloud models retain Pi's defaults. Pi applies a background summary at a request boundary. It can block a reply if the context reaches the blocking threshold first. Compaction changes no Clef instructions or tool definitions. Nerd Mode displays active compaction and applied summaries.
+
 It supports macOS and Linux. It runs with Bun, either directly as the current user or in a Docker container. It binds to loopback by default. Remote access uses HTTPS through Tailscale Serve or another reverse proxy.
 
 The server owns:

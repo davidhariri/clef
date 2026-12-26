@@ -10,6 +10,7 @@ import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 import { defineExtension, GenerationTask, hook, type ModelRef } from "@earendil-works/pi-durable";
 import type { Providers } from "../providers/index.ts";
 import { measureModelTiming } from "./model-timing.ts";
+import { ollamaContext } from "./ollama-context.ts";
 import { generateImages, imageModel } from "./openai-images.ts";
 
 export type ModelChoice = {
@@ -67,9 +68,10 @@ export function selectModels(
   );
   const local = choices.filter(({ provider }) => provider === "ollama");
   const cloud = choices.filter(({ provider }) => provider === "openai");
+  const ollama = local.length ? ollamaContext(ollamaProvider(local)) : undefined;
 
-  if (local.length) {
-    models.setProvider(measureModelTiming(ollamaProvider(local)));
+  if (ollama) {
+    models.setProvider(measureModelTiming(ollama.provider));
   }
 
   if (providers.credentials) {
@@ -133,6 +135,12 @@ export function selectModels(
     models,
     choices: choicesWithOptions,
     model: modelRef(choice(selection)),
+    compaction: {
+      modelOverrides: ollama?.modelOverrides ?? {},
+    },
+    async prepare(model: ModelRef | undefined, signal?: AbortSignal) {
+      if (model?.provider === "ollama") await ollama?.prepare(model.modelId, signal);
+    },
   };
 }
 
@@ -334,7 +342,7 @@ function ollamaProvider(choices: ModelChoice[]) {
       provider: "ollama",
       api: "openai-completions",
       baseUrl: `http://${host}:11434/v1`,
-      contextWindow: 32768,
+      contextWindow: 0,
       maxTokens: 4096,
       input: [
         "text",
