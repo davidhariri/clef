@@ -96,7 +96,6 @@ struct MessageActions: ViewModifier {
                 .contentTransition(.identity)
                 .frame(width: 30, height: 30)
                 .background(Color(.secondarySystemBackground), in: Circle())
-                .overlay(Circle().strokeBorder(.quaternary, lineWidth: 0.5))
                 .padding(2.5)
                 .background(Color(.systemBackground), in: Circle())
                 .frame(width: 44, height: 44)
