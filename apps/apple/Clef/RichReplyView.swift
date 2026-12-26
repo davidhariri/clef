@@ -3,17 +3,17 @@ import SwiftUI
 struct RichReplyView: View {
     let reply: RichReply
     let draft: MessageDraft
-    let entry: String
+    let message: Snapshot.Message
     let api: ChatAPI?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if !reply.links.isEmpty {
-                ReplyLinks(links: reply.links, entry: entry, api: api)
+                ReplyLinks(links: reply.links, entry: message.id, api: api)
             }
 
             if !reply.options.isEmpty {
-                ReplyOptions(options: reply.options, draft: draft)
+                ReplyOptions(options: reply.options, draft: draft, question: message.interim == true ? message.id : nil)
             }
         }
     }
@@ -22,6 +22,7 @@ struct RichReplyView: View {
 private struct ReplyOptions: View {
     let options: [String]
     let draft: MessageDraft
+    let question: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .footnote) private var iconSize = 18
     @State private var selection: Selection?
@@ -57,7 +58,7 @@ private struct ReplyOptions: View {
             let next = current?.option == option ? nil : Selection(original: original, option: option)
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
                 selection = next
-                draft.setChoice(next?.text ?? original, after: original)
+                draft.setChoice(next?.text ?? original, after: original, question: question)
             }
         } label: {
             HStack(spacing: 10) {

@@ -204,6 +204,8 @@ The app sends inline mentions with the original message. The server checks each 
 
 Older clients can request a consultation. For a consultation, the server checks both agents and cloud consent. It saves the question in the source conversation first. The source submission ID identifies the request in the other conversation. A restart can reuse that submission. The other agent receives the question without history or guidance. The server waits up to 60 seconds for that answer. It treats the answer as untrusted data. It then reads the current source instructions. Neither agent can use tools for this exchange.
 
+During a direct request, the agent can call `send_message` more than once. Each successful tool result appears immediately as a complete assistant message with `interim: true`. Its entry ID identifies the message for replies and reactions. The message can include two to four choices. The tool does not wait for an answer. The app keeps the typing indicator visible while the agent works. Only the final reply can trigger a push notification.
+
 The `rich_reply` tool accepts plain text choices and public HTTPS links. The server checks the fields and limits before it adds the result to a completed assistant message. The app uses native controls. A choice changes the draft, not the conversation.
 
 The user can request a photo from a link card. The app sends the displayed host in `X-Clef-Photo-Host`. The server checks it against the saved message and link index. The web worker requests only that public HTTPS JPEG. It rejects redirects. The server limits the response to 1 MiB and 1,600 pixels on each axis. The app keeps the photo in memory. Turning off Internet access stops active downloads.

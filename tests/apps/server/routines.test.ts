@@ -645,7 +645,7 @@ test("a direct draft is paused, reviewable after restart, and binds local time o
   expect(calls).toHaveLength(2);
   expect(
     call(0)
-      .tools.slice(-2)
+      .tools.slice(-3)
       .map(
         (tool: {
           function: {
@@ -656,6 +656,7 @@ test("a direct draft is paused, reviewable after restart, and binds local time o
   ).toEqual([
     "list_routines",
     "draft_routine",
+    "send_message",
   ]);
   expect(call(1).tools).toEqual(call(0).tools);
   expect(call(1).messages.slice(0, call(0).messages.length)).toEqual(call(0).messages);
@@ -922,16 +923,25 @@ test("malformed routine arguments and forged IDs cannot create, enable, or link 
   expect(calls).toHaveLength(3);
 });
 
-test("background runs cannot list or create routines, even via unsolicited tool calls", async () => {
+test("background runs cannot use direct chat tools, even via unsolicited calls", async () => {
   const key = await create();
   const due = await enable(key);
-  responses.push(tool("draft_routine", daily), tool("list_routines", {}));
+  responses.push(
+    tool("draft_routine", daily),
+    tool("list_routines", {}),
+    tool("send_message", {
+      text: "Unsolicited update",
+    }),
+  );
   await restart(due + 1);
   await status(key, "done");
   expect(await list()).toHaveLength(1);
-  expect(calls).toHaveLength(3);
+  expect(calls).toHaveLength(4);
+  expect(await (await request(chat)).text()).not.toContain("Unsolicited update");
   for (const payload of calls)
-    expect(JSON.stringify(JSON.parse(payload).tools)).not.toMatch(/list_routines|draft_routine/);
+    expect(JSON.stringify(JSON.parse(payload).tools)).not.toMatch(
+      /list_routines|draft_routine|send_message/,
+    );
   expect(call(-1).messages.at(-1).content).toContain("direct requests");
   expect(await finished()).not.toHaveProperty("routineId");
 });

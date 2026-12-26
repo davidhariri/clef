@@ -24,6 +24,10 @@ const question = {
   delivery: "seen",
   reaction: "🎉",
 };
+const messages: object[] = [
+  question,
+];
+const choices: object[] = [];
 const requests: (string | null)[] = [];
 const failure = Promise.withResolvers<void>();
 let responding = true;
@@ -48,14 +52,7 @@ const server = Bun.serve({
             const snapshot = JSON.stringify({
               ...agent,
               status: responding ? "responding" : "idle",
-              messages: responding
-                ? [
-                    question,
-                  ]
-                : [
-                    question,
-                    answer,
-                  ],
+              messages,
             });
             controller.enqueue(new TextEncoder().encode(`data: ${snapshot}\n\n`));
           };
@@ -66,6 +63,16 @@ const server = Bun.serve({
         headers: {
           "Content-Type": "text/event-stream",
         },
+      });
+    }
+    if (request.method === "POST" && path === "/v1/conversations/1/messages") {
+      const { text, replyTo } = await request.json();
+      choices.push({
+        text,
+        replyTo,
+      });
+      return new Response(null, {
+        status: 202,
       });
     }
     if (request.method !== "PUT" || path !== "/v1/conversations/1/messages/2/reaction")
@@ -155,8 +162,64 @@ async function checkHeart(device: string, badge: Element["frame"]) {
   assert(red > 100, `Heart clipped on a newly arrived reply (${red} red pixels)`);
 }
 
+async function checkUpdates(device: string) {
+  const tap = (label: string) =>
+    $`axe tap --udid ${device} --label ${label} --wait-timeout 5 --post-delay 0.5`;
+  responding = true;
+  messages.push({
+    ...question,
+    id: "3",
+    text: "Check the return trip too.",
+    reaction: null,
+  });
+  const update = {
+    role: "assistant",
+    state: "complete",
+    interim: true,
+  };
+  messages.push({
+    ...update,
+    id: "4",
+    text: "Which sailing?",
+    rich: {
+      options: [
+        "First",
+        "Last",
+      ],
+    },
+  });
+  publish();
+  await Bun.sleep(600);
+  await tap("First");
+  messages.push({
+    ...update,
+    id: "5",
+    text: "I found the timetable.",
+  });
+  publish();
+  await Bun.sleep(600);
+
+  const active = await inspect(device);
+  assert(active("Test is typing").frame.y > active("I found the timetable.").frame.y);
+  assert.equal(active("Message").AXValue, "First");
+  await tap("Last");
+  assert.equal((await inspect(device))("Message").AXValue, "Last");
+  await tap("Last");
+  assert.equal((await inspect(device))("Send").enabled, false);
+  assert.deepEqual(choices, []);
+  await tap("Last");
+  await tap("Send");
+  assert.deepEqual(choices, [
+    {
+      text: "Last",
+      replyTo: "4",
+    },
+  ]);
+}
+
 async function check(device: string) {
   await $`axe tap --udid ${device} --label 'Test is typing' --wait-timeout 15`;
+  messages.push(answer);
   responding = false;
   publish();
   await Bun.sleep(600);
@@ -242,6 +305,7 @@ try {
   });
   await $`xcrun simctl launch ${device} app.clef.ReactionProbe ${connection}`;
   await check(device);
+  await checkUpdates(device);
 } finally {
   failure.resolve();
   server.stop(true);

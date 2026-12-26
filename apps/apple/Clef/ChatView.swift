@@ -369,7 +369,7 @@ struct ChatView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     transcriptRows(presented.dropFirst(split), receipt: receipt)
 
-                    if responding, rows.last(where: \.isChat)?.role != "assistant" {
+                    if responding, rows.last(where: \.isChat)?.isFinalReply != true {
                         Color.clear.frame(height: minimumReplyHeight)
                             .overlay(alignment: .leading) {
                                 if api != nil { TypingIndicator(agentName: agentName) }
@@ -433,7 +433,7 @@ struct ChatView: View {
                    api: api, highlighted: message.displayID == highlighted, origin: composerMotion.departures[message.displayID])
 
             if let rich = message.rich, message.role == "assistant", message.state == "complete" {
-                RichReplyView(reply: rich, draft: draft, entry: message.id, api: api)
+                RichReplyView(reply: rich, draft: draft, message: message, api: api)
                     .padding(.trailing, bubbleGutter)
             }
 
@@ -544,9 +544,9 @@ struct ChatView: View {
             Task { try? await client.greet() }
         }
 
-        let arriving = !reduceMotion && responding && messages.last(where: \.isChat)?.role != "assistant"
+        let arriving = !reduceMotion && responding && messages.last(where: \.isChat)?.isFinalReply != true
         let last = snapshot.messages.last(where: \.isChat)
-        let opening = arriving && last?.role == "assistant" ? last?.id : nil
+        let opening = arriving && last?.isFinalReply == true ? last?.id : nil
         withAnimation(animation) {
             if api == nil {
                 historyCount = max(0, snapshot.messages.count - 3)

@@ -10,6 +10,7 @@ import {
   type SubmissionId,
 } from "@earendil-works/pi-durable";
 import { type SecretStore, secretLabels } from "../secrets/index.ts";
+import { sendMessageTool } from "./rich-reply.ts";
 import type { Routine } from "./routine-state.ts";
 import { routineTools, withoutRoutineScripts } from "./routine-tools.ts";
 
@@ -98,6 +99,7 @@ export function reviewTools(
 
   const tools = routineTools(directInput, statusOf);
   if (saved) tools.push(requestSecret(saved, directInput));
+  tools.push(sendMessageTool(directInput));
   const names = new Set(tools.map((tool) => tool.name));
   return defineExtension({
     name: "review-tools",

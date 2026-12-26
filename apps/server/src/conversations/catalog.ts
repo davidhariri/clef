@@ -19,6 +19,7 @@ import { messageState } from "./message-state.ts";
 import { type ModelChoice, modelOptions, modelRef } from "./model.ts";
 import { imageModel } from "./openai-images.ts";
 import { agentReaction } from "./reactions.ts";
+import { sentMessage } from "./rich-reply.ts";
 import { routineState } from "./routine-state.ts";
 import { isChatMessage, isHiddenInput, messageText } from "./snapshot.ts";
 
@@ -331,7 +332,7 @@ export async function openCatalog(
     const messages = latest.items.map((entry) => entry.model?.[0]);
     const turn = messages.find((message) => message?.role === "user");
     const last = messages.find((message) => {
-      if (!isChatMessage(message, turn)) return false;
+      if (!isChatMessage(message, turn)) return !!sentMessage(message);
       if (message.role !== "assistant" || !turn || isHiddenInput(turn)) return true;
       return !agentReaction(message, messageText(message));
     });
@@ -341,7 +342,7 @@ export async function openCatalog(
       title: chat.title,
       tint: chat.tint ?? null,
       activity: latest.items[0]?.id ?? conversation.id,
-      lastMessage: last ? messageText(last).slice(0, 180) : "",
+      lastMessage: last ? (sentMessage(last)?.text ?? messageText(last)).slice(0, 180) : "",
       status: live?.run ? "responding" : "idle",
     };
   }

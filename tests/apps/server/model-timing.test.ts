@@ -797,5 +797,6 @@ test("a greeting starts a timed turn and blocks unsolicited tool calls even with
     "message_agent",
     "list_routines",
     "draft_routine",
+    "send_message",
   ]);
 });

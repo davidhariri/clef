@@ -2485,6 +2485,184 @@ function scriptedReplies() {
   };
 }
 
+test("agents send updates, keep working and take a choice before their final reply", async () => {
+  const { calls, replies } = scriptedReplies();
+  await start();
+  const [{ id }] = await list();
+  const reader = await stream(id);
+  const pending = Promise.withResolvers<Response>();
+  const options = [
+    "Walk",
+    "Cycle",
+  ];
+  const question = "How will you travel?";
+  const update = "I saved the trail map.";
+  const path = "map.txt";
+  replies.push(
+    modelTools(
+      toolCall("send_message", {
+        text: question,
+        options,
+      }),
+    ),
+    modelTools(
+      toolCall("write", {
+        path,
+        content: "River trail",
+      }),
+    ),
+    modelTools(
+      toolCall("send_message", {
+        text: update,
+      }),
+    ),
+    () => pending.promise,
+  );
+  await message(id, "Plan my trip", randomUUID());
+  try {
+    let events = "";
+    while (!events.includes(update)) {
+      const chunk = await reader.read();
+      if (chunk.done) throw new Error("Stream ended before the second update");
+      events += new TextDecoder().decode(chunk.value);
+    }
+    const snapshots = events
+      .split("\n\n")
+      .filter(Boolean)
+      .map((event) => JSON.parse(event.split("data: ")[1]));
+    expect(
+      snapshots.some((s) => s.status === "responding" && s.messages.at(-1)?.text === question),
+    ).toBe(true);
+    expect(await readFile(join(directory, "agents", id, "workspace", path), "utf8")).toBe(
+      "River trail",
+    );
+    const active = await snapshot(id);
+    expect(active.status).toBe("responding");
+    expect(active.messages).toMatchObject([
+      {
+        role: "user",
+        text: "Plan my trip",
+      },
+      {
+        role: "assistant",
+        state: "complete",
+        interim: true,
+        text: question,
+        rich: {
+          options,
+        },
+      },
+      {
+        role: "assistant",
+        state: "complete",
+        interim: true,
+        text: update,
+      },
+    ]);
+    expect(active.messages[2]).not.toHaveProperty("rich");
+    expect((await list())[0].lastMessage).toBe(update);
+    const replyTo = active.messages[1].id;
+    expect((await react(id, replyTo, "👍")).status).toBe(204);
+    expect(
+      (
+        await request(`/${id}/messages`, "POST", {
+          text: "Cycle",
+          replyTo,
+        })
+      ).status,
+    ).toBe(202);
+  } finally {
+    pending.resolve(
+      modelTools(
+        toolCall("read", {
+          path,
+        }),
+      ),
+    );
+    await reader.cancel();
+  }
+
+  const result = await completed(id, 5);
+  expect(result.messages[1].reaction).toBe("👍");
+  expect(result.messages[3]).toMatchObject({
+    text: "Cycle",
+    replyTo: result.messages[1].id,
+    delivery: "seen",
+  });
+  expect(result.messages[4].text).toBe("Answer");
+  expect(result.messages[4]).not.toHaveProperty("rich");
+  expect(result.messages[4]).not.toHaveProperty("interim");
+  expect(calls).toHaveLength(5);
+  const requests = calls.map((call) => JSON.parse(call));
+  for (const [i, request] of requests.slice(1).entries()) {
+    expect(request.tools).toEqual(requests[i].tools);
+    expect(request.messages.slice(0, requests[i].messages.length)).toEqual(requests[i].messages);
+  }
+  const last = requests.at(-1).messages.at(-1);
+  expect(last.role).toBe("user");
+  expect(last.content[1].text).toBe("Cycle");
+  expect(last.content[2].text).toContain(question);
+  for (const query of [
+    "?nerd=1",
+    "?nerd=1&tools=paired",
+  ]) {
+    const nerd = await snapshot(id, query);
+    expect(JSON.stringify(nerd)).not.toContain("send_message");
+    expect(nerd.messages.filter((row: { role: string }) => row.role === "assistant")).toEqual([
+      result.messages[1],
+      result.messages[2],
+      result.messages[4],
+    ]);
+  }
+  await server.close();
+  await start();
+  expect(await snapshot(id)).toEqual(result);
+});
+
+test("invalid updates stay out of chat and cannot attach choices to a later answer", async () => {
+  const { replies } = scriptedReplies();
+  await start();
+  const [{ id }] = await list();
+  replies.push(
+    modelTools(
+      ...[
+        {
+          text: "   ",
+        },
+        {
+          text: "x".repeat(2001),
+        },
+        {
+          text: "Choose",
+          options: [
+            "A",
+            "A",
+          ],
+        },
+        {
+          text: "Choose",
+          options: [
+            "Just one",
+          ],
+        },
+        {
+          text: "Choose",
+          options: [
+            "A",
+            "B",
+          ],
+          secretRequest: {},
+        },
+      ].map((args) => toolCall("send_message", args)),
+    ),
+  );
+  await message(id, "Check", randomUUID());
+  const result = await completed(id, 2);
+  expect(result.messages[1].text).toBe("Answer");
+  expect(result.messages[1]).not.toHaveProperty("rich");
+  expect(JSON.stringify(await snapshot(id, "?nerd=1"))).not.toContain("Choose");
+});
+
 test("mentions are optional selections, not commands, and preserve text, previews and the request prefix", async () => {
   const model = holdReplies();
   await start();

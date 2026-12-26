@@ -1,4 +1,6 @@
+import type { Message } from "@earendil-works/pi-ai";
 import { defineExtension, defineTool } from "@earendil-works/pi-durable";
+import type { DirectInput } from "./review-tools.ts";
 
 type ReplyLink = {
   url: string;
@@ -73,6 +75,16 @@ function replyLink(value: unknown): value is ReplyLink {
   );
 }
 
+function validOptions(options: unknown): options is string[] {
+  return (
+    Array.isArray(options) &&
+    options.length >= 2 &&
+    options.length <= maxOptions &&
+    options.every((option) => label(option, optionLength)) &&
+    new Set(options).size === options.length
+  );
+}
+
 export function richReply(value: unknown): RichReply | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) return;
   if (Object.keys(value).some((key) => key !== "options" && key !== "links")) return;
@@ -80,14 +92,7 @@ export function richReply(value: unknown): RichReply | undefined {
   const reply: RichReply = {};
   if ("options" in value) {
     const { options } = value;
-    if (
-      !Array.isArray(options) ||
-      options.length < 2 ||
-      options.length > maxOptions ||
-      !options.every((option) => label(option, optionLength)) ||
-      new Set(options).size !== options.length
-    )
-      return;
+    if (!validOptions(options)) return;
     reply.options = options;
   }
 
@@ -115,6 +120,79 @@ function text(maxLength: number) {
   };
 }
 
+const optionSchema = {
+  type: "array",
+  minItems: 2,
+  maxItems: maxOptions,
+  items: text(optionLength),
+};
+
+export const sendMessageName = "send_message";
+const maxMessageLength = 2000;
+
+function outgoingMessage(value: unknown) {
+  if (!value || typeof value !== "object" || !("text" in value)) return;
+  if (Object.keys(value).some((key) => key !== "text" && key !== "options")) return;
+  if (typeof value.text !== "string" || value.text.length > maxMessageLength) return;
+  const text = value.text.trim();
+  if (!text) return;
+
+  if (!("options" in value))
+    return {
+      text,
+    };
+  if (validOptions(value.options))
+    return {
+      text,
+      options: value.options,
+    };
+  return undefined;
+}
+
+export function sentMessage(message: Message | undefined) {
+  if (message?.role === "toolResult" && message.toolName === sendMessageName && !message.isError)
+    return outgoingMessage(message.details);
+  return undefined;
+}
+
+export function sendMessageTool(directInput: DirectInput) {
+  return defineTool({
+    name: sendMessageName,
+    description:
+      "Send a brief update or question to the user immediately during longer work. Include options for a choice. You can send more as work progresses. Continue independent work without waiting. Never assume an answer or ask for secrets. Use a normal reply to finish.",
+    parameters: {
+      type: "object",
+      properties: {
+        text: text(maxMessageLength),
+        options: optionSchema,
+      },
+      required: [
+        "text",
+      ],
+      additionalProperties: false,
+    },
+    replay: "safe",
+    prepareArguments(value) {
+      const message = outgoingMessage(value);
+      if (!message)
+        throw new Error("Use brief text and optionally 2 to 4 distinct, short choices.");
+      return message;
+    },
+    async execute(message: NonNullable<ReturnType<typeof outgoingMessage>>, api, context) {
+      if (!(await directInput(api, context))) throw new Error("Only available for direct requests");
+      return {
+        output: [
+          {
+            type: "text",
+            text: "Sent. Continue independent work. Any user reply will arrive as a new message.",
+          },
+        ],
+        details: message,
+      };
+    },
+  });
+}
+
 export const richReplyTool = defineTool({
   name: "rich_reply",
   description:
@@ -122,12 +200,7 @@ export const richReplyTool = defineTool({
   parameters: {
     type: "object",
     properties: {
-      options: {
-        type: "array",
-        minItems: 2,
-        maxItems: maxOptions,
-        items: text(optionLength),
-      },
+      options: optionSchema,
       links: {
         type: "array",
         minItems: 1,

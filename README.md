@@ -70,6 +70,8 @@ Messages appear as soon as you send them. You can send more while the agent work
 
 Swipe right on a message to reply. Tap a quote to go back to the original. Press and hold a message to react or copy text. Tap the smiley for more emoji. Tap a reaction to remove it, or hold it to change it. Tap a photo to open it full screen. Pinch or double-tap to zoom. Swipe down to return to the message.
 
+While working, an agent can send updates or ask a question with choices. The typing dots stay below the latest update. You can answer while the agent works on other steps. If you send a choice by itself, Clef quotes the question so the agent knows which one you answered. Only the final reply triggers a push notification.
+
 Some replies include choices or a row of links. A choice adds text to your draft without sending it. Tap another to switch, or tap the same one again to undo. Swipe across links to compare sources. For a card with **Load photo**, check the host before you tap. The server needs Internet access. It downloads the photo only on request and does not follow redirects.
 
 Type `@` anywhere in your message and select an agent. In Chief’s chat, “Check with @Research on this” still goes to Chief. Chief decides whether to ask Research. Typing a name without selecting it does not give permission to share. If contacted, the other agent gets the entire message text, not files, quoted messages, history, instructions, or tools. The exchange stays in both chats and can go to OpenAI if either agent uses it.

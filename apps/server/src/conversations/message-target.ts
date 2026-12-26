@@ -3,12 +3,14 @@ import {
   type ConversationId,
   type Cursor,
   type EntryId,
+  ToolResultEntry,
   type Tx,
   UserEntry,
 } from "@earendil-works/pi-durable";
 import { HttpError } from "../http/index.ts";
 import { fileList } from "./attachments.ts";
 import { agentReaction } from "./reactions.ts";
+import { sentMessage } from "./rich-reply.ts";
 import { isHiddenInput, messageText, type Reply } from "./snapshot.ts";
 
 export function messageId(value: unknown): string {
@@ -36,6 +38,14 @@ export async function messageTarget(
   if (head !== undefined && entry.id < head) throw missing;
 
   const message = entry.model?.[0];
+  const sent = sentMessage(message);
+  if (sent && ToolResultEntry.is(entry))
+    return {
+      id,
+      role: "assistant",
+      text: sent.text,
+    };
+
   if (message?.role === "user" && UserEntry.is(entry) && !isHiddenInput(message)) {
     return {
       id,

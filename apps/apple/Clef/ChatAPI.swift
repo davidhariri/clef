@@ -31,11 +31,13 @@ struct Snapshot: Decodable, Equatable, Sendable {
         let reaction: String?
         let delivery: String?
         let attachments: [AttachmentInfo]?
+        var interim: Bool? = nil
         var rich: RichReply? = nil
         var routineId: UUID? = nil
         var secretRequest: SecretRequest? = nil
         var error: String? = nil
 
+        var isFinalReply: Bool { role == "assistant" && interim != true }
         var isChat: Bool { role == "user" || role == "assistant" }
 
         var displayID: String {

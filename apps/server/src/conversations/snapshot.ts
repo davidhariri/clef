@@ -21,7 +21,13 @@ import type { HelperProgress, MessageState } from "./message-state.ts";
 import { modelTiming } from "./model-timing.ts";
 import { agentReaction } from "./reactions.ts";
 import { requestSecretName, secretRequest } from "./review-tools.ts";
-import { type RichReply, richReply, richReplyTool } from "./rich-reply.ts";
+import {
+  type RichReply,
+  richReply,
+  richReplyTool,
+  sendMessageName,
+  sentMessage,
+} from "./rich-reply.ts";
 import { draftRoutineId, draftRoutineName } from "./routine-tools.ts";
 
 export type NerdMode = false | "separate" | "paired";
@@ -58,6 +64,7 @@ export type ConversationMessage = {
   | (ChatFields & {
       role: "assistant";
       error?: string;
+      interim?: true;
       rich?: RichReply;
       routineId?: string;
       secretRequest?: NonNullable<ReturnType<typeof secretRequest>>;
@@ -202,7 +209,7 @@ function appendEntry(
     if (nerd) appendModelCall(messages, id, message, stats, row, calls);
     else if (row) messages.push(row);
   } else if (message.role === "toolResult" && ToolResultEntry.is(entry)) {
-    appendResult(messages, id, message, stats, nerd, calls);
+    appendResult(messages, id, message, stats, nerd, details.reactions[id], calls);
   }
 }
 
@@ -212,8 +219,29 @@ function appendResult(
   message: ToolResultMessage,
   stats: ChatStats,
   nerd: NerdMode,
+  reaction: string | null | undefined,
   calls?: PendingCalls,
 ) {
+  if (message.toolName === sendMessageName) {
+    const sent = sentMessage(message);
+    if (sent)
+      rows.push({
+        id,
+        role: "assistant",
+        state: "complete",
+        interim: true,
+        text: sent.text,
+        ...(sent.options && {
+          rich: {
+            options: sent.options,
+          },
+        }),
+        ...(reaction && {
+          reaction,
+        }),
+      });
+    return;
+  }
   if (message.toolName === richReplyTool.name) {
     stats.rich = message.isError ? undefined : richReply(message.details);
     return;
@@ -226,8 +254,15 @@ function appendResult(
     if (!message.isError) stats.routineId = draftRoutineId(message.details);
     return;
   }
-  if (!nerd) return;
+  if (nerd) appendToolActivity(rows, id, message, calls);
+}
 
+function appendToolActivity(
+  rows: ConversationMessage[],
+  id: string,
+  message: ToolResultMessage,
+  calls?: PendingCalls,
+) {
   const call = calls?.get(message.toolCallId);
   const state = message.isError ? "error" : "complete";
   const text = messageText(message);
@@ -410,6 +445,7 @@ function appendBlocks(
       });
     } else if (
       part.type === "toolCall" &&
+      part.name !== sendMessageName &&
       part.name !== richReplyTool.name &&
       part.name !== requestSecretName &&
       part.name !== draftRoutineName

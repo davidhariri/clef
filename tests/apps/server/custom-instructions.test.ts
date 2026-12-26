@@ -587,6 +587,7 @@ test("each model request uses the latest user guidance without exposing it in ch
     "message_agent",
     "list_routines",
     "draft_routine",
+    "send_message",
   ]);
 
   await writeFile(path, "Direct edit");
