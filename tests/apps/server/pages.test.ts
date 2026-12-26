@@ -62,6 +62,9 @@ test("reads the selected article locally and resolves links against the final pa
   );
   expect(text).toContain("Weekly news");
   expect(text).toContain("**Details**");
+  expect(text).toContain("Photo: https://news.example.com/weekly/river.jpg");
+  expect(text).not.toContain("internal.local");
+  expect(text).not.toContain("key=private");
   expect(text).toContain("[full report](https://news.example.com/weekly/report)");
   expect(text).not.toContain("Site navigation");
   expect(text).not.toContain("hidden script");

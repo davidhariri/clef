@@ -98,7 +98,11 @@ function search(query: string) {
   });
 }
 
-const html = `<html><head><title>Weekly news</title></head>
+const html = `<html><head><title>Weekly news</title>
+<meta property="og:image" content="https://internal.local/photo.jpg">
+<meta property="og:image" content="https://news.example.com/photo.jpg?key=private">
+<meta name="twitter:image" content="./river.jpg">
+</head>
 <body><nav>Site navigation</nav><article><h1>Weekly news</h1>
 <p>The river reopened on Monday after a week of rain. <strong>Details</strong> are available in the <a href="./report">full report</a>.</p>
 <script>throw new Error("hidden script")</script></article></body></html>`;
