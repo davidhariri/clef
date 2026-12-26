@@ -119,6 +119,7 @@ struct OpenAIProvider: Decodable, Sendable {
 
 enum ChatError: LocalizedError {
     case invalidAddress, unauthorized, unavailable, keychain, tooLong, missingChat, responding, modelBusy, modelUnavailable, invalidSettings
+    case mentionUnavailable
 
     var errorDescription: String? {
         switch self {
@@ -128,6 +129,7 @@ enum ChatError: LocalizedError {
         case .keychain: "Couldn’t save the connection in Keychain."
         case .tooLong: "This message is too long. Try a shorter one."
         case .missingChat: "This agent is no longer available."
+        case .mentionUnavailable: "A mentioned agent changed or is no longer available."
         case .responding: "Wait for this agent to finish replying before deleting it."
         case .modelBusy: "Wait for this agent to finish replying before changing its model or thinking level."
         case .invalidSettings: "Reopen Agent Settings to see the available models and thinking levels."
@@ -475,8 +477,13 @@ struct ChatAPI: Sendable {
         let utcOffsetMinutes: Int
         let replyTo: String?
         private(set) var attachments: [MessageAttachment]?
-        let mentions: [AgentMention]?
-        let confirmCloud: Bool?
+        private(set) var mentions: [AgentMention]?
+        private(set) var confirmCloud: Bool?
+
+        mutating func removeMentions() {
+            mentions = nil
+            confirmCloud = nil
+        }
 
         init(text: String, replyTo: String?, files: [MessageAttachment], mentions: [AgentMention] = []) throws {
             guard text.utf16.count <= 32_000 else { throw ChatError.tooLong }
@@ -524,8 +531,14 @@ struct ChatAPI: Sendable {
         encoder.outputFormatting = [.withoutEscapingSlashes, .sortedKeys]
         request.httpBody = try encoder.encode(input)
 
-        let (_, response) = try await Self.session.data(for: request)
-        if (response as? HTTPURLResponse)?.statusCode == 409 { throw ChatError.modelUnavailable }
+        let (data, response) = try await Self.session.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode
+        if input.mentions != nil, status != 202,
+           let failure = try? JSONDecoder().decode([String: String].self, from: data),
+           let code = failure["error"], ["agent_renamed", "invalid_mentions", "not_found"].contains(code) {
+            throw ChatError.mentionUnavailable
+        }
+        if status == 409 { throw ChatError.modelUnavailable }
         try Self.check(response, expected: 202)
     }
 

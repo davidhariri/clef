@@ -12,7 +12,7 @@ struct AgentMention: Encodable, Equatable, Sendable {
         let start = edit.upperBound <= offset ? offset + delta : offset
         let range = NSRange(location: start, length: end - offset)
         guard let token = Range(range, in: text), text[token].utf8.elementsEqual("@\(name)".utf8),
-              text[..<token.lowerBound].last?.isMentionLetter != true,
+              text[..<token.lowerBound].last?.blocksMention != true,
               text[token.upperBound...].first?.isMentionLetter != true else { return nil }
 
         return Self(id: id, name: name, offset: start)
@@ -26,7 +26,7 @@ struct MentionQuery: Equatable {
     init?(text: String, selection: NSRange, mentions: [AgentMention]) {
         guard selection.length == 0, mentions.count < 4, let caret = Range(selection, in: text)?.lowerBound,
               let start = text[..<caret].suffix(81).lastIndex(of: "@"),
-              text[..<start].last?.isMentionLetter != true else { return nil }
+              text[..<start].last?.blocksMention != true else { return nil }
 
         let query = text[text.index(after: start)..<caret]
         guard !query.contains(where: \.isNewline) else { return nil }
@@ -55,5 +55,10 @@ struct MentionQuery: Equatable {
 }
 
 private extension Character {
+    var blocksMention: Bool {
+        guard let last = unicodeScalars.last else { return false }
+        return CharacterSet.alphanumerics.union(.nonBaseCharacters).contains(last) || "_@.+%-".unicodeScalars.contains(last)
+    }
+
     var isMentionLetter: Bool { isLetter || isNumber || self == "_" || self == "@" }
 }

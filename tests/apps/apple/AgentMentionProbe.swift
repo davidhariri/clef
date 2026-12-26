@@ -17,6 +17,12 @@ struct AgentMentionProbe {
     }
 
     static func plainText() throws {
+        for prefix in ["user+", "a.", "a-", "a%", "abc_", "user@"] {
+            let email = MessageDraft()
+            insert(prefix + "@Scout", into: email)
+            precondition(email.query == nil)
+        }
+
         let draft = MessageDraft()
         insert("user@Scout", into: draft)
         precondition(draft.query == nil)
@@ -109,6 +115,12 @@ struct AgentMentionProbe {
         precondition(mentions[1]["name"] as? String == "Map Maker" && mentions[1]["offset"] as? Int == 12)
         precondition(body["text"] as? String == item.message.text && body["confirmCloud"] as? Bool == true)
         precondition(body["attachments"] != nil && body["replyTo"] as? String == "42" && body["targetId"] == nil)
+        var retry = item.input
+        retry.removeMentions()
+        let plain = try JSONSerialization.jsonObject(with: JSONEncoder().encode(retry)) as! [String: Any]
+        precondition(plain["mentions"] == nil && plain["confirmCloud"] == nil)
+        precondition(plain["text"] as? String == item.message.text && plain["attachments"] != nil)
+        precondition(plain["replyTo"] as? String == "42")
     }
 
     static func main() async throws {

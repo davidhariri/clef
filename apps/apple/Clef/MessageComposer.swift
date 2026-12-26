@@ -9,7 +9,7 @@ final class MessageDraft {
 
         let key = UUID()
         let message: Snapshot.Message
-        let input: ChatAPI.MessageInput
+        var input: ChatAPI.MessageInput
         var delivery = Delivery.queued
 
         init(_ text: String, replyTo: String?, files: [MessageAttachment], mentions: [AgentMention]) throws {
@@ -109,6 +109,9 @@ final class MessageDraft {
         guard let index = pending.firstIndex(where: { $0.key == key }),
               case .failed = pending[index].delivery else { return }
 
+        if case .failed(.mentionUnavailable) = pending[index].delivery {
+            pending[index].input.removeMentions()
+        }
         pending[index].delivery = .queued
         sendNext(to: api)
     }

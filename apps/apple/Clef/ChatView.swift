@@ -613,8 +613,10 @@ private struct Bubble: View {
                 if let item, case .failed(let error) = item.delivery {
                     Menu {
                         Text(error == .unavailable ? "Send not confirmed" : error.localizedDescription)
-                        Button("Retry") { if let api { draft.retry(item.key, to: api) } }
-                            .disabled(api == nil)
+                        Button(error == .mentionUnavailable ? "Send Without Mentions" : "Retry") {
+                            if let api { draft.retry(item.key, to: api) }
+                        }
+                        .disabled(api == nil)
                         Button("Discard", role: .destructive) { draft.discard(item.key) }
                     } label: {
                         Image(systemName: "exclamationmark.circle.fill")
