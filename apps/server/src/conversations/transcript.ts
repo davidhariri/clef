@@ -7,6 +7,7 @@ import type {
   Storage,
   SubmissionRecord,
 } from "@earendil-works/pi-durable";
+import { reportKey } from "./helpers.ts";
 import { messageState } from "./message-state.ts";
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -23,7 +24,7 @@ export async function openTranscript(
 
   function remember(submission: SubmissionRecord) {
     const { type, entry, requestId } = submission;
-    if (type !== "input" || entry === undefined) return;
+    if (type !== "input" || entry === undefined || requestId?.startsWith(reportKey)) return;
 
     if (requestId && uuid.test(requestId)) requestIds.set(entry, requestId);
     if (submission.status === "done") answeredThrough = Math.max(answeredThrough, entry);
@@ -69,8 +70,8 @@ export async function openTranscript(
 
         return {
           requestIds,
+          ...value,
           seenThrough: Math.max(value.seenThrough, answeredThrough),
-          reactions: value.reactions,
         };
       },
       dispose() {

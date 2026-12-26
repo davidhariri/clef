@@ -9,7 +9,7 @@ import {
 import { HttpError } from "../http/index.ts";
 import { fileList } from "./attachments.ts";
 import { agentReaction } from "./reactions.ts";
-import { isGreeting, messageText, type Reply } from "./snapshot.ts";
+import { isHiddenInput, messageText, type Reply } from "./snapshot.ts";
 
 export function messageId(value: unknown): string {
   if (
@@ -36,7 +36,7 @@ export async function messageTarget(
   if (head !== undefined && entry.id < head) throw missing;
 
   const message = entry.model?.[0];
-  if (message?.role === "user" && UserEntry.is(entry) && !isGreeting(message)) {
+  if (message?.role === "user" && UserEntry.is(entry) && !isHiddenInput(message)) {
     return {
       id,
       role: message.role,
@@ -95,7 +95,7 @@ async function hasVisibleUser(
       cursor,
     );
     const user = page.items.find(UserEntry.is)?.model?.[0];
-    if (user?.role === "user") return !isGreeting(user);
+    if (user?.role === "user") return !isHiddenInput(user);
     cursor = page.next;
   } while (cursor);
 

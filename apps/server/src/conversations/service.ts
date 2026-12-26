@@ -152,8 +152,6 @@ export async function openConversations(options: ConversationOptions): Promise<C
   registry.install(richReplies);
   const web = await openWeb(harness, registry);
   registry.install(receiptExtension(harness, storage));
-  installHelpers(harness, registry, models, catalog.has);
-  registry.install(agentMessaging(harness, storage, catalog, mutate));
 
   for (const chat of catalog.chats()) {
     const conversation = await catalog.get(String(chat.id));
@@ -189,6 +187,9 @@ export async function openConversations(options: ConversationOptions): Promise<C
       body: messageText(message),
     };
   });
+
+  installHelpers(harness, registry, models, catalog.has, storage, push);
+  registry.install(agentMessaging(harness, storage, catalog, mutate));
 
   const schedule = routines(harness, storage, catalog, mutate, coding.preflight, push);
   registry.install(reviewTools(storage, catalog.has, schedule.statusOf, options.secretSaved));
@@ -424,7 +425,9 @@ function createConversations(
           return false;
         }
 
-        await conversation.abort(BACKGROUND_CONTEXT);
+        await conversation.abort(BACKGROUND_CONTEXT, {
+          background: true,
+        });
 
         return true;
       });

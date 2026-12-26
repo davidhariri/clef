@@ -20,7 +20,7 @@ import { type ModelChoice, modelOptions, modelRef } from "./model.ts";
 import { imageModel } from "./openai-images.ts";
 import { agentReaction } from "./reactions.ts";
 import { routineState } from "./routine-state.ts";
-import { isChatMessage, isGreeting, messageText } from "./snapshot.ts";
+import { isChatMessage, isHiddenInput, messageText } from "./snapshot.ts";
 
 export type Chat = {
   id: number;
@@ -114,7 +114,7 @@ async function changeModel(
   if (!level) throw new HttpError(400, "invalid_thinking", "Choose an available thinking level");
   if (!switching && level === thinkingLevel) return;
 
-  if (await busy(tx, id, true)) {
+  if ((await busy(tx, id, true)) || (await tx.doc(messageState, id)).helpers) {
     throw new HttpError(
       409,
       "conversation_busy",
@@ -295,7 +295,11 @@ export async function openCatalog(
         return "missing";
       }
 
-      if (await busy(tx, chat.id as ConversationId)) {
+      const conversationId = chat.id as ConversationId;
+      if (
+        (await busy(tx, conversationId)) ||
+        (await tx.doc(messageState, conversationId)).helpers
+      ) {
         return "busy";
       }
 
@@ -327,7 +331,7 @@ export async function openCatalog(
     const turn = messages.find((message) => message?.role === "user");
     const last = messages.find((message) => {
       if (!isChatMessage(message, turn)) return false;
-      if (message.role !== "assistant" || !turn || isGreeting(turn)) return true;
+      if (message.role !== "assistant" || !turn || isHiddenInput(turn)) return true;
       return !agentReaction(message, messageText(message));
     });
 

@@ -7,9 +7,15 @@ import {
   LiveDoc,
   type Storage,
 } from "@earendil-works/pi-durable";
-import { isGreeting } from "./snapshot.ts";
+import { isGreeting, isHelperReport } from "./snapshot.ts";
+
+export type HelperProgress = {
+  remaining: number;
+  total: number;
+};
 
 export type MessageState = {
+  helpers?: HelperProgress;
   seenThrough: number;
   reactions: Record<string, string | null>;
 };
@@ -36,7 +42,7 @@ export function receiptExtension(harness: Harness, storage: Storage) {
           if (!user || isGreeting(user)) return;
 
           const live = await api.snapshot(LiveDoc, api.conversationId, context);
-          const input = live?.run?.inputs.at(-1);
+          const input = live?.run?.inputs.at(isHelperReport(user) ? -2 : -1);
           if (input === undefined) return;
 
           const placed = await storage.submission(input, context);
