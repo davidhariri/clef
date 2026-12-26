@@ -134,6 +134,10 @@ export function notifications(
     }
   }
 
+  function report() {
+    if (!closed) console.warn("Reply notification unavailable");
+  }
+
   function watchDelivery(submission: Submission, source: string | SubmissionId) {
     try {
       const followUp = typeof source === "number";
@@ -172,10 +176,6 @@ export function notifications(
       db.close();
     },
   };
-}
-
-function report() {
-  console.warn("Reply notification unavailable");
 }
 
 export function installationID(value: unknown) {

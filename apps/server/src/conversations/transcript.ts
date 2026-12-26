@@ -7,8 +7,8 @@ import type {
   Storage,
   SubmissionRecord,
 } from "@earendil-works/pi-durable";
-import { reportKey } from "./helpers.ts";
 import { messageState } from "./message-state.ts";
+import { reportKey } from "./private-input.ts";
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 

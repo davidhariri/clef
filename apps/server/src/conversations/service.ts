@@ -31,13 +31,13 @@ import {
   stopExpiredQuestions,
   submitConsultation,
 } from "./consultations.ts";
-import { greetingExtension, isGreetingRunning, submitGreeting } from "./greeting.ts";
 import { installHelpers } from "./helpers.ts";
 import { installImageGeneration } from "./image-generation.ts";
 import { type Selection, selectedAgents } from "./mentions.ts";
 import { messageState, receiptExtension } from "./message-state.ts";
 import { messageTarget } from "./message-target.ts";
 import { selectModels, temporaryChatGPTSessionHeaders } from "./model.ts";
+import { isGreetingRunning, privateInputExtension, submitGreeting } from "./private-input.ts";
 import { reviewTools } from "./review-tools.ts";
 import { richReplies } from "./rich-reply.ts";
 import { routines } from "./routines.ts";
@@ -130,7 +130,7 @@ export async function openConversations(options: ConversationOptions): Promise<C
     model,
     instructions,
   };
-  registry.install(greetingExtension(harness));
+  registry.install(privateInputExtension(harness));
   const files = instructionFiles(options.dataDirectory);
   const catalog = await openCatalog(harness, agent, files, choices, models).catch(
     async (error: unknown) => {

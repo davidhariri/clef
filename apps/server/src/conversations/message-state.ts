@@ -7,7 +7,7 @@ import {
   LiveDoc,
   type Storage,
 } from "@earendil-works/pi-durable";
-import { isGreeting, isHelperReport } from "./snapshot.ts";
+import { isHiddenInput } from "./snapshot.ts";
 
 export type HelperProgress = {
   remaining: number;
@@ -39,10 +39,10 @@ export function receiptExtension(harness: Harness, storage: Storage) {
       hook(GenerationTask, {
         async beforeRequest({ messages }, api, context) {
           const user = messages.findLast((message) => message.role === "user");
-          if (!user || isGreeting(user)) return;
+          if (!user || isHiddenInput(user)) return;
 
           const live = await api.snapshot(LiveDoc, api.conversationId, context);
-          const input = live?.run?.inputs.at(isHelperReport(user) ? -2 : -1);
+          const input = live?.run?.inputs.at(-1);
           if (input === undefined) return;
 
           const placed = await storage.submission(input, context);

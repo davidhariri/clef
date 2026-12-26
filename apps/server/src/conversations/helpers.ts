@@ -8,6 +8,7 @@ import {
   type Provider,
 } from "@earendil-works/pi-ai";
 import {
+  ConversationBusy,
   type ConversationHandle,
   type ConversationId,
   configure,
@@ -19,20 +20,20 @@ import {
   GenerationTask,
   type Harness,
   hook,
+  InboxDoc,
   LiveDoc,
   type Registry,
   type Storage,
   type SubmissionId,
   type TaskId,
   type ToolExecutionApi,
-  ToolTask,
   type Tx,
 } from "@earendil-works/pi-durable";
 import type { Notifications } from "../notifications/index.ts";
 import { messageState } from "./message-state.ts";
-import { isHelperReport, messageText, reportPrefix } from "./snapshot.ts";
+import { reportKey } from "./private-input.ts";
+import { messageText, reportPrefix } from "./snapshot.ts";
 
-export const reportKey = "clef:helper-report\n";
 const failure = "The helper could not complete the task. Continue without it.";
 const maximumOutput = 8192;
 const lifetime = 90_000;
@@ -69,18 +70,13 @@ type Batch = {
   tasks: string[];
 };
 
-type Helper = {
-  id: ConversationId;
-  task: string;
-};
-
 type Progress =
   | {
       phase: "start";
     }
   | {
       phase: "report";
-      helpers: Helper[];
+      helpers: ConversationId[];
     };
 
 async function createHelper(tx: Tx, taskId: TaskId, limits: Extension, expires: number) {
@@ -144,7 +140,41 @@ async function brief(storage: Storage, origin: SubmissionId, context: Context) {
   return message?.role === "user" ? messageText(message).slice(0, 4096) : undefined;
 }
 
-function reporter(limits: Extension, storage: Storage, push: Notifications) {
+async function submitReport(
+  harness: Harness,
+  main: ConversationHandle,
+  id: TaskId,
+  data: string,
+  context: Context,
+) {
+  const content = `${reportPrefix}\nGive one verified answer to the original brief, respecting later user messages and changes of direction. Do not use tools or invent missing results.\n${data}`;
+  for (;;) {
+    await main.waitForIdle(context);
+    const inbox = await harness.snapshot(InboxDoc, main.id, context);
+    const pending = inbox?.items.findLast((item) => item.mode === "steer");
+    if (pending) {
+      const question = await harness.submission(pending.id, context);
+      await question?.wait(context);
+      continue;
+    }
+
+    try {
+      return await main.submit(
+        {
+          type: "input",
+          requestId: reportKey + id,
+          whenBusy: "reject",
+          content,
+        },
+        context,
+      );
+    } catch (error) {
+      if (!(error instanceof ConversationBusy)) throw error;
+    }
+  }
+}
+
+function reporter(harness: Harness, limits: Extension, storage: Storage, push: Notifications) {
   return defineTask<Batch, Progress, null>({
     name: "clef.helper-report",
     version: 1,
@@ -154,12 +184,9 @@ function reporter(limits: Extension, storage: Storage, push: Notifications) {
     phases: {
       async start({ id, input }, runtime, context) {
         await runtime.commit(async (tx) => {
-          const helpers: Helper[] = [];
-          for (const task of input.tasks) {
-            helpers.push({
-              id: await createHelper(tx, id, limits, input.expires),
-              task,
-            });
+          const helpers: ConversationId[] = [];
+          while (helpers.length < input.tasks.length) {
+            helpers.push(await createHelper(tx, id, limits, input.expires));
           }
           return {
             status: "running",
@@ -175,8 +202,10 @@ function reporter(limits: Extension, storage: Storage, push: Notifications) {
         const { helpers } = state.checkpoint;
         let remaining = helpers.length;
         const results = await Promise.all(
-          helpers.map(async ({ id, task }) => {
-            const child = await runtime.conversation(id, context);
+          helpers.map(async (childId, index) => {
+            const task = input.tasks[index];
+            if (!task) throw new Error("Missing helper task");
+            const child = await runtime.conversation(childId, context);
             const answer = await askHelper(child, task, input.expires, storage, context);
 
             await runtime.commit(async (tx) => {
@@ -201,15 +230,7 @@ function reporter(limits: Extension, storage: Storage, push: Notifications) {
         })
           .replaceAll("<", "\\u003c")
           .replaceAll(">", "\\u003e");
-        const submission = await main.submit(
-          {
-            type: "input",
-            requestId: reportKey + id,
-            whenBusy: "followUp",
-            content: `${reportPrefix}\nGive one verified answer to the original brief, respecting later user messages and changes of direction. Do not use tools or invent missing results.\n${data}`,
-          },
-          context,
-        );
+        const submission = await submitReport(harness, main, id, data, context);
         push.watchFollowUp(submission, input.origin);
         await submission.wait(context);
 
@@ -424,7 +445,7 @@ export function installHelpers(
     models.setProvider(limitHelperRequests(provider, requests));
   }
 
-  const job = reporter(limits, storage, push);
+  const job = reporter(harness, limits, storage, push);
   registry.install(limits);
   registry.install(
     defineExtension({
@@ -434,39 +455,6 @@ export function installHelpers(
       ],
       tools: [
         delegate(job),
-      ],
-      hooks: [
-        hook(GenerationTask, {
-          beforeRequest({ messages }) {
-            const user = messages.findLast((message) => message.role === "user");
-            if (!user || !isHelperReport(user)) return;
-            return {
-              messages: messages.map((message) =>
-                message.role === "system" && message.toolsAdded
-                  ? {
-                      ...message,
-                      toolsAdded: [],
-                    }
-                  : message,
-              ),
-            };
-          },
-        }),
-        hook(ToolTask, {
-          async beforeTool(_, api, context) {
-            const live = await api.snapshot(LiveDoc, api.conversationId, context);
-            const input = live?.run?.inputs.at(-1);
-            if (
-              input &&
-              (await storage.submission(input, context))?.requestId?.startsWith(reportKey)
-            ) {
-              return {
-                block: "Tools are unavailable for helper reports",
-              };
-            }
-            return undefined;
-          },
-        }),
       ],
     }),
   );

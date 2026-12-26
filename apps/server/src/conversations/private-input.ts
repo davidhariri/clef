@@ -9,7 +9,9 @@ import {
   LiveDoc,
   ToolTask,
 } from "@earendil-works/pi-durable";
-import { greetingSignal, isGreeting, userContent } from "./snapshot.ts";
+import { greetingSignal, isGreeting, isHiddenInput, userContent } from "./snapshot.ts";
+
+export const reportKey = "clef:helper-report\n";
 
 function greetingRequestId(id: ConversationId) {
   return `clef:greeting\n${id}`;
@@ -35,23 +37,40 @@ export async function submitGreeting(conversation: Conversation, utcOffsetMinute
   );
 }
 
-export async function isGreetingRunning(harness: Harness, id: ConversationId) {
+async function currentRequest(harness: Harness, id: ConversationId) {
   const live = await harness.snapshot(LiveDoc, id, context);
-  const input = live?.run?.inputs[0];
-  if (input === undefined) return false;
+  const input = live?.run?.inputs.at(-1);
+  if (input === undefined) return;
 
   const submission = await harness.submission(input, context);
-  return (await submission?.status(context))?.requestId === greetingRequestId(id);
+  return (await submission?.status(context))?.requestId;
 }
 
-export function greetingExtension(harness: Harness) {
+export async function isGreetingRunning(harness: Harness, id: ConversationId) {
+  return (await currentRequest(harness, id)) === greetingRequestId(id);
+}
+
+export function privateInputExtension(harness: Harness) {
   return defineExtension({
     name: "greetings",
     hooks: [
       hook(GenerationTask, {
         beforeRequest({ messages }) {
           const user = messages.findLast((message) => message.role === "user");
-          if (!user || !isGreeting(user)) return;
+          if (!user || !isHiddenInput(user)) return;
+
+          const withoutTools = messages.map((message) =>
+            message.role === "system" && message.toolsAdded
+              ? {
+                  ...message,
+                  toolsAdded: [],
+                }
+              : message,
+          );
+          if (!isGreeting(user))
+            return {
+              messages: withoutTools,
+            };
 
           return {
             messages: [
@@ -63,21 +82,15 @@ export function greetingExtension(harness: Harness) {
                   greeting: `When you receive ${greetingSignal}, give a simple welcome and offer to help in one short line. Do not use tools or mention the signal, metadata, dates, or holidays.`,
                 },
               },
-              ...messages.map((message) =>
-                message.role === "system" && message.toolsAdded
-                  ? {
-                      ...message,
-                      toolsAdded: [],
-                    }
-                  : message,
-              ),
+              ...withoutTools,
             ],
           };
         },
       }),
       hook(ToolTask, {
         async beforeTool(_, { conversationId }) {
-          if (await isGreetingRunning(harness, conversationId)) {
+          const request = await currentRequest(harness, conversationId);
+          if (request === greetingRequestId(conversationId) || request?.startsWith(reportKey)) {
             return {
               block: "Tools are unavailable for this request",
             };

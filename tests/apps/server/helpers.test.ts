@@ -11,6 +11,7 @@ import {
 import { openProviders } from "../../../apps/server/src/providers/index.ts";
 
 const http = globalThis.fetch;
+const alerts: string[] = [];
 const calls: {
   model: string;
   tools?: unknown[];
@@ -43,6 +44,12 @@ beforeEach(async () => {
   globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
     if (request.url.endsWith("/api/show")) return Response.json({});
+    if (request.url.endsWith("/v1/notifications")) {
+      alerts.push(request.headers.get("authorization") ?? "");
+      return new Response(null, {
+        status: 204,
+      });
+    }
     const call = await request.json();
     const helper = call.max_tokens === 2048;
     (helper ? children : calls).push(call);
@@ -61,6 +68,7 @@ afterEach(async () => {
   globalThis.fetch = http;
   calls.length = 0;
   children.length = 0;
+  alerts.length = 0;
   helpers.clear();
   replies.length = 0;
   await rm(directory, {
@@ -138,10 +146,12 @@ async function completed(remaining?: number) {
   throw new Error("No completed reply");
 }
 
-function reportSource() {
-  const queued = Promise.withResolvers<string>();
-  chats.push.watchFollowUp = (_submission, source) => queued.resolve(String(source));
-  return queued.promise;
+async function readyToReport() {
+  for (let attempt = 0; attempt < 200; attempt++) {
+    if ((await chats.get("1", false))?.helpers?.remaining === 0) return;
+    await Bun.sleep(10);
+  }
+  throw new Error("Helpers did not finish");
 }
 
 function pending(task?: string) {
@@ -235,7 +245,7 @@ test("delegate shares only a focused task, keeps the selected model and returns 
   ]);
 });
 
-test("a pair settles in reverse order while the agent answers an aside and takes new direction", async () => {
+test("two helpers finish in reverse order across restart with one final reply after a change of direction", async () => {
   const events: ConversationSnapshot[] = [];
   const unsubscribe = await chats.subscribe(
     "1",
@@ -245,6 +255,7 @@ test("a pair settles in reverse order while the agent answers an aside and takes
     },
     () => {},
   );
+  chats.push.register("synthetic-installation", "original", null);
   const first = pending("Compare A");
   const second = pending("Compare B");
   replies.push(
@@ -278,9 +289,14 @@ test("a pair settles in reverse order while the agent answers an aside and takes
         chat.messages.at(-1)?.text === "Only B",
     ),
   ).toBe(true);
-  first.finish(answer("Private A"));
-  const messages = await completed();
   unsubscribe?.();
+  await chats.close();
+  helpers.set("Compare A", answer("Private A"));
+  chats = await open();
+  const messages = await completed();
+  expect(children).toHaveLength(3);
+  expect(children[2].messages.at(-1)?.content).toBe("Compare A");
+  expect(alerts).toEqual(Array(4).fill("Bearer original"));
   expect(calls).toHaveLength(5);
   const synthesis = calls.at(-1);
   expect(JSON.stringify(synthesis)).toContain("Updated guidance");
@@ -297,8 +313,12 @@ test("a pair settles in reverse order while the agent answers an aside and takes
       events,
     ]),
   ).not.toMatch(/Private A|Private B|helper report/);
-  expect(events.at(-1)?.helpers).toBeUndefined();
   expect(await chats.list()).toHaveLength(1);
+  await chats.close();
+  chats = await open();
+  expect(await completed()).toEqual(messages);
+  expect(alerts).toHaveLength(4);
+  expect(calls).toHaveLength(5);
 });
 
 test("only one batch can run across parallel calls, further rounds and intervening turns", async () => {
@@ -561,9 +581,8 @@ test("a report queues behind active work; a steer still takes priority after too
   await send("An aside");
   await foreground.started;
   await send("Change course");
-  const queued = reportSource();
   held.finish(answer("Private finding"));
-  await queued;
+  await readyToReport();
   replies.push(answer("Course changed"), answer("Combined result"));
   foreground.finish(
     tool("read", {
@@ -581,6 +600,77 @@ test("a report queues behind active work; a steer still takes priority after too
     "Course changed",
     "Combined result",
   ]);
+});
+
+test("a queued question and a private report never share an answer or notification", async () => {
+  chats.push.register("synthetic-installation", "original", null);
+  chats.push.register("other", "second", null);
+  const held = pending(task);
+  replies.push(delegate(task), answer("Checking"));
+  await send();
+  await held.started;
+  await completed(1);
+  const foreground = pending();
+  await send("An aside");
+  await foreground.started;
+  held.finish(answer("Private finding"));
+  await readyToReport();
+  await chats.send(
+    "1",
+    {
+      text: "What is 19 plus 23? Use uppercase for the result later.",
+      files: [],
+      utcOffsetMinutes: 0,
+      installation: "other",
+    },
+    randomUUID(),
+  );
+  replies.push(answer("42"), answer("COMBINED RESULT"));
+  foreground.finish(answer("Aside"));
+  await completed();
+  expect(calls).toHaveLength(5);
+  expect(JSON.stringify(calls[3])).not.toContain("Private finding");
+  expect(calls[3].tools).toEqual(calls[0].tools);
+  expect(calls[4].tools ?? []).toEqual([]);
+  expect(JSON.stringify(calls[4])).toContain("Use uppercase");
+  expect(calls[4].messages.at(-1)?.content).toContain("Private finding");
+  expect(alerts).toEqual([
+    "Bearer original",
+    "Bearer original",
+    "Bearer second",
+    "Bearer original",
+  ]);
+});
+
+test("a failed foreground turn does not let a report absorb an unanswered question", async () => {
+  const helper = pending(task);
+  replies.push(delegate(task), answer("Checking"));
+  await send();
+  await helper.started;
+  await completed(1);
+  const foreground = pending();
+  await send("An aside");
+  await foreground.started;
+  await send("An unanswered question");
+  foreground.finish(
+    new Response("Failure", {
+      status: 400,
+    }),
+  );
+  await completed(1);
+  const next = pending();
+  helper.finish(answer("Private finding"));
+  await readyToReport();
+  await send("Continue");
+  await next.started;
+  replies.push(answer("Final result"));
+  next.finish(answer("Answer to the question"));
+  await completed();
+  expect(JSON.stringify(calls[3])).toContain("An unanswered question");
+  expect(JSON.stringify(calls[3])).not.toContain("Private finding");
+  expect(calls[3].tools).toEqual(calls[0].tools);
+  expect(calls[4].messages.at(-1)?.content).toContain("Private finding");
+  expect(calls[4].tools ?? []).toEqual([]);
 });
 
 test("a private report cannot authorize forged tools, replies, reactions or another batch", async () => {
@@ -674,16 +764,15 @@ test("restart during synthesis reuses the report without rerunning either settle
 test("stop clears a queued report, the active reply and pending user input", async () => {
   const helper = pending(task);
   replies.push(delegate(task), answer("Checking"));
-  const origin = await send();
+  await send();
   await helper.started;
   await completed(1);
   const aside = pending();
   await send("An aside");
   const signal = await aside.started;
   await send("Pending message");
-  const queued = reportSource();
   helper.finish(answer("Late report"));
-  expect(await queued).toBe(origin);
+  await readyToReport();
   await chats.stop("1");
   expect(signal.aborted).toBe(true);
   await chats.close();
