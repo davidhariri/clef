@@ -109,7 +109,22 @@ function openAI(query: URLSearchParams, outputs: object[] = []) {
     slug: model,
     offline: false,
     wait: Promise.resolve(),
+    helper: undefined as object | undefined,
   };
+
+  function inference(req: Request) {
+    calls.push(req);
+    if (mock.helper && !req.headers.has("session_id")) return modelOutput(mock.helper);
+    if (outputs.length) return modelOutput(outputs.shift());
+    return new Response(
+      `data: {"type":"response.completed","response":{"id":"r","status":"completed","output":[],"usage":{"input_tokens":2048,"input_tokens_details":{"cached_tokens":${mock.cached},"cache_write_tokens":256},"output_tokens":5}}}\n\n`,
+      {
+        headers: {
+          "content-type": "text/event-stream",
+        },
+      },
+    );
+  }
 
   async function exchange(req: Request) {
     const form = new URLSearchParams(await req.text());
@@ -197,16 +212,7 @@ function openAI(query: URLSearchParams, outputs: object[] = []) {
           ],
         });
       case "https://api.openai.com/v1/responses":
-        calls.push(req);
-        if (outputs.length) return modelOutput(outputs.shift());
-        return new Response(
-          `data: {"type":"response.completed","response":{"id":"r","status":"completed","output":[],"usage":{"input_tokens":2048,"input_tokens_details":{"cached_tokens":${mock.cached},"cache_write_tokens":256},"output_tokens":5}}}\n\n`,
-          {
-            headers: {
-              "content-type": "text/event-stream",
-            },
-          },
-        );
+        return inference(req);
       case "http://127.0.0.1:11434/api/show":
         return Response.json({});
       default:
@@ -575,7 +581,7 @@ async function prompt(mock: ReturnType<typeof openAI>, text: string, path = chat
   for (let i = 0; i < 100; i++) {
     const snapshot = await (await request(`${path}?nerd=1`)).json();
     const call = mock.calls[index];
-    if (call && snapshot.status === "idle") {
+    if (call && snapshot.status === "idle" && !snapshot.helpers) {
       expect(snapshot.messages.at(-1)).toMatchObject({
         role: "usage",
         input: 2048,
@@ -653,16 +659,19 @@ test("ChatGPT sign-in supports routine drafts while the helper stays isolated", 
   });
   const mock = openAI(query, [
     tool("delegate", {
-      task: "Pick a time.",
+      tasks: [
+        "Check this time: 07:30.",
+      ],
     }),
-    answer("Seven thirty."),
     tool("draft_routine", {
       prompt: "Morning brief",
       intervalMinutes: 1440,
       dailyTime: "07:30",
     }),
     answer("Review this draft."),
+    answer("That time works."),
   ]);
+  mock.helper = answer("Seven thirty.");
   expect((await finish(query)).status).toBe(200);
   await update(`${chat}/settings`, {
     provider: "openai",
@@ -684,14 +693,18 @@ test("ChatGPT sign-in supports routine drafts while the helper stays isolated", 
     "request_secret",
   ])
     expect(input).toContain(name);
-  expect(mock.calls).toHaveLength(4);
-  const helper = mock.calls[1];
-  expect(helper?.headers.has("session_id")).toBe(false);
-  const body = await helper?.text();
-  expect(body).toContain("Pick a time.");
+  expect(mock.calls).toHaveLength(5);
+  const helpers = mock.calls.filter((call) => !call.headers.has("session_id"));
+  expect(helpers).toHaveLength(1);
+  const body = await helpers[0].text();
+  expect(body).toContain("Check this time: 07:30.");
   expect(body).not.toMatch(/additional_tools|Private guidance|Make a daily brief/);
-  expect(await mock.calls[2]?.text()).toContain("Seven thirty.");
-  expect(await mock.calls[3]?.text()).toContain("Saved paused");
+  const parent = mock.calls.filter((call) => call.headers.has("session_id"));
+  expect(await parent[2].text()).toContain("Saved paused");
+  const report = await parent[3].text();
+  expect(report).toContain("Seven thirty.");
+  expect(report).toContain("Private guidance");
+  expect(report).not.toContain("additional_tools");
   const { routines } = await (await request(`${chat}/routines`)).json();
   expect(routines).toHaveLength(1);
   expect(routines[0]).toMatchObject({
@@ -699,7 +712,9 @@ test("ChatGPT sign-in supports routine drafts while the helper stays isolated", 
     nextAt: null,
   });
   const { messages } = await (await request(chat)).json();
-  expect(messages.at(-1)).toMatchObject({
+  expect(messages).toHaveLength(3);
+  expect(messages.at(-1).text).toBe("That time works.");
+  expect(messages.at(-2)).toMatchObject({
     routineId: routines[0].id,
     text: "Review this draft.",
   });

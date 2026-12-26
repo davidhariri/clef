@@ -22,7 +22,6 @@ import {
   LiveDoc,
   type Registry,
   type Storage,
-  type Submission,
   type SubmissionId,
   type TaskId,
   type ToolExecutionApi,
@@ -83,10 +82,6 @@ type Progress =
       phase: "report";
       helpers: Helper[];
     };
-
-type FollowUpNotifications = Notifications & {
-  watchFollowUp?(submission: Submission, origin: SubmissionId): void;
-};
 
 async function createHelper(tx: Tx, taskId: TaskId, limits: Extension, expires: number) {
   const { id } = await tx.createConversation({
@@ -149,7 +144,7 @@ async function brief(storage: Storage, origin: SubmissionId, context: Context) {
   return message?.role === "user" ? messageText(message).slice(0, 4096) : undefined;
 }
 
-function reporter(limits: Extension, storage: Storage, push: FollowUpNotifications) {
+function reporter(limits: Extension, storage: Storage, push: Notifications) {
   return defineTask<Batch, Progress, null>({
     name: "clef.helper-report",
     version: 1,
@@ -215,7 +210,7 @@ function reporter(limits: Extension, storage: Storage, push: FollowUpNotificatio
           },
           context,
         );
-        push.watchFollowUp?.(submission, input.origin);
+        push.watchFollowUp(submission, input.origin);
         await submission.wait(context);
 
         await runtime.commit(async (tx) => {
@@ -395,7 +390,7 @@ export function installHelpers(
   models: MutableModels,
   isAgent: (id: string) => boolean,
   storage: Storage,
-  push: FollowUpNotifications,
+  push: Notifications,
 ) {
   const requests = new WeakMap<Message, boolean>();
   const limits = defineExtension({
