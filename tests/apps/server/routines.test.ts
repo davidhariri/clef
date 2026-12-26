@@ -68,11 +68,12 @@ beforeEach(async () => {
         status: 204,
       });
     }
-    calls.push(await request.text());
+    const body = await request.text();
+    calls.push(body);
     await hold;
     const event = {
       choices: [
-        responses.shift() ?? answer("Checked"),
+        modelResponse(body),
       ],
     };
     return new Response(`data: ${JSON.stringify(event)}\n\ndata: [DONE]\n\n`, {
@@ -97,6 +98,11 @@ afterEach(async () => {
     force: true,
   });
 });
+
+function modelResponse(body: string) {
+  const next = responses.shift();
+  return typeof next === "function" ? next(JSON.parse(body)) : (next ?? answer("Checked"));
+}
 
 function answer(content: string, finish_reason = "stop") {
   return {
@@ -135,7 +141,7 @@ function call(index: number) {
 async function finished() {
   for (let attempt = 0; attempt < 200; attempt++) {
     const result = await (await request(chat)).json();
-    if (result.status === "idle") return result.messages.at(-1);
+    if (result.status === "idle" && !result.helpers) return result.messages.at(-1);
     await Bun.sleep(10);
   }
   throw new Error("No completed reply");
@@ -942,15 +948,27 @@ test("greetings, helpers and both sides of a consultation have no routine tools"
   await finished();
   expect(calls).toHaveLength(2);
 
+  const parallel = (request: { tools?: unknown[] }) =>
+    request.tools?.length ? answer("Checking") : unsolicited;
   responses.push(
     tool("delegate", {
-      task: "Suggest a time",
+      tasks: [
+        "Suggest a time",
+      ],
     }),
+    parallel,
+    parallel,
     unsolicited,
     answer("Try the morning"),
   );
   await send("Ask a helper");
-  expect(calls).toHaveLength(5);
+  expect(calls).toHaveLength(7);
+  const helper = [
+    call(3),
+    call(4),
+  ].find((request) => request.messages.at(-1)?.content === "Suggest a time");
+  expect(helper).toBeDefined();
+  expect(helper.tools ?? []).toEqual([]);
 
   const other = await (
     await request("/v1/conversations", "POST", {
@@ -967,13 +985,14 @@ test("greetings, helpers and both sides of a consultation have no routine tools"
     ).status,
   ).toBe(202);
   await finished();
-  expect(calls).toHaveLength(7);
+  expect(calls).toHaveLength(9);
   for (const index of [
     0,
     1,
-    3,
     5,
     6,
+    7,
+    8,
   ])
     expect(call(index).tools ?? []).toEqual([]);
   expect(await list()).toEqual([]);
