@@ -790,5 +790,6 @@ test("a greeting starts a timed turn and blocks unsolicited tool calls even with
     "edit",
     "bash",
     "codemode",
+    "delegate",
   ]);
 });

@@ -175,5 +175,6 @@ test("agents can edit files and run a shell with Clef-owned Pi configuration", a
     "write",
     "edit",
     "bash",
+    "delegate",
   ]);
 });

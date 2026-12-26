@@ -23,6 +23,7 @@ import { openWeb, type WebAccess } from "../web/index.ts";
 import { fileBytes, type fileContent } from "./attachments.ts";
 import { type Catalog, type ConversationSummary, openCatalog } from "./catalog.ts";
 import { greetingExtension, isGreetingRunning, submitGreeting } from "./greeting.ts";
+import { installHelpers } from "./helpers.ts";
 import { messageState, receiptExtension } from "./message-state.ts";
 import { messageTarget } from "./message-target.ts";
 import { selectModels, temporaryChatGPTSessionHeaders } from "./model.ts";
@@ -95,12 +96,13 @@ export async function openConversations(options: ConversationOptions): Promise<C
   const registry = createRegistry();
   const coding = await codingEnvironment(options.dataDirectory);
   registry.install(coding.extension);
-  const harness = await Harness.open(
+  const harness: Harness = await Harness.open(
     storage,
     {
       models,
       registry,
-      env: coding.environment,
+      env: (target) =>
+        catalog.has(String(target.conversationId)) ? coding.environment(target) : undefined,
       settings: {
         steeringMode: "all",
       },
@@ -126,6 +128,7 @@ export async function openConversations(options: ConversationOptions): Promise<C
 
   const web = await openWeb(harness, registry);
   registry.install(receiptExtension(harness, storage));
+  installHelpers(harness, registry, models, catalog.has);
 
   for (const chat of catalog.chats()) {
     const conversation = await catalog.get(String(chat.id));
