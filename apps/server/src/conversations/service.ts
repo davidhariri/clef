@@ -109,7 +109,7 @@ export async function openConversations(options: ConversationOptions): Promise<C
   };
   registry.install(greetingExtension(harness));
   const files = instructionFiles(options.dataDirectory);
-  const catalog = await openCatalog(harness, agent, files, choices).catch(
+  const catalog = await openCatalog(harness, agent, files, choices, models).catch(
     async (error: unknown) => {
       await harness.close(BACKGROUND_CONTEXT);
       throw error;
@@ -211,7 +211,7 @@ function createConversations(
       return chat && catalog.summary(chat);
     },
     settings(id, change) {
-      return mutate(id, () => catalog.settings(id, change));
+      return change ? mutate(id, () => catalog.settings(id, change)) : catalog.settings(id);
     },
     remove(id) {
       return mutate(id, () => catalog.remove(id));

@@ -1,4 +1,5 @@
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
+import type { Models } from "@earendil-works/pi-ai/models";
 import {
   type AgentChange,
   AgentDoc,
@@ -13,7 +14,7 @@ import {
 import type { InstructionFiles } from "../custom-instructions/index.ts";
 import { HttpError } from "../http/index.ts";
 import { messageState } from "./message-state.ts";
-import { type ModelChoice, modelRef } from "./model.ts";
+import { type ModelChoice, modelOptions, modelRef } from "./model.ts";
 import { agentReaction } from "./reactions.ts";
 import { isChatMessage, isGreeting, messageText } from "./snapshot.ts";
 
@@ -75,6 +76,7 @@ async function initializeCatalog(harness: Harness, agent: AgentChange, files: In
 export type SettingsChange = {
   tint?: number | null;
   selection?: ModelChoice;
+  thinkingLevel?: string;
 };
 
 async function busy(tx: Tx, id: ConversationId, includeCompactions = false) {
@@ -85,16 +87,36 @@ async function busy(tx: Tx, id: ConversationId, includeCompactions = false) {
   );
 }
 
-async function changeModel(tx: Tx, conversationId: ConversationId, selection: ModelChoice) {
-  const { model } = await tx.doc(AgentDoc, conversationId);
-  if (model?.provider === selection.provider && model.modelId === selection.model) return;
+async function changeModel(
+  tx: Tx,
+  id: ConversationId,
+  change: SettingsChange,
+  options: ModelChoice[],
+) {
+  const { model, thinkingLevel = "off" } = await tx.doc(AgentDoc, id);
+  const provider = change.selection?.provider ?? model?.provider;
+  const name = change.selection?.model ?? model?.modelId;
+  const choice = options.find((item) => item.provider === provider && item.model === name);
+  if (!choice) throw new HttpError(400, "invalid_model", "Choose an available model");
 
-  if (await busy(tx, conversationId, true)) {
-    throw new HttpError(409, "conversation_busy", "Wait for the reply before changing models");
+  const switching = model?.provider !== provider || model?.modelId !== name;
+  const requested = change.thinkingLevel ?? (switching ? "off" : thinkingLevel);
+  const level =
+    requested === "off" ? "off" : choice.thinkingLevels?.find((item) => item === requested);
+  if (!level) throw new HttpError(400, "invalid_thinking", "Choose an available thinking level");
+  if (!switching && level === thinkingLevel) return;
+
+  if (await busy(tx, id, true)) {
+    throw new HttpError(
+      409,
+      "conversation_busy",
+      "Wait for the reply before changing the model or thinking level",
+    );
   }
 
-  await configure(tx, conversationId, {
-    model: modelRef(selection),
+  await configure(tx, id, {
+    model: modelRef(choice),
+    thinkingLevel: level,
   });
 }
 
@@ -103,6 +125,7 @@ export async function openCatalog(
   agent: AgentChange,
   files: InstructionFiles,
   choices: ModelChoice[],
+  models: Models,
 ) {
   await initializeCatalog(harness, agent, files);
   const state = await harness.documentState(catalog, context);
@@ -131,6 +154,7 @@ export async function openCatalog(
     return {
       provider: agent.model.provider,
       model: agent.model.modelId,
+      thinkingLevel: agent.thinkingLevel ?? "off",
     };
   }
 
@@ -143,23 +167,23 @@ export async function openCatalog(
     return conversation;
   }
 
-  function changeSettings(id: string, change: SettingsChange) {
+  function changeSettings(id: string, change: SettingsChange, options: ModelChoice[]) {
     return harness.commit(async (tx) => {
       const chat = (await tx.doc(catalog)).chats.find((item) => String(item.id) === id);
       if (!chat) throw new HttpError(404, "not_found", "Conversation was not found");
 
       if (change.tint !== undefined) chat.tint = change.tint;
-      if (!change.selection) return;
-
-      const selection = approved(change.selection);
-      if (!selection) throw new HttpError(400, "invalid_model", "Choose an available model");
-
-      await changeModel(tx, chat.id as ConversationId, selection);
+      if (change.selection || change.thinkingLevel !== undefined) {
+        await changeModel(tx, chat.id as ConversationId, change, options);
+      }
     }, context);
   }
 
   async function settings(id: string, change?: SettingsChange) {
-    if (change) await changeSettings(id, change);
+    if (!has(id)) throw new HttpError(404, "not_found", "Conversation was not found");
+
+    const options = await Promise.all(choices.map((choice) => modelOptions(models, choice)));
+    if (change) await changeSettings(id, change, options);
 
     const chat = find(id);
     if (!chat) throw new HttpError(404, "not_found", "Conversation was not found");
@@ -167,7 +191,7 @@ export async function openCatalog(
     return {
       ...(await currentModel(chat.id as ConversationId)),
       tint: chat.tint ?? null,
-      models: choices,
+      models: options,
     };
   }
 

@@ -71,6 +71,7 @@ test("CLEF_MODELS adds only distinct file or environment choices after CLEF_MODE
   };
   expect(await choices({})).toEqual({
     ...local,
+    thinkingLevel: "off",
     tint: null,
     models: [
       local,

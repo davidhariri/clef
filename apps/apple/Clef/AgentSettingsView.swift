@@ -83,7 +83,12 @@ struct AgentSettingsView: View {
         let provider = draft.wrappedValue.provider
         let choices = [saved.selection] + saved.models.filter { $0 != saved.selection }
         let providers = Set(choices.map(\.provider))
-        let models = choices.filter { $0.provider == provider }.map(\.model)
+        let models = choices.filter { $0.provider == provider }
+        let selection = Binding {
+            draft.wrappedValue.selection
+        } set: { model in
+            draft.wrappedValue.select(model, saved: saved)
+        }
 
         return Section {
             if !saved.models.contains(draft.wrappedValue.selection) {
@@ -94,15 +99,41 @@ struct AgentSettingsView: View {
                 provider
             } set: { next in
                 guard next != provider, let model = choices.first(where: { $0.provider == next }) else { return }
-                draft.wrappedValue.selection = model
+                selection.wrappedValue = model
             }) {
                 ForEach(providers.sorted(by: { $0.name < $1.name }), id: \.self) { option in
                     Text(option.name)
                 }
             }
-            Picker("Model", selection: draft.model) {
+            Picker("Model", selection: selection) {
                 ForEach(models, id: \.self) { model in
-                    Text(verbatim: model)
+                    Text(verbatim: model.model)
+                }
+            }
+            if saved.models.contains(selection.wrappedValue) {
+                thinkingPicker(draft, levels: selection.wrappedValue.thinkingLevels ?? [])
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func thinkingPicker(_ draft: Binding<AgentSettings>, levels: [String]) -> some View {
+        let current = draft.wrappedValue.thinkingLevel ?? "off"
+        let options = levels.filter { $0 != "off" }
+        let toggle = draft.wrappedValue.provider == .ollama && levels == ["off", "medium"]
+
+        if !options.isEmpty || current != "off" {
+            Picker("Thinking", selection: Binding {
+                draft.wrappedValue.thinkingLevel ?? "off"
+            } set: { level in
+                draft.wrappedValue.thinkingLevel = level
+            }) {
+                Text(levels.isEmpty || levels.contains("off") ? "Off" : "Model Default").tag("off")
+                ForEach(options, id: \.self) { level in
+                    Text(toggle ? "On" : level == "xhigh" ? "Extra High" : level.capitalized)
+                }
+                if current != "off" && !options.contains(current) {
+                    Text("Unavailable").tag(current).disabled(true)
                 }
             }
         }

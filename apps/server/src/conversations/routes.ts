@@ -233,25 +233,40 @@ async function handleSettings(
   sendJson(response, 200, await conversations.settings(id, change));
 }
 
+const settingsFields = new Set([
+  "tint",
+  "provider",
+  "model",
+  "thinkingLevel",
+]);
+
+function isTint(value: unknown): value is number | null {
+  return (
+    value === null ||
+    (typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 0xffffff)
+  );
+}
+
 function settingsChange(body: unknown): SettingsChange {
-  const invalid = new HttpError(400, "invalid_settings", "Set tint or a provider and model pair");
+  const invalid = new HttpError(
+    400,
+    "invalid_settings",
+    "Set tint, thinking level, or a provider and model pair",
+  );
   if (!body || typeof body !== "object" || Array.isArray(body)) throw invalid;
 
   const change: SettingsChange = {};
   const keys = Object.keys(body);
-  if (!keys.length || keys.some((key) => key !== "tint" && key !== "provider" && key !== "model")) {
-    throw invalid;
-  }
+  if (!keys.length || keys.some((key) => !settingsFields.has(key))) throw invalid;
 
   if ("tint" in body) {
-    const tint = body.tint;
-    if (
-      tint !== null &&
-      (typeof tint !== "number" || !Number.isInteger(tint) || tint < 0 || tint > 0xffffff)
-    ) {
-      throw invalid;
-    }
-    change.tint = tint;
+    if (!isTint(body.tint)) throw invalid;
+    change.tint = body.tint;
+  }
+
+  if ("thinkingLevel" in body) {
+    if (typeof body.thinkingLevel !== "string") throw invalid;
+    change.thinkingLevel = body.thinkingLevel;
   }
 
   if ("provider" in body || "model" in body) {

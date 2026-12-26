@@ -257,11 +257,19 @@ test("concurrent last-chat deletes replace root once and never restore an earlie
   }
 });
 
-function holdReplies(partial = false) {
+function holdReplies(partial = false, levels: Record<string, unknown[]> = {}) {
   const calls: string[] = [];
   const release = Promise.withResolvers<void>();
   globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
+    if (request.url.endsWith("/api/show")) {
+      const { model } = await request.json();
+      return Response.json({
+        thinking: {
+          values: levels[model],
+        },
+      });
+    }
     calls.push(await request.text());
     request.signal.throwIfAborted();
     const event = JSON.stringify({
@@ -1059,6 +1067,7 @@ test("settings require authentication and reject unknown fields, malformed color
   const original = await settings(id);
   expect(original).toEqual({
     ...local,
+    thinkingLevel: "off",
     models: [
       local,
       secondLocal,
@@ -1160,6 +1169,7 @@ test("settings require authentication and reject unknown fields, malformed color
 });
 
 test("tint changes reach other regular and Nerd Mode clients without exposing the model catalog", async () => {
+  holdReplies().release();
   await start([
     extraLocal,
   ]);
@@ -1188,6 +1198,7 @@ test("tint changes reach other regular and Nerd Mode clients without exposing th
     );
     expect(response).toEqual({
       ...secondLocal,
+      thinkingLevel: "off",
       tint,
       models: [
         local,
@@ -1253,6 +1264,7 @@ test("agent model and tint survive restarts, concurrent edits, creation retries 
   const selected = await settings(id);
   expect(selected).toEqual({
     ...secondLocal,
+    thinkingLevel: "off",
     tint: 123,
     models: [
       local,
@@ -1261,6 +1273,7 @@ test("agent model and tint survive restarts, concurrent edits, creation retries 
   });
   expect(await settings(chief)).toEqual({
     ...local,
+    thinkingLevel: "off",
     tint: null,
     models: [
       local,
@@ -1319,6 +1332,161 @@ test("agent model and tint survive restarts, concurrent edits, creation retries 
     model: "new",
   });
 });
+
+test("thinking choices follow Ollama metadata and Pi saves the level for only that agent", async () => {
+  const stub = holdReplies(false, {
+    example: [
+      false,
+      "medium",
+      "xhigh",
+      "unknown",
+      "low",
+    ],
+    [secondLocal.model]: [
+      false,
+      true,
+    ],
+  });
+  stub.release();
+  await start([
+    extraLocal,
+  ]);
+  const [{ id }] = await list();
+  const other = await create();
+  const initial = await settings(id);
+  expect(initial.thinkingLevel).toBe("off");
+  expect(initial.models.map((entry: { thinkingLevels: string[] }) => entry.thinkingLevels)).toEqual(
+    [
+      [
+        "off",
+        "low",
+        "medium",
+        "xhigh",
+      ],
+      [
+        "off",
+        "medium",
+      ],
+    ],
+  );
+
+  for (const thinkingLevel of [
+    null,
+    true,
+    "high",
+    "unknown",
+    "max",
+    "",
+  ]) {
+    const rejected = await request(`/${id}/settings`, "PATCH", {
+      thinkingLevel,
+      tint: 5,
+    });
+    expect(rejected.status).toBe(400);
+  }
+  expect(await settings(id)).toEqual(initial);
+  await settings(id, {
+    thinkingLevel: "xhigh",
+  });
+  await settings(id, {
+    tint: 7,
+  });
+  await server.close();
+  await start([
+    extraLocal,
+  ]);
+
+  expect((await settings(other.id)).thinkingLevel).toBe("off");
+  expect((await settings(id)).thinkingLevel).toBe("xhigh");
+  expect((await message(id, "Question", randomUUID())).status).toBe(202);
+  await completed(id, 2);
+  expect(JSON.parse(stub.calls[0]).reasoning_effort).toBe("xhigh");
+
+  expect(
+    (
+      await request(`/${id}/settings`, "PATCH", {
+        ...secondLocal,
+        thinkingLevel: "low",
+      })
+    ).status,
+  ).toBe(400);
+  expect((await settings(id)).thinkingLevel).toBe("xhigh");
+  expect((await settings(id, secondLocal)).thinkingLevel).toBe("off");
+  await message(id, "Next", randomUUID());
+  await completed(id, 4);
+  expect(JSON.parse(stub.calls[1]).reasoning_effort).toBe("none");
+
+  await settings(id, {
+    thinkingLevel: "medium",
+  });
+  await message(id, "Next", randomUUID());
+  await completed(id, 6);
+  expect(JSON.parse(stub.calls[2]).reasoning_effort).toBe("medium");
+});
+
+test("thinking edits cannot interrupt a reply and missing metadata does not erase a saved level", async () => {
+  const levels = {
+    example: [
+      false,
+      "low",
+    ],
+  };
+  const stub = holdReplies(false, levels);
+  await start();
+  const [{ id }] = await list();
+  await settings(id, {
+    thinkingLevel: "low",
+  });
+  try {
+    await message(id, "Busy", randomUUID());
+    expect(
+      (
+        await request(`/${id}/settings`, "PATCH", {
+          thinkingLevel: "off",
+          tint: 12,
+        })
+      ).status,
+    ).toBe(409);
+  } finally {
+    stub.release();
+  }
+  await completed(id, 2);
+  levels.example = [];
+  expect(await settings(id)).toMatchObject({
+    thinkingLevel: "low",
+    tint: null,
+    models: [
+      local,
+    ],
+  });
+  expect(
+    (
+      await settings(id, {
+        thinkingLevel: "off",
+      })
+    ).thinkingLevel,
+  ).toBe("off");
+});
+
+test("OpenAI uses Pi's model levels and sends the selected effort only to the approved model", () =>
+  withTestKey(async () => {
+    const calls: Request[] = [];
+    globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push(new Request(input, init));
+      return openAIReply();
+    }, http);
+    await start([], "gpt-5.2");
+    const [{ id }] = await list();
+    const initial = await settings(id);
+    expect(initial.models[0].thinkingLevels).toContain("high");
+    expect(calls.length).toBe(0);
+    await settings(id, {
+      thinkingLevel: "high",
+    });
+    await message(id, "Question", randomUUID());
+    await completed(id, 2);
+    expect((await calls[0].json()).reasoning.effort).toBe("high");
+  }));
 
 test("a busy agent cannot switch model or partially apply a combined edit, but can change tint and steer", async () => {
   const model = holdReplies();
@@ -1438,6 +1606,7 @@ test("only the selected approved provider gets the next request and only OpenAI 
     const calls: Request[] = [];
     globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
       const request = new Request(input, init);
+      if (request.url.endsWith("/api/show")) return ollama(request);
       calls.push(request.clone());
       return request.url.endsWith("/responses") ? openAIReply() : ollama(request);
     }, http);
@@ -1466,6 +1635,7 @@ test("only the selected approved provider gets the next request and only OpenAI 
     ).toBe(400);
     expect(await settings(id, cloud)).toEqual({
       ...cloud,
+      thinkingLevel: "off",
       tint: null,
       models: [
         local,
@@ -1518,6 +1688,7 @@ test("a removed local model blocks new work until an explicit selection, never f
     );
     expect(await settings(id)).toEqual({
       ...secondLocal,
+      thinkingLevel: "off",
       tint: 10,
       models: [
         cloud,

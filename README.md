@@ -72,7 +72,9 @@ Tap **+** to take a photo, select photos, or choose files. You can send up to fo
 
 Swipe left on an agent to **Rename** or **Delete** it. Wait for any reply to finish before deleting. Deletion removes the agent from Clef on all devices. The server keeps its history and files. If you delete the last agent, Clef creates a new Chief with an empty history and blank instructions.
 
-Tap the agent’s name or avatar above the conversation to open **Agent Settings**. Choose a provider and model, edit the instructions, or pick a color for the avatar and your outgoing bubbles. Agent settings are saved on the server and apply across devices. App controls use standard iOS colors.
+Tap the agent’s name or avatar above the conversation to open **Agent Settings**. Choose a provider and model, adjust **Thinking** if the model supports it, edit the instructions, or pick a color for the avatar and your outgoing bubbles. Agent settings are saved on the server and apply across devices. App controls use standard iOS colors.
+
+Thinking can take longer and use more tokens. Clef shows the choices available for the selected model. It starts with **Off** where possible, or **Model Default** if the model requires reasoning. When switching models, choose a level for the new model or leave it at the starting value.
 
 Changing models keeps the conversation. The next request sends the conversation context, including any attachments in it, and instructions to the selected provider. Wait until the agent finishes replying before changing models.
 
@@ -158,4 +160,4 @@ Every request requires `Authorization: Bearer <token>`. Check the server with `G
 10. `PUT /v1/notifications` accepts `{"installation":"<UUID>","handle":"<encrypted handle>"}`. The optional `previewKey` is a 32-byte key in Base64. Send it only to your Clef server. Set `handle` to `null` to stop notifications for that installation.
 11. `GET /v1/conversations/:id/custom-instructions` returns `{"text":""}` if no instructions exist. Send `PUT /v1/conversations/:id/custom-instructions` with only `{"text":"Use short paragraphs."}` to replace them or `{"text":""}` to clear them. The response contains the saved text.
 12. `POST /v1/conversations/:id/greeting` accepts `{"utcOffsetMinutes":-300}`. It returns 204 for a submitted greeting or a chat that already has entries.
-13. `GET /v1/conversations/:id/settings` returns `provider`, `model`, the available `models` (provider and model pairs), and `tint` (a 24-bit RGB integer or `null` for the default). Use `PATCH` on the same path to change the tint, select a provider and model together, or both. Model changes return 409 while the agent is busy.
+13. `GET /v1/conversations/:id/settings` returns `provider`, `model`, `thinkingLevel`, the available `models`, and `tint` (a 24-bit RGB integer or `null` for the default). Each model entry has a provider and model ID, plus `thinkingLevels` when available. Use `PATCH` to change the tint, the provider and model together, or the thinking level. Use an offered level or `"off"` to reset. For on/off Ollama models, Pi’s `"medium"` means on. A model switch resets the level unless the request specifies one. Model and thinking changes return 409 while busy.

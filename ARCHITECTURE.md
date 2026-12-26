@@ -139,7 +139,7 @@ POST   /v1/conversations/:id/stop
 GET    /v1/conversations/:id/events
 ```
 
-A new server creates an agent named Chief. Pi Durable stores one conversation for each agent. Each agent starts with the default model. The server accepts a different model only from the configured list. A model change keeps the conversation and instructions. A session document stores their names and creation keys. Only a rename request changes a name. An empty, idle conversation has `canGreet: true` in its snapshot. The app requests a greeting when it opens this conversation.
+A new server creates an agent named Chief. Pi Durable stores one conversation for each agent. Each agent starts with the default model. The server accepts a different model only from the configured list. A model change keeps the conversation and instructions. Pi Durable stores the thinking level with the agent. The server gets supported levels from Pi. For local models, it limits the choices to the values that Ollama reports at `/api/show`. This request sends only the configured model ID. A session document stores their names and creation keys. Only a rename request changes a name. An empty, idle conversation has `canGreet: true` in its snapshot. The app requests a greeting when it opens this conversation.
 
 The server submits a hidden user message with the date, time, UTC offset, and `<%GREET_ME%>` signal. It adds system instructions for a short greeting and blocks tools for this turn. Pi Durable retains the user message and the answer. The app receives the answer and can request usage data. The user can still send the same text as a visible message. Sending a message interrupts an unfinished greeting.
 
