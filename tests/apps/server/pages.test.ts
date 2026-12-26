@@ -95,3 +95,9 @@ test("bounds redirects, response size and output and reports unsuccessful reads"
   expect(read("missing")).toContain("HTTP 404");
   expect(read("block")).toContain("Page blocked");
 });
+
+test("the model page reader cannot return photo bytes", () => {
+  expect(web('return await tools.read({url:"https://news.example.com/river.jpg"})')).toContain(
+    "Expected an HTML or text page",
+  );
+});

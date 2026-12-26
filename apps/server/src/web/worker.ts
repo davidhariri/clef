@@ -4,7 +4,7 @@ import {
   InlineCodemodeSandbox,
   loadQuickJSWasm,
 } from "@earendil-works/pi-codemode";
-import { download, searchRequest } from "./download.ts";
+import { download, downloadPhoto, searchRequest } from "./download.ts";
 import { searchPages } from "./search.ts";
 
 const maximumOutput = 12_000;
@@ -84,5 +84,13 @@ async function run(code: string) {
 }
 
 const input = JSON.parse(readFileSync(0, "utf8"));
-const result = await run(input.code);
-process.stdout.write(result.slice(0, maximumOutput));
+if (typeof input.photo === "string") {
+  try {
+    process.stdout.write(await downloadPhoto(input.photo));
+  } catch {
+    process.exitCode = 1;
+  }
+} else {
+  const result = await run(input.code);
+  process.stdout.write(result.slice(0, maximumOutput));
+}

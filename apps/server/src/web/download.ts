@@ -2,6 +2,7 @@ import dns from "node:dns/promises";
 import { isIP } from "node:net";
 import ipaddr from "ipaddr.js";
 
+export const photoLimit = 1024 * 1024;
 const connect = globalThis.fetch;
 let remaining = 3;
 
@@ -80,6 +81,52 @@ async function request(page: URL, signal: AbortSignal, searchBody?: string) {
   return connect(target, options);
 }
 
+async function* readChunks(body: ReadableStream<Uint8Array>, limit: number) {
+  const reader = body.getReader();
+  let bytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+
+      bytes += value.byteLength;
+      if (bytes > limit) {
+        throw new Error("Page too large. Try another source.");
+      }
+
+      yield value;
+    }
+  } finally {
+    await reader.cancel();
+  }
+}
+
+export async function downloadPhoto(url: string) {
+  const response = await request(publicPage(url), AbortSignal.timeout(10_000));
+  const type = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
+  const encoding = response.headers.get("content-encoding");
+  if (
+    response.status !== 200 ||
+    !response.body ||
+    type !== "image/jpeg" ||
+    (encoding && encoding !== "identity") ||
+    Number(response.headers.get("content-length")) > photoLimit
+  ) {
+    await response.body?.cancel();
+    throw new Error("Expected a direct JPEG photo");
+  }
+
+  const bytes = Buffer.allocUnsafe(photoLimit);
+  let size = 0;
+  for await (const chunk of readChunks(response.body, photoLimit)) {
+    bytes.set(chunk, size);
+    size += chunk.byteLength;
+  }
+  return bytes.subarray(0, size);
+}
+
 async function readBody(response: Response, limit: number, stream = false) {
   if (!response.ok || !response.body) {
     throw new Error(`Page returned HTTP ${response.status}. Try another source.`);
@@ -105,28 +152,12 @@ async function readBody(response: Response, limit: number, stream = false) {
     throw new Error("Expected an HTML or text page");
   }
 
-  const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let text = "";
-  let bytes = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) {
-        break;
-      }
-
-      bytes += value.byteLength;
-      if (bytes > limit) {
-        throw new Error("Page too large. Try another source.");
-      }
-
-      text += decoder.decode(value, {
-        stream: true,
-      });
-    }
-  } finally {
-    await reader.cancel();
+  for await (const chunk of readChunks(response.body, limit)) {
+    text += decoder.decode(chunk, {
+      stream: true,
+    });
   }
 
   text += decoder.decode();

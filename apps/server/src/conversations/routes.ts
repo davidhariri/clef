@@ -2,7 +2,7 @@ import { once } from "node:events";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { HttpError, readJson, sendEmpty, sendJson } from "../http/index.ts";
 import { installationID } from "../notifications/index.ts";
-import { fileContent } from "./attachments.ts";
+import { boundedJPEG, fileContent } from "./attachments.ts";
 import type { SettingsChange } from "./catalog.ts";
 import { consultationInput } from "./consultations.ts";
 import { messageId } from "./message-target.ts";
@@ -16,6 +16,7 @@ const conversationPath =
   /^\/v1\/conversations\/([1-9]\d*)(?:\/(messages|consultations|greeting|stop|events|settings|images))?$/;
 const attachmentPath =
   /^\/v1\/conversations\/([1-9]\d*)\/messages\/([1-9]\d*)\/attachments\/([0-3])$/;
+const photoPath = /^\/v1\/conversations\/([1-9]\d*)\/messages\/([1-9]\d*)\/photos\/([0-4])$/;
 const maximumUploadBytes = 6 * 1024 * 1024;
 const reactionPath = /^\/v1\/conversations\/([1-9]\d*)\/messages\/([^/]+)\/reaction$/;
 const maximumMessageCharacters = 32_000;
@@ -44,6 +45,12 @@ export async function handleConversationRequest(
   const routine = /^\/v1\/conversations\/([1-9]\d*)\/routines(?:\/([^/]+))?$/.exec(path);
   if (routine?.[1]) {
     await handleRoutineRequest(conversations.routines, routine[1], routine[2], request, response);
+    return true;
+  }
+
+  const photo = photoPath.exec(path);
+  if (photo?.[1] && photo[2] && photo[3]) {
+    await handlePhoto(conversations, photo[1], photo[2], Number(photo[3]), request, response);
     return true;
   }
 
@@ -195,6 +202,54 @@ async function handleMessage(
   });
 }
 
+function sendJPEG(response: ServerResponse, bytes: Buffer) {
+  response.writeHead(200, {
+    "content-type": "image/jpeg",
+    "content-length": bytes.length,
+    "x-content-type-options": "nosniff",
+  });
+  response.end(bytes);
+}
+
+async function handlePhoto(
+  conversations: Conversations,
+  id: string,
+  entry: string,
+  index: number,
+  request: IncomingMessage,
+  response: ServerResponse,
+) {
+  response.setHeader("cache-control", "private, no-store");
+  if (request.method !== "POST")
+    throw new HttpError(405, "method_not_allowed", "Method is not allowed");
+
+  const host = request.headers["x-clef-photo-host"];
+  if (
+    typeof host !== "string" ||
+    request.url?.includes("?") ||
+    request.headers["transfer-encoding"] ||
+    (request.headers["content-length"] ?? "0") !== "0"
+  )
+    throw new HttpError(400, "invalid_photo", "Confirm the photo host without a request body");
+
+  const controller = new AbortController();
+  response.once("close", () => controller.abort());
+  const bytes = await conversations.web.photo(async () => {
+    const chat = await conversations.get(id, false);
+    const row = chat?.messages.find((message) => message.id === entry);
+    const url =
+      row?.role === "assistant" && row.state === "complete"
+        ? row.rich?.links?.[index]?.imageUrl
+        : undefined;
+    if (!url || new URL(url).hostname !== host)
+      throw new HttpError(404, "not_found", "Photo was not found");
+    return url;
+  }, controller.signal);
+  if (!boundedJPEG(bytes)) throw new HttpError(502, "photo_unavailable", "Photo unavailable");
+
+  sendJPEG(response, bytes);
+}
+
 async function handleImage(
   conversations: Conversations,
   id: string,
@@ -226,12 +281,7 @@ async function handleImage(
     throw new HttpError(400, "invalid_image", "Confirm the image cost and supply a prompt");
 
   const bytes = await conversations.generateImage(id, key, body.prompt.trim(), controller.signal);
-  response.writeHead(200, {
-    "content-type": "image/jpeg",
-    "content-length": bytes.length,
-    "x-content-type-options": "nosniff",
-  });
-  response.end(bytes);
+  sendJPEG(response, bytes);
 }
 
 async function handleDetails(

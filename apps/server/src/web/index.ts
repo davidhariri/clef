@@ -8,7 +8,7 @@ import {
   section,
 } from "@earendil-works/pi-durable";
 import { HttpError, readJson, sendJson } from "../http/index.ts";
-import { codeMode } from "./codemode.ts";
+import { codeMode, runWebTask } from "./codemode.ts";
 
 const permissions = defineDoc<{
   internet: boolean;
@@ -63,6 +63,25 @@ export async function openWeb(harness: Harness, registry: Registry) {
     get: () => ({
       internet: enabled,
     }),
+    async photo(source: () => Promise<string>, signal: AbortSignal) {
+      const denied = new HttpError(403, "internet_disabled", "Internet access is off");
+      if (!enabled) throw denied;
+
+      const permission = active.signal;
+      const url = await source();
+      const activeRequest = AbortSignal.any([
+        permission,
+        signal,
+      ]);
+      try {
+        const bytes = await runWebTask("photo", url, activeRequest);
+        activeRequest.throwIfAborted();
+        return bytes;
+      } catch {
+        if (permission.aborted) throw denied;
+        throw new HttpError(502, "photo_unavailable", "Photo unavailable");
+      }
+    },
     async set(internet: boolean) {
       await harness.commit(async (tx) => {
         const draft = await tx.doc(permissions);

@@ -1,18 +1,23 @@
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { defineTool } from "@earendil-works/pi-durable";
+import { photoLimit } from "./download.ts";
 
 const worker = fileURLToPath(new URL("./worker.ts", import.meta.url));
 let running = 0;
 
-function execute(code: string, signal: AbortSignal): Promise<string> {
+export function runWebTask(
+  task: "code" | "photo",
+  value: string,
+  signal: AbortSignal,
+): Promise<Buffer> {
   signal.throwIfAborted();
   if (running >= 3) {
     throw new Error("Internet access is busy. Try again later.");
   }
 
   running++;
-  return new Promise<string>((resolve, reject) => {
+  return new Promise<Buffer>((resolve, reject) => {
     const child = execFile(
       process.execPath,
       [
@@ -24,12 +29,13 @@ function execute(code: string, signal: AbortSignal): Promise<string> {
         signal,
         timeout: 18_000,
         killSignal: "SIGKILL",
-        maxBuffer: 65_536,
+        encoding: "buffer",
+        maxBuffer: task === "photo" ? photoLimit : 65_536,
       },
       (error, output) => {
-        if (error?.code === 1 && output) {
-          reject(new Error(output));
-        } else if (error || !output) {
+        if (error?.code === 1 && output?.length && task === "code") {
+          reject(new Error(output.toString()));
+        } else if (error || !output?.length) {
           reject(new Error("Web request stopped or timed out"));
         } else {
           resolve(output);
@@ -39,7 +45,7 @@ function execute(code: string, signal: AbortSignal): Promise<string> {
 
     child.stdin?.end(
       JSON.stringify({
-        code,
+        [task]: value,
       }),
     );
   }).finally(() => {
@@ -80,13 +86,13 @@ export function codeMode(permission: AbortSignal) {
             context.abortSignal,
           ])
         : permission;
-      const output = await execute(input.code, signal);
+      const output = await runWebTask("code", input.code, signal);
 
       return {
         content: [
           {
             type: "text",
-            text: output,
+            text: output.toString(),
           },
         ],
       };

@@ -341,7 +341,7 @@ struct ChatView: View {
                    api: api, highlighted: message.displayID == highlighted, origin: composerMotion.departures[message.displayID])
 
             if let rich = message.rich, message.role == "assistant", message.state == "complete" {
-                RichReplyView(reply: rich, draft: draft)
+                RichReplyView(reply: rich, draft: draft, entry: message.id, api: api)
                     .padding(.trailing, bubbleGutter)
             }
 

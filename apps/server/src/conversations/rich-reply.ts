@@ -2,6 +2,7 @@ import { defineExtension, defineTool } from "@earendil-works/pi-durable";
 
 type ReplyLink = {
   url: string;
+  imageUrl?: string;
   title: string;
   description: string;
 };
@@ -48,11 +49,21 @@ function publicLink(value: unknown): value is string {
   );
 }
 
+function publicPhoto(value: unknown) {
+  return (
+    publicLink(value) &&
+    !/[?#]/.test(value) &&
+    /\.jpe?g$/i.test(value) &&
+    URL.parse(value)?.href === value
+  );
+}
+
 function replyLink(value: unknown): value is ReplyLink {
   return (
     !!value &&
     typeof value === "object" &&
-    Object.keys(value).length === 3 &&
+    Object.keys(value).length === ("imageUrl" in value ? 4 : 3) &&
+    (!("imageUrl" in value) || publicPhoto(value.imageUrl)) &&
     "title" in value &&
     label(value.title, titleLength) &&
     "description" in value &&
@@ -125,6 +136,11 @@ export const richReplyTool = defineTool({
           type: "object",
           properties: {
             url: text(urlLength),
+            imageUrl: {
+              ...text(urlLength),
+              description:
+                "Optional direct public HTTPS .jpg or .jpeg from the user or source, without query or fragment. Never guess. Only the user can load it.",
+            },
             title: text(titleLength),
             description: text(descriptionLength),
           },

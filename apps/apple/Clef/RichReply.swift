@@ -3,17 +3,27 @@ import Foundation
 struct RichReply: Decodable, Equatable, Sendable {
     struct Link: Decodable, Equatable, Sendable {
         let url: URL
+        let imageUrl: URL?
         let title: String
         let description: String
 
         var host: String { url.host(percentEncoded: true) ?? "" }
 
+        var photoHost: String? {
+            guard let imageUrl, Self.supported(imageUrl), imageUrl.query == nil, imageUrl.fragment == nil,
+                  ["jpg", "jpeg"].contains(imageUrl.pathExtension.lowercased()) else { return nil }
+            return imageUrl.host(percentEncoded: true)?.lowercased()
+        }
+
         var supported: Bool {
+            Self.supported(url) && RichReply.label(title, limit: 80) && RichReply.label(description, limit: 160)
+        }
+
+        private static func supported(_ url: URL) -> Bool {
             guard url.absoluteString.utf16.count <= 2048, url.scheme?.lowercased() == "https",
                   url.user == nil, url.password == nil, url.port == nil,
-                  RichReply.label(title, limit: 80), RichReply.label(description, limit: 160) else { return false }
+                  let domain = url.host(percentEncoded: true)?.lowercased() else { return false }
 
-            let domain = host.lowercased()
             return domain.utf8.count <= 253
                 && domain.wholeMatch(of: /(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}/) != nil
                 && domain.firstMatch(of: /(?:^|\.)(?:localhost|local|internal|home|lan|arpa|onion|test|example|invalid|ts\.net)$/) == nil

@@ -1,4 +1,5 @@
 import dns from "node:dns/promises";
+import { jpeg } from "./jpeg.ts";
 
 const address = "93.184.216.34";
 Object.assign(dns, {
@@ -134,6 +135,38 @@ globalThis.fetch = Object.assign(
       }
 
       return search(params.arguments.query);
+    }
+
+    if (input.pathname.endsWith(".jpg")) {
+      const headers = new Headers(options.headers);
+      if (headers.has("authorization") || headers.has("cookie") || headers.has("referer"))
+        throw new Error("Unexpected credentials");
+
+      const bytes = Buffer.from(jpeg, "base64");
+      const photo = {
+        headers: {
+          "content-type": "image/jpeg",
+        },
+      };
+      switch (input.pathname) {
+        case "/river.jpg":
+          return new Response(bytes, photo);
+        case "/redirect.jpg":
+          return Response.redirect("https://news.example.com/river.jpg");
+        case "/large.jpg":
+          return new Response(Buffer.alloc(1024 * 1024 + 1), photo);
+        case "/invalid.jpg":
+          return new Response("not a photo", photo);
+        case "/wrong.jpg":
+          return new Response(bytes, {
+            headers: {
+              "content-type": "text/plain",
+            },
+          });
+        case "/slow.jpg":
+          await Bun.sleep(5000);
+          return new Response(bytes, photo);
+      }
     }
 
     switch (input.pathname) {

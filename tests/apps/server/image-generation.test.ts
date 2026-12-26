@@ -4,6 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type RunningServer, startServer } from "../../../apps/server/src/index.ts";
+import { jpeg } from "./fixtures/jpeg.ts";
 
 const http = globalThis.fetch;
 const saved = process.env.OPENAI_API_KEY;
@@ -16,8 +17,6 @@ const body = {
   model,
   confirmCost: true,
 };
-const jpeg =
-  "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAAA//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AJ//Z";
 const calls: Request[] = [];
 let directory: string;
 let server: RunningServer;

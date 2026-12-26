@@ -1,10 +1,12 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import * as childProcess from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ConversationSnapshot } from "../../../apps/server/src/conversations/index.ts";
 import { type RunningServer, startServer } from "../../../apps/server/src/index.ts";
+import { jpeg } from "./fixtures/jpeg.ts";
 
 const http = globalThis.fetch;
 const token = randomUUID();
@@ -282,6 +284,22 @@ test("rich replies reject unsafe or excessive input before it reaches the transc
     card({
       image: link.url,
     }),
+    ...[
+      "https://example.org/page",
+      "https://example.org/file.svg",
+      "https://example.org/file.jpg?token=example",
+      "https://example.org/file.jpg#river",
+      "http://example.org/file.jpg",
+      "https://user@example.org/file.jpg",
+      "https://127.0.0.1/file.jpg",
+      "https://a.local/file.jpg",
+      "https://example.org:8443/file.jpg",
+      "https://example.org/../file.jpg",
+    ].map((imageUrl) =>
+      card({
+        imageUrl,
+      }),
+    ),
     card({
       title: "",
     }),
@@ -314,4 +332,160 @@ test("rich replies reject unsafe or excessive input before it reaches the transc
     expect(requests.at(-1)?.messages.at(-1)?.content).toContain("Use distinct");
   }
   expect(JSON.stringify(await snapshot("?nerd=1&tools=paired"))).not.toContain("rich_reply");
+});
+
+function offlineWorker() {
+  const exec = childProcess.execFile;
+  return spyOn(childProcess, "execFile").mockImplementation((file, args, options, callback) =>
+    exec(
+      file,
+      [
+        "--preload",
+        "./tests/apps/server/fixtures/pages.ts",
+        ...args,
+      ],
+      options,
+      callback,
+    ),
+  );
+}
+
+async function permission(internet: boolean) {
+  const response = await http(new URL("/v1/permissions", server.url), {
+    method: "PATCH",
+    headers: {
+      authorization: `Bearer ${token}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      internet,
+    }),
+  });
+  expect(response.status).toBe(200);
+}
+
+const host = "news.example.com";
+
+function load(path: string, photoHost = host, body?: string) {
+  return http(new URL(path, server.url), {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${token}`,
+      "x-clef-photo-host": photoHost,
+    },
+    body,
+  });
+}
+
+async function illustrated(...photos: string[]) {
+  const links = photos.map((imageUrl, index) => ({
+    ...link,
+    url: `${link.url}${index}`,
+    imageUrl,
+  }));
+  responses.push(
+    tool({
+      links,
+    }),
+    answer("By the river"),
+  );
+  await send();
+  const result = await completed();
+  const saved = result.messages.at(-1);
+  expect(saved).toMatchObject({
+    rich: {
+      links,
+    },
+  });
+  return `${chat}/messages/${saved?.id}/photos/`;
+}
+
+test("only a confirmed photo on a saved answer can reach the worker", async () => {
+  const worker = offlineWorker();
+  try {
+    const path = `${await illustrated(`https://${host}/river.jpg`)}0`;
+    expect((await http(new URL(path, server.url))).status).toBe(401);
+    expect((await load(path)).status).toBe(403);
+    await permission(true);
+    expect(
+      (
+        await http(new URL(path, server.url), {
+          headers: {
+            authorization: `Bearer ${token}`,
+          },
+        })
+      ).status,
+    ).toBe(405);
+    expect((await load(`${path}?url=other`)).status).toBe(400);
+    expect((await load(path, host, "{}")).status).toBe(400);
+    expect((await load(path, "other.example.org")).status).toBe(404);
+    expect((await load(path.replace(/0$/, "1"))).status).toBe(404);
+    expect((await load(path.replace(chat, "/v1/conversations/2"))).status).toBe(404);
+    expect(
+      (await load(`${chat}/messages/${(await snapshot()).messages[0]?.id}/photos/0`)).status,
+    ).toBe(404);
+    expect(worker).not.toHaveBeenCalled();
+
+    const before = await snapshot("?nerd=1");
+    const result = await load(path);
+    expect(result.status).toBe(200);
+    expect(result.headers.get("cache-control")).toContain("no-store");
+    expect(result.headers.get("content-type")).toBe("image/jpeg");
+    expect(Buffer.from(await result.arrayBuffer()).toString("base64")).toBe(jpeg);
+    expect(worker).toHaveBeenCalledTimes(1);
+    expect(await snapshot("?nerd=1")).toEqual(before);
+    responses.push(answer("Done"));
+    await send();
+    await completed();
+    expect(JSON.stringify(requests)).not.toContain(jpeg);
+    expect(worker).toHaveBeenCalledTimes(1);
+  } finally {
+    worker.mockRestore();
+  }
+});
+
+test("photos refuse redirects, mixed addresses, incorrect MIME, malformed and oversized JPEGs", async () => {
+  const worker = offlineWorker();
+  try {
+    await permission(true);
+    const path = await illustrated(
+      "https://private.example.com/river.jpg",
+      ...[
+        "redirect",
+        "wrong",
+        "invalid",
+        "large",
+      ].map((name) => `https://${host}/${name}.jpg`),
+    );
+    for (let index = 0; index < 5; index++) {
+      const result = await load(path + index, index === 0 ? "private.example.com" : host);
+      expect(result.status).toBe(502);
+      expect((await result.json()).error).toBe("photo_unavailable");
+    }
+  } finally {
+    worker.mockRestore();
+  }
+});
+
+test("revoking Internet access stops all in-flight photo workers", async () => {
+  const worker = offlineWorker();
+  try {
+    await permission(true);
+    const path = `${await illustrated(`https://${host}/slow.jpg`)}0`;
+    const pending = Array.from(
+      {
+        length: 3,
+      },
+      () => load(path),
+    );
+    for (let i = 0; i < 100 && worker.mock.calls.length < 3; i++) await Bun.sleep(10);
+    expect(worker).toHaveBeenCalledTimes(3);
+    expect((await load(path)).status).toBe(502);
+    await permission(false);
+    for (const response of await Promise.all(pending)) expect(response.status).toBe(403);
+    expect((await load(path)).status).toBe(403);
+    expect(worker).toHaveBeenCalledTimes(3);
+  } finally {
+    worker.mockRestore();
+  }
 });
