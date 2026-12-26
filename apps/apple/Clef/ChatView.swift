@@ -188,8 +188,11 @@ struct ChatView: View {
                     }
                 }
                 .sheet(item: $activityDetail) { detail in
-                    if let message = messages.first(where: { $0.id == detail.id }) {
-                        ActivitySheet(title: detail.title, message: message)
+                    if let row = TranscriptRow.make(messages).first(where: { $0.id == detail.id }) {
+                        switch row {
+                        case .message(let message, _): ActivitySheet(messages: [message])
+                        case .activity(let group, _): ActivitySheet(messages: group.messages)
+                        }
                     }
                 }
         }
@@ -356,12 +359,13 @@ struct ChatView: View {
     }
 
     private func history(_ rows: [Snapshot.Message], receipt: Snapshot.Message?, bottom: CGFloat) -> some View {
-        let split = min(messages.count, historyCount)
+        let presented = TranscriptRow.make(rows)
+        let split = presented.firstIndex { $0.end > historyCount } ?? presented.count
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 10) {
-                transcriptRows(rows.prefix(split), receipt: receipt)
+                transcriptRows(presented.prefix(split), receipt: receipt)
                 VStack(alignment: .leading, spacing: 10) {
-                    transcriptRows(rows.dropFirst(split), receipt: receipt)
+                    transcriptRows(presented.dropFirst(split), receipt: receipt)
 
                     if responding, rows.last(where: \.isChat)?.role != "assistant" {
                         Color.clear.frame(height: minimumReplyHeight)
@@ -398,13 +402,18 @@ struct ChatView: View {
         .scrollDismissesKeyboard(.interactively)
     }
 
-    private func transcriptRows(_ rows: ArraySlice<Snapshot.Message>, receipt: Snapshot.Message?) -> some View {
-        ForEach(rows, id: \.displayID) { message in
-            if message.isChat {
-                chatRow(message, showReceipt: message.displayID == receipt?.displayID)
-                    .transition(message.id == openingReply ? .replyExpansion : .identity)
-            } else {
-                ActivityRow(message: message) { activityDetail = $0 }
+    private func transcriptRows(_ rows: ArraySlice<TranscriptRow>, receipt: Snapshot.Message?) -> some View {
+        ForEach(rows) { row in
+            switch row {
+            case .message(let message, _):
+                if message.isChat {
+                    chatRow(message, showReceipt: message.displayID == receipt?.displayID)
+                        .transition(message.id == openingReply ? .replyExpansion : .identity)
+                } else {
+                    ActivityRow(row: row) { activityDetail = $0 }
+                }
+            case .activity:
+                ActivityRow(row: row) { activityDetail = $0 }
             }
         }
     }

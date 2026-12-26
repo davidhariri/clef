@@ -92,9 +92,9 @@ Changing models keeps the conversation. The next request sends the conversation 
 
 Nerd Mode syncs through iCloud on the same Apple Account. You can also use it without iCloud.
 
-**Settings → Advanced → Nerd Mode** is off by default. Turn it on to inspect tool calls, results, and any thinking blocks the model shares. Tap a tool row to switch between **Call** and **Result** in one sheet. **Copy** copies the selected tab. This also works for saved chats and does not turn on model thinking or Internet access.
+**Settings → Advanced → Nerd Mode** is off by default. Turn it on to inspect tool calls, results, and any thinking blocks the model shares. Compact activity rows group consecutive steps and count commands and tool calls. Tap a row to inspect each step, then switch between **Call** and **Result** for a tool. **Copy** copies the selected tab. This also works for saved chats and does not turn on model thinking or Internet access.
 
-Each model call shows total input tokens, output tokens, and the percentage of input read from cache. A yellow **Cache break** means the model reused fewer tokens than on its previous measured call in that chat. A longer prompt can lower the percentage without breaking the cache. A rate of 0% means the provider reported no reused tokens. Matching history alone does not guarantee a cache hit.
+Each model call records total input tokens, output tokens, and the percentage of input read from cache. Stats rows use abbreviated counts; tap for exact counts, output speed, and turn duration when available. Calls within an activity group keep their individual stats in its details. A separate **Cache break** row means the model reused fewer tokens than on its previous measured call in that chat. A longer prompt can lower the percentage without breaking the cache. A rate of 0% means the provider reported no reused tokens. Matching history alone does not guarantee a cache hit.
 
 Nerd Mode also shows when history is being compacted in the background, when a reply must wait for compaction, and when the summary is applied. Pi starts background compaction before the context fills and applies the summary between requests. Compaction can still reduce cache reuse. Ollama may queue the summary and reply if it cannot run both at once.
 
