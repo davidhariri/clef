@@ -24,7 +24,7 @@ On first start, Clef creates `config.env` with default settings. Edit `CLEF_HOST
 
 If you used the previous default directory, stop Clef and set `CLEF_HOME="$HOME/.clef"` to keep your history. To use the new location, move the old directory there while Clef is stopped. Do not overwrite an existing directory.
 
-To use Ollama instead of OpenAI, set `CLEF_MODEL=ollama/<model>` in `config.env`. Replace `<model>` with an installed model name from `ollama list`. Restart Clef. Omit `OPENAI_API_KEY`. Clef connects to Ollama on port `11434` and does not fall back to OpenAI.
+To use Ollama instead of OpenAI, set `CLEF_MODEL=ollama/<model>` in `config.env`. Replace `<model>` with an installed model from `ollama list` that supports tools. Restart Clef. Omit `OPENAI_API_KEY`. Clef connects to Ollama on port `11434` and does not fall back to OpenAI.
 
 To offer additional models, set `CLEF_MODELS` to a comma-separated list in the same format as `CLEF_MODEL`. For example, with `CLEF_MODEL=ollama/llama3.2`, add `CLEF_MODELS=ollama/gemma3` to offer a second installed model. Restart the server after changing the list. The default applies to new agents. Existing agents keep their selection. If you remove a model, select another one for each affected agent before sending more messages. For API billing, specify the OpenAI model ID without a prefix and supply `OPENAI_API_KEY` in the server environment. For a ChatGPT plan, use [Sign in with ChatGPT](#sign-in-with-chatgpt) instead.
 
@@ -70,7 +70,7 @@ Swipe right on a message to reply. Tap a quote to go back to the original. Press
 
 Some replies include choices or a row of links. A choice adds text to your draft without sending it. Tap another to switch, or tap the same one again to undo. Swipe across links to compare sources. For a card with **Load photo**, check the host before you tap. The server needs Internet access. It downloads the photo only on request and does not follow redirects.
 
-To ask another agent, start a message with `@`, select the agent, type your question, and confirm. Check the number if two names match. Both agents must be idle. The other agent gets the question without either chat’s history, files, instructions, or tools. Your current agent uses its answer to reply. The question stays in both chats. If either agent uses OpenAI, the shared text goes to OpenAI.
+Type `@` anywhere in your message and select an agent. In Chief’s chat, “Check with @Research on this” still goes to Chief. Chief decides whether to ask Research. Typing a name without selecting it does not give permission to share. If contacted, the other agent gets the entire message text, not files, quoted messages, history, instructions, or tools. The exchange stays in both chats and can go to OpenAI if either agent uses it.
 
 For a focused second opinion, an agent can also delegate to one temporary helper with the same model. The helper gets the task the agent writes, not a copy of the chat. It has no tools or sidebar entry. Helpers, consultations, and interactive replies can use extra model calls.
 
@@ -119,7 +119,7 @@ With an OpenAI API key and an OpenAI chat model configured, add `gpt-image-2.6-f
 
 ### Secrets
 
-Set `CLEF_PROVIDER_KEY` as described above. In **Settings → Secrets**, enter a collection name, secret name, and value. Connected devices can list names, replace values, and delete entries. This is encrypted storage only. Neither clients nor agents can retrieve saved values through Clef. Keep the originals in a password manager.
+Set `CLEF_PROVIDER_KEY` as described above. In **Settings → Secrets**, enter a collection name, secret name, and value. You can also ask an agent to save a secret. Tap **Add Secret** under its reply and enter the value in the private form, never in chat. This form cannot replace an existing value. The requesting agent can check whether you saved that entry through its form. Connected devices can list names, replace values, and delete entries. This is encrypted storage only. Neither clients nor agents can retrieve saved values through Clef. Keep the originals in a password manager.
 
 ### Custom instructions
 
@@ -131,7 +131,9 @@ You can also send a separate message such as `Remember: Use metric units.`, `Set
 
 ### Routines
 
-Open **Agent Settings → Routines → New Routine**. Choose a message and an interval. Save it, review it, then turn it on. The first run starts after one interval. Runs use the agent’s current model and tools and may incur charges. A busy agent skips the run. After downtime, only one missed run starts per routine.
+Ask the agent what routines it has, or say “Give me a morning brief every day at 7:30.” Tap **Review Routine** under the reply. Check the message, schedule, time zone and any script, then turn it on. A draft is paused. A note in chat does not schedule anything.
+
+You can also use **Agent Settings → Routines → New Routine**. Daily routines follow the clock in the saved time zone, even if you travel. Interval routines first run one interval after you enable them. Runs use the agent’s current model and tools and may incur charges. A busy agent skips the run. After downtime, only one missed run starts per routine.
 
 An optional preflight script can keep a routine quiet. For example, `test -f update.txt` sends the message only if that file exists in the workspace. Exit 0 to send, 1 to skip. Errors, a three-second timeout, or more than 16 KiB of output also skip the message. Clef discards the output. Review the script before enabling it. It has the same access as the local tools below. Never put secrets in it.
 
@@ -205,9 +207,9 @@ Every request requires `Authorization: Bearer <token>`. Check the server with `G
 10. `PUT /v1/notifications` accepts `{"installation":"<UUID>","handle":"<encrypted handle>"}`. The optional `previewKey` is a 32-byte key in Base64. Send it only to your Clef server. Set `handle` to `null` to stop notifications for that installation.
 11. `GET /v1/conversations/:id/custom-instructions` returns `{"text":""}` if no instructions exist. Send `PUT /v1/conversations/:id/custom-instructions` with only `{"text":"Use short paragraphs."}` to replace them or `{"text":""}` to clear them. The response contains the saved text.
 12. `POST /v1/conversations/:id/greeting` accepts `{"utcOffsetMinutes":-300}`. It returns 204 for a submitted greeting or a chat that already has entries.
-13. `GET /v1/conversations/:id/settings` returns `provider`, `model`, `thinkingLevel`, the available `models`, and `tint` (a 24-bit RGB integer or `null` for the default). Each model entry has a provider and model ID, plus `displayName` and `thinkingLevels` when available. Use `PATCH` to change the tint, the provider and model together, or the thinking level. Use an offered level or `"off"` to reset. For on/off Ollama models, Pi’s `"medium"` means on. A model switch resets the level unless the request specifies one. Model and thinking changes return 409 while busy.
-14. `POST /v1/conversations/:id/consultations` accepts `text`, a string `targetId`, optional `utcOffsetMinutes`, and `confirmCloud: true` when sharing with OpenAI. Send the same headers as for messages.
-15. `GET /v1/conversations/:id/routines` lists routines. Use `POST` with a UUID `Idempotency-Key`, `prompt`, `intervalMinutes` (15–10,080), and optional `script`. Use `PATCH` on `…/routines/:uuid` with `enabled` and, to enable a script, `confirmScript: true`. Include `X-Clef-Installation` when enabling for reply alerts. Use `DELETE` to remove it.
-16. `GET /v1/secrets` returns metadata. `POST` accepts `collection`, `name`, and `value`. Use `PUT /v1/secrets/:uuid` with only `value` to replace it. Use the new ID for further changes. Use `DELETE` to remove it.
+13. `GET /v1/conversations/:id/settings` returns `provider`, `model`, `thinkingLevel`, the available `models`, and `tint` (a 24-bit RGB integer or `null` for the default). Each model entry has a provider and model ID, plus `displayName` and `thinkingLevels` when available. `supportsTools: false` marks an incompatible model. Use `PATCH` to change the tint, the provider and model together, or the thinking level. Use an offered level or `"off"` to reset. For on/off Ollama models, Pi’s `"medium"` means on. A model switch resets the level unless the request specifies one. Model and thinking changes return 409 while busy.
+14. For inline mentions, include `mentions` in the ordinary message. Each entry has `id` (string), `name` and `offset` (UTF-16 position of `@` in the original text). Select up to four distinct agents. Include `confirmCloud: true` only with consent to share through OpenAI. For older clients, `POST /v1/conversations/:id/consultations` accepts `text`, a string `targetId`, optional `utcOffsetMinutes`, and `confirmCloud: true` when sharing with OpenAI. Send the same headers as for messages.
+15. `GET /v1/conversations/:id/routines` lists routines. Use `POST` with a UUID `Idempotency-Key`, `prompt`, `intervalMinutes` (15–10,080), and optional `script`. For a daily clock time, use `intervalMinutes: 1440`, `dailyTime` (`HH:mm`) and `timeZone` (IANA name). Use `PATCH` on `…/routines/:uuid` with `enabled` and, to enable a script, `confirmScript: true`. For a daily draft without a zone, supply `timeZone` on first enable. Include `X-Clef-Installation` when enabling for reply alerts. Use `DELETE` to remove it.
+16. `GET /v1/secrets` returns metadata. `POST` accepts `collection`, `name`, and `value`. Only for a private form, include `requestedBy` (the requesting agent ID) to share save status. Use `PUT /v1/secrets/:uuid` with only `value` to replace it. Use the new ID for further changes. Use `DELETE` to remove it.
 17. When settings include `imageModel`, `POST /v1/conversations/:id/images` accepts a UUID `Idempotency-Key`, `prompt`, `model` equal to that ID, and `confirmCost: true`. The response is one JPEG.
 18. To load a saved link card’s photo, show the host from `imageUrl` and wait for a tap. Send `POST /v1/conversations/:id/messages/:entryId/photos/:index` with that host in `X-Clef-Photo-Host`, the zero-based link index, and no body. Internet access must be on.
