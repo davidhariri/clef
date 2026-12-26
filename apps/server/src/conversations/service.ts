@@ -224,7 +224,7 @@ function createConversations(
     return chat.id;
   }
 
-  const schedule = routines(harness, storage, catalog, mutate, preflight);
+  const schedule = routines(harness, storage, catalog, mutate, preflight, push);
 
   return {
     routines: schedule,

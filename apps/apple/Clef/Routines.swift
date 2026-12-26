@@ -50,7 +50,7 @@ enum RoutineError: LocalizedError {
 
 enum RoutineChange: Sendable {
     case create(UUID, prompt: String, minutes: Int, script: String?)
-    case enable(UUID, confirmScript: Bool)
+    case enable(UUID, confirmScript: Bool, installation: String?)
     case pause(UUID)
     case delete(UUID)
 
@@ -63,7 +63,8 @@ enum RoutineChange: Sendable {
             var body: [String: Any] = ["prompt": prompt, "intervalMinutes": minutes]
             body["script"] = script
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        case let .enable(id, confirmScript):
+        case let .enable(id, confirmScript, installation):
+            request.setValue(installation, forHTTPHeaderField: "X-Clef-Installation")
             request.url?.append(component: id.uuidString)
             request.httpMethod = "PATCH"
             var body = ["enabled": true]
@@ -178,7 +179,7 @@ private struct RoutineDetails: View {
                     }
                 }
             } footer: {
-                Text("Uses the agent’s current model and tools. Runs start after one interval and skip if the agent is busy. After downtime, only one missed run starts.")
+                Text("Runs use the current model and tools and may incur charges. Busy agents skip a run. Only one missed run starts after downtime. Reply alerts go to the device that enables the routine, if allowed.")
             }
             if let script = routine.script {
                 Section("Preflight script") {
@@ -194,7 +195,7 @@ private struct RoutineDetails: View {
         .interactiveDismissDisabled(saving)
         .alert("Run this script on your server?", isPresented: $confirmScript) {
             Button("Cancel", role: .cancel) {}
-            Button("Enable Routine") { change(.enable(routine.id, confirmScript: true)) }
+            Button("Enable Routine") { enable() }
         } message: {
             Text("Before each message, the script runs in the agent’s workspace with the server user’s permissions. It can change files outside the workspace and access the network. Only enable scripts you trust.")
         }
@@ -224,8 +225,12 @@ private struct RoutineDetails: View {
         Binding { routine.nextAt != nil } set: { value in
             if !value { change(.pause(routine.id)) }
             else if routine.script != nil { confirmScript = true }
-            else { change(.enable(routine.id, confirmScript: false)) }
+            else { enable() }
         }
+    }
+
+    private func enable() {
+        change(.enable(routine.id, confirmScript: routine.script != nil, installation: ReplyNotifications.shared.installation))
     }
 
     private func change(_ change: RoutineChange) {

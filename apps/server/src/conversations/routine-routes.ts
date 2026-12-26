@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { HttpError, readJson, sendJson } from "../http/index.ts";
+import { installationID } from "../notifications/index.ts";
 import type { RoutineDraft } from "./routine-state.ts";
 import type { Conversations } from "./service.ts";
 
@@ -67,7 +68,7 @@ function draft(key: unknown, body: unknown): RoutineDraft {
   };
 }
 
-function toggle(id: string, body: unknown) {
+function toggle(id: string, body: unknown, installation: string | string[] | undefined) {
   if (
     !body ||
     typeof body !== "object" ||
@@ -81,6 +82,9 @@ function toggle(id: string, body: unknown) {
   return {
     id,
     enabled: body.enabled,
+    ...(installation !== undefined && {
+      installation: installationID(installation),
+    }),
     confirmScript: "confirmScript" in body,
   };
 }
@@ -90,7 +94,12 @@ async function change(request: IncomingMessage, id?: string) {
   if (!id && request.method === "POST")
     return draft(request.headers["idempotency-key"], await readJson(request));
   if (id && uuid.test(id)) {
-    if (request.method === "PATCH") return toggle(id.toLowerCase(), await readJson(request));
+    if (request.method === "PATCH")
+      return toggle(
+        id.toLowerCase(),
+        await readJson(request),
+        request.headers["x-clef-installation"],
+      );
     if (request.method === "DELETE")
       return {
         id: id.toLowerCase(),

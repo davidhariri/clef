@@ -11,6 +11,7 @@ const token = randomUUID();
 const interval = 15 * 60_000;
 const prompt = "Check the workspace";
 const calls: string[] = [];
+const alerts: Request[] = [];
 let directory: string;
 let server: RunningServer;
 let chat: string;
@@ -28,12 +29,23 @@ async function start(modelId = "ollama/example") {
   });
 }
 
-function request(route: string, method = "GET", body?: unknown, key: string = randomUUID()) {
+function request(
+  route: string,
+  method = "GET",
+  body?: unknown,
+  key: string = randomUUID(),
+  installation?: string,
+) {
   return http(new URL(route, server.url), {
     method,
     headers: {
       authorization: `Bearer ${token}`,
       "idempotency-key": key,
+      ...(installation
+        ? {
+            "x-clef-installation": installation,
+          }
+        : {}),
       "content-type": "application/json",
     },
     body: JSON.stringify(body),
@@ -44,9 +56,17 @@ function request(route: string, method = "GET", body?: unknown, key: string = ra
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), "clef-routines-"));
   calls.length = 0;
+  alerts.length = 0;
   hold = undefined;
   globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
-    calls.push(await new Request(input, init).text());
+    const request = new Request(input, init);
+    if (new URL(request.url).pathname === "/v1/notifications") {
+      alerts.push(request);
+      return new Response(null, {
+        status: 204,
+      });
+    }
+    calls.push(await request.text());
     await hold;
     const event = {
       choices: [
@@ -235,6 +255,69 @@ test("one overdue run after restart, durable status and prompt, no preflight out
     if (prior === undefined) delete process.env.CLEF_ROUTINE_TEST;
     else process.env.CLEF_ROUTINE_TEST = prior;
   }
+});
+
+test("only the device enabling a routine gets its reply alerts, including after restart", async () => {
+  const first = randomUUID();
+  const other = randomUUID();
+  const key = await create();
+  const route = `${path}/${key}`;
+  const turnOn = (device: string) =>
+    request(
+      route,
+      "PATCH",
+      {
+        enabled: true,
+      },
+      randomUUID(),
+      device,
+    );
+
+  for (const [installation, handle] of [
+    [
+      first,
+      "a".repeat(86),
+    ],
+    [
+      other,
+      "b".repeat(86),
+    ],
+  ]) {
+    expect(
+      (
+        await request("/v1/notifications", "PUT", {
+          installation,
+          handle,
+        })
+      ).status,
+    ).toBe(204);
+  }
+  expect((await turnOn("invalid")).status).toBe(400);
+  expect((await turnOn(first)).status).toBe(200);
+  expect((await turnOn(other)).status).toBe(200);
+  const [item] = await list();
+  expect(JSON.stringify(item)).not.toContain(first);
+  await restart(item.nextAt + 1);
+  await status(key, "done");
+  expect(alerts).toHaveLength(1);
+  expect(alerts[0]?.headers.get("authorization")).toBe(`Bearer ${"a".repeat(86)}`);
+  expect(await alerts[0]?.json()).toEqual({
+    conversationId: chat.split("/").at(-1),
+  });
+  expect(calls.join("")).not.toContain(first);
+  expect(JSON.stringify(await list())).not.toContain(first);
+
+  expect(
+    (
+      await request(route, "PATCH", {
+        enabled: false,
+      })
+    ).status,
+  ).toBe(200);
+  await restart((await enable(key)) + 1);
+  await status(key, "done", item.nextAt + 1);
+  expect(calls).toHaveLength(2);
+  expect(alerts).toHaveLength(1);
 });
 
 test("skip, script failure, excess output and timeout suppress submission", async () => {

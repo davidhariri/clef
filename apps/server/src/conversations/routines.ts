@@ -8,6 +8,7 @@ import {
 } from "@earendil-works/pi-durable";
 import type { Preflight } from "../coding/index.ts";
 import { HttpError } from "../http/index.ts";
+import type { Notifications } from "../notifications/index.ts";
 import { busy, type Catalog } from "./catalog.ts";
 import {
   type Routine,
@@ -23,37 +24,40 @@ type Change =
       id: string;
       enabled: boolean;
       confirmScript?: boolean;
+      installation?: string;
     }
   | {
       id: string;
     };
 type Mutate = <T>(id: string, operation: () => Promise<T>) => Promise<T>;
 
-function update(state: RoutineState, agent: string, change: Change) {
+function createRoutine(state: RoutineState, agent: string, change: RoutineDraft) {
   const item = state.items.find((entry) => entry.id === change.id && entry.agent === agent);
-  if ("prompt" in change) {
-    if (
-      item &&
-      item.prompt === change.prompt &&
-      item.intervalMinutes === change.intervalMinutes &&
-      item.script === change.script
-    )
-      return;
-    if (state.deleted.includes(change.id) || state.items.some((entry) => entry.id === change.id)) {
-      throw new HttpError(409, "routine_conflict", "Use a new routine ID");
-    }
-    if (state.items.filter((entry) => entry.agent === agent).length >= 16) {
-      throw new HttpError(409, "routine_limit", "Use up to 16 routines per agent");
-    }
-
-    state.items.push({
-      ...change,
-      agent,
-      nextAt: null,
-    });
+  if (
+    item &&
+    item.prompt === change.prompt &&
+    item.intervalMinutes === change.intervalMinutes &&
+    item.script === change.script
+  )
     return;
+  if (state.deleted.includes(change.id) || state.items.some((entry) => entry.id === change.id)) {
+    throw new HttpError(409, "routine_conflict", "Use a new routine ID");
+  }
+  if (state.items.filter((entry) => entry.agent === agent).length >= 16) {
+    throw new HttpError(409, "routine_limit", "Use up to 16 routines per agent");
   }
 
+  state.items.push({
+    ...change,
+    agent,
+    nextAt: null,
+  });
+}
+
+function update(state: RoutineState, agent: string, change: Change) {
+  if ("prompt" in change) return createRoutine(state, agent, change);
+
+  const item = state.items.find((entry) => entry.id === change.id && entry.agent === agent);
   if (!item) throw new HttpError(404, "not_found", "Routine was not found");
   if (!("enabled" in change)) {
     state.items.splice(state.items.indexOf(item), 1);
@@ -65,8 +69,13 @@ function update(state: RoutineState, agent: string, change: Change) {
     throw new HttpError(400, "confirm_script", "Confirm that the preflight can run on this server");
   }
 
-  if (!change.enabled) item.nextAt = null;
-  else item.nextAt ??= Date.now() + item.intervalMinutes * 60_000;
+  if (!change.enabled) {
+    item.nextAt = null;
+    delete item.installation;
+  } else if (item.nextAt === null) {
+    item.nextAt = Date.now() + item.intervalMinutes * 60_000;
+    if (change.installation) item.installation = change.installation;
+  }
 }
 
 export function routines(
@@ -75,6 +84,7 @@ export function routines(
   catalog: Catalog,
   mutate: Mutate,
   preflight: Preflight,
+  push: Notifications,
 ) {
   let timer: NodeJS.Timeout | undefined;
   let running: Promise<void> | undefined;
@@ -91,7 +101,7 @@ export function routines(
     return (await harness.snapshot(routineState, context))?.items ?? [];
   }
 
-  async function describe({ agent, requestId, status, ...item }: Routine) {
+  async function describe({ agent, requestId, status, installation, ...item }: Routine) {
     if (!requestId || status)
       return {
         ...item,
@@ -142,7 +152,7 @@ export function routines(
     if (!conversation) return "busy" as const;
     if (signal.aborted) return;
 
-    await conversation.submit(
+    const submission = await conversation.submit(
       {
         type: "input",
         content: userContent(`Routine: ${item.prompt}`, 0),
@@ -151,6 +161,7 @@ export function routines(
       },
       context,
     );
+    if (item.installation) push.watch(submission, item.installation);
     return undefined;
   }
 

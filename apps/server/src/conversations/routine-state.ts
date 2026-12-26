@@ -10,6 +10,7 @@ export type RoutineDraft = {
 export type Routine = RoutineDraft & {
   agent: string;
   nextAt: number | null;
+  installation?: string;
   lastAt?: number;
   requestId?: string;
   status?: "busy" | "unavailable" | "skip" | "scriptError" | "outputLimit" | "timeout" | "error";
