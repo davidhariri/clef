@@ -9,7 +9,7 @@ import {
   type Storage,
 } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
-import { codingEnvironment, type Preflight } from "../coding/index.ts";
+import { codingEnvironment } from "../coding/index.ts";
 import {
   type CustomInstructions,
   type InstructionFiles,
@@ -168,7 +168,6 @@ export async function openConversations(options: ConversationOptions): Promise<C
   }
 
   const generateImage = installImageGeneration(harness, registry, catalog);
-  harness.resume();
 
   const push = notifications(options.dataDirectory, harness, catalog.has, async (id, answer) => {
     const record = await storage.entry(id, answer, BACKGROUND_CONTEXT);
@@ -184,6 +183,9 @@ export async function openConversations(options: ConversationOptions): Promise<C
     };
   });
 
+  const schedule = routines(harness, storage, catalog, mutate, coding.preflight, push);
+  registry.install(schedule.extension);
+  harness.resume();
   return createConversations(
     harness,
     storage,
@@ -191,7 +193,7 @@ export async function openConversations(options: ConversationOptions): Promise<C
     files,
     web,
     push,
-    coding.preflight,
+    schedule,
     generateImage,
     mutate,
   );
@@ -226,7 +228,7 @@ function createConversations(
   files: InstructionFiles,
   web: WebAccess,
   push: Notifications,
-  preflight: Preflight,
+  schedule: Conversations["routines"],
   generateImage: Conversations["generateImage"],
   mutate: Mutate,
 ): Conversations {
@@ -238,8 +240,6 @@ function createConversations(
 
     return chat.id;
   }
-
-  const schedule = routines(harness, storage, catalog, mutate, preflight, push);
 
   return {
     routines: schedule,

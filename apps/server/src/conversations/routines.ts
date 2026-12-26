@@ -11,47 +11,47 @@ import { HttpError } from "../http/index.ts";
 import type { Notifications } from "../notifications/index.ts";
 import { busy, type Catalog } from "./catalog.ts";
 import {
+  createRoutine,
   type Routine,
   type RoutineDraft,
   type RoutineState,
   routineState,
 } from "./routine-state.ts";
+import { routineTools } from "./routine-tools.ts";
 import type { Mutate } from "./service.ts";
 import { userContent } from "./snapshot.ts";
 
+type Toggle = {
+  id: string;
+  enabled: boolean;
+  confirmScript?: boolean;
+  timeZone?: string;
+  installation?: string;
+};
+
 type Change =
   | RoutineDraft
-  | {
-      id: string;
-      enabled: boolean;
-      confirmScript?: boolean;
-      installation?: string;
-    }
+  | Toggle
   | {
       id: string;
     };
 
-function createRoutine(state: RoutineState, agent: string, change: RoutineDraft) {
-  const item = state.items.find((entry) => entry.id === change.id && entry.agent === agent);
-  if (
-    item &&
-    item.prompt === change.prompt &&
-    item.intervalMinutes === change.intervalMinutes &&
-    item.script === change.script
-  )
-    return;
-  if (state.deleted.includes(change.id) || state.items.some((entry) => entry.id === change.id)) {
-    throw new HttpError(409, "routine_conflict", "Use a new routine ID");
-  }
-  if (state.items.filter((entry) => entry.agent === agent).length >= 16) {
-    throw new HttpError(409, "routine_limit", "Use up to 16 routines per agent");
-  }
+function nextRun(item: Routine, now: number) {
+  if (!item.dailyTime) return now + item.intervalMinutes * 60_000;
+  const { timeZone, dailyTime: plainTime } = item;
+  if (!timeZone)
+    throw new HttpError(400, "invalid_time_zone", "Set a timeZone to enable this routine");
 
-  state.items.push({
-    ...change,
-    agent,
-    nextAt: null,
-  });
+  const date = Temporal.Instant.fromEpochMilliseconds(now)
+    .toZonedDateTimeISO(timeZone)
+    .toPlainDate();
+  const time = {
+    timeZone,
+    plainTime,
+  };
+  const today = date.toZonedDateTime(time).epochMilliseconds;
+  if (today > now) return today;
+  return date.add("P1D").toZonedDateTime(time).epochMilliseconds;
 }
 
 function update(state: RoutineState, agent: string, change: Change) {
@@ -65,6 +65,21 @@ function update(state: RoutineState, agent: string, change: Change) {
     return;
   }
 
+  toggleRoutine(item, change);
+}
+
+function toggleRoutine(item: Routine, change: Toggle) {
+  if (
+    change.timeZone &&
+    (!change.enabled || !item.dailyTime || (item.timeZone && item.timeZone !== change.timeZone))
+  ) {
+    throw new HttpError(
+      400,
+      "invalid_time_zone",
+      "Only set timeZone when enabling a local daily routine",
+    );
+  }
+
   if (change.enabled && item.script && !change.confirmScript) {
     throw new HttpError(400, "confirm_script", "Confirm that the preflight can run on this server");
   }
@@ -73,7 +88,11 @@ function update(state: RoutineState, agent: string, change: Change) {
     item.nextAt = null;
     delete item.installation;
   } else if (item.nextAt === null) {
-    item.nextAt = Date.now() + item.intervalMinutes * 60_000;
+    if (change.timeZone && !item.timeZone) {
+      item.timeZone = change.timeZone;
+      item.localTime = true;
+    }
+    item.nextAt = nextRun(item, Date.now());
     if (change.installation) item.installation = change.installation;
   }
 }
@@ -101,22 +120,22 @@ export function routines(
     return (await harness.snapshot(routineState, context))?.items ?? [];
   }
 
-  async function describe({ agent, requestId, status, installation, ...item }: Routine) {
-    if (!requestId || status)
-      return {
-        ...item,
-        status,
-      };
+  async function statusOf({ agent, requestId, status, id }: Routine) {
+    if (!requestId || status) return status;
 
     const submission = await storage.submissionByRequest(
       Number(agent) as ConversationId,
       requestId,
       context,
     );
-    const result = submission?.status ?? (active?.item.id === item.id ? "checking" : "interrupted");
+    return submission?.status ?? (active?.item.id === id ? "checking" : "interrupted");
+  }
+
+  async function describe(routine: Routine) {
+    const { agent, requestId, status, installation, draftInput, localTime, ...item } = routine;
     return {
       ...item,
-      status: result,
+      status: await statusOf(routine),
     };
   }
 
@@ -132,7 +151,7 @@ export function routines(
       const now = Date.now();
       if (!current || current.nextAt === null || current.nextAt > now || closed) return;
 
-      current.nextAt = now + current.intervalMinutes * 60_000;
+      current.nextAt = nextRun(current, now);
       current.lastAt = now;
       current.requestId = `clef:routine\n${randomUUID()}`;
       delete current.status;
@@ -152,10 +171,14 @@ export function routines(
     if (!conversation) return "busy" as const;
     if (signal.aborted) return;
 
+    const offset = item.timeZone
+      ? Temporal.Instant.fromEpochMilliseconds(Date.now()).toZonedDateTimeISO(item.timeZone)
+          .offsetNanoseconds / 60_000_000_000
+      : 0;
     const submission = await conversation.submit(
       {
         type: "input",
-        content: userContent(`Routine: ${item.prompt}`, 0),
+        content: userContent(`Routine: ${item.prompt}`, offset),
         requestId,
         whenBusy: "reject",
       },
@@ -249,6 +272,7 @@ export function routines(
   }
 
   return {
+    extension: routineTools(storage, catalog.has, statusOf),
     start: wake,
     cancel,
     async close() {

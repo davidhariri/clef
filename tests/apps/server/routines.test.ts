@@ -11,6 +11,7 @@ const token = randomUUID();
 const interval = 15 * 60_000;
 const prompt = "Check the workspace";
 const calls: string[] = [];
+const responses: object[] = [];
 const alerts: Request[] = [];
 let directory: string;
 let server: RunningServer;
@@ -56,6 +57,7 @@ function request(
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), "clef-routines-"));
   calls.length = 0;
+  responses.length = 0;
   alerts.length = 0;
   hold = undefined;
   globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -70,14 +72,7 @@ beforeEach(async () => {
     await hold;
     const event = {
       choices: [
-        {
-          index: 0,
-          delta: {
-            role: "assistant",
-            content: "Checked",
-          },
-          finish_reason: "stop",
-        },
+        responses.shift() ?? answer("Checked"),
       ],
     };
     return new Response(`data: ${JSON.stringify(event)}\n\ndata: [DONE]\n\n`, {
@@ -102,6 +97,65 @@ afterEach(async () => {
     force: true,
   });
 });
+
+function answer(content: string, finish_reason = "stop") {
+  return {
+    index: 0,
+    delta: {
+      role: "assistant",
+      content,
+    },
+    finish_reason,
+  };
+}
+
+function tool(name: string, ...args: object[]) {
+  return {
+    index: 0,
+    delta: {
+      role: "assistant",
+      tool_calls: args.map((args, index) => ({
+        index,
+        id: randomUUID(),
+        type: "function",
+        function: {
+          name,
+          arguments: JSON.stringify(args),
+        },
+      })),
+    },
+    finish_reason: "tool_calls",
+  };
+}
+
+function call(index: number) {
+  return JSON.parse(calls.at(index) ?? "null");
+}
+
+async function finished() {
+  for (let attempt = 0; attempt < 200; attempt++) {
+    const result = await (await request(chat)).json();
+    if (result.status === "idle") return result.messages.at(-1);
+    await Bun.sleep(10);
+  }
+  throw new Error("No completed reply");
+}
+
+async function send(text: string, key: string = randomUUID()) {
+  expect(
+    (
+      await request(
+        `${chat}/messages`,
+        "POST",
+        {
+          text,
+        },
+        key,
+      )
+    ).status,
+  ).toBe(202);
+  return finished();
+}
 
 async function list() {
   const result = await request(path);
@@ -417,4 +471,544 @@ test("pause cancels a preflight, delete survives restart and removing an agent c
   await restart(due + 5 * interval);
   expect((await request(path)).status).toBe(404);
   expect(calls).toHaveLength(0);
+});
+
+const daily = {
+  prompt: "Prepare the morning brief",
+  intervalMinutes: 1440,
+  dailyTime: "07:15",
+};
+const timeZone = "America/New_York";
+
+test("daily routines require paired clock and zone; retries cannot change either", async () => {
+  for (const body of [
+    daily,
+    {
+      prompt,
+      intervalMinutes: 1440,
+      timeZone,
+    },
+    {
+      ...daily,
+      timeZone,
+      intervalMinutes: 60,
+    },
+    ...[
+      "7:15",
+      "24:00",
+      "07:60",
+      "12:00:00",
+      715,
+    ].map((dailyTime) => ({
+      ...daily,
+      timeZone,
+      dailyTime,
+    })),
+    ...[
+      "",
+      null,
+      "Unknown/Zone",
+      "+05:30",
+      "UTC+8",
+    ].map((timeZone) => ({
+      ...daily,
+      timeZone,
+    })),
+  ])
+    expect((await request(path, "POST", body)).status).toBe(400);
+
+  const key = randomUUID();
+  const create = (change: object) =>
+    request(
+      path,
+      "POST",
+      {
+        ...daily,
+        timeZone,
+        ...change,
+      },
+      key,
+    );
+  expect((await create({})).status).toBe(200);
+  expect((await create({})).status).toBe(200);
+  expect(
+    (
+      await create({
+        timeZone: "UTC",
+      })
+    ).status,
+  ).toBe(409);
+  expect(
+    (
+      await create({
+        dailyTime: "07:30",
+      })
+    ).status,
+  ).toBe(409);
+  expect(
+    (
+      await request(`${path}/${key}`, "PATCH", {
+        enabled: true,
+        timeZone: "UTC",
+      })
+    ).status,
+  ).toBe(400);
+  expect(await list()).toEqual([
+    {
+      id: key,
+      ...daily,
+      timeZone,
+      nextAt: null,
+    },
+  ]);
+  expect(calls).toHaveLength(0);
+});
+
+for (const [dailyTime, before, first, second] of [
+  [
+    "07:15",
+    "2027-03-13T12:00Z",
+    "2027-03-13T12:15Z",
+    "2027-03-14T11:15Z",
+  ],
+  [
+    "02:30",
+    "2027-03-14T05:30Z",
+    "2027-03-14T07:30Z",
+    "2027-03-15T06:30Z",
+  ],
+  [
+    "01:30",
+    "2027-11-07T04:00Z",
+    "2027-11-07T05:30Z",
+    "2027-11-08T06:30Z",
+  ],
+]) {
+  test(`daily ${dailyTime} observes DST without drift or double runs`, async () => {
+    const key = randomUUID();
+    setSystemTime(Date.parse(before));
+    expect(
+      (
+        await request(
+          path,
+          "POST",
+          {
+            ...daily,
+            dailyTime,
+            timeZone,
+          },
+          key,
+        )
+      ).status,
+    ).toBe(200);
+    expect(await enable(key)).toBe(Date.parse(first));
+    await restart(Date.parse(first) + 10_000);
+    const done = await status(key, "done");
+    expect(done.nextAt).toBe(Date.parse(second));
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).not.toContain(timeZone);
+  });
+}
+
+test("a direct draft is paused, reviewable after restart, and binds local time only on confirmed activation", async () => {
+  setSystemTime(Date.parse("2027-03-13T12:00Z"));
+  const script = "touch checked-by-user";
+  const key = randomUUID();
+  const text = "Schedule my daily brief at 07:15 local time";
+  responses.push(
+    tool("draft_routine", {
+      ...daily,
+      script,
+    }),
+    answer("Tap Review Routine to enable it."),
+  );
+  const final = await send(text, key);
+  const [item] = await list();
+  expect(item).toEqual({
+    ...daily,
+    id: expect.any(String),
+    script,
+    nextAt: null,
+  });
+  expect(final).toMatchObject({
+    role: "assistant",
+    state: "complete",
+    routineId: item.id,
+  });
+  expect(calls).toHaveLength(2);
+  expect(
+    call(0)
+      .tools.slice(-2)
+      .map(
+        (tool: {
+          function: {
+            name: string;
+          };
+        }) => tool.function.name,
+      ),
+  ).toEqual([
+    "list_routines",
+    "draft_routine",
+  ]);
+  expect(call(1).tools).toEqual(call(0).tools);
+  expect(call(1).messages.slice(0, call(0).messages.length)).toEqual(call(0).messages);
+  expect(call(1).messages.at(-1).content).toContain("Review Routine");
+  expect(calls[1]).not.toContain(script);
+
+  await restart(Date.now());
+  expect(await send(text, key)).toEqual(final);
+  expect(calls).toHaveLength(2);
+  const nerd = await (await request(`${chat}?nerd=1&tools=paired`)).json();
+  expect(nerd.messages).toContainEqual(final);
+  expect(JSON.stringify(nerd)).not.toContain(script);
+  const activate = (options: object) =>
+    request(`${path}/${item.id}`, "PATCH", {
+      enabled: true,
+      ...options,
+    });
+  expect(
+    (
+      await activate({
+        timeZone,
+      })
+    ).status,
+  ).toBe(400);
+  expect(
+    (
+      await activate({
+        confirmScript: true,
+      })
+    ).status,
+  ).toBe(400);
+  expect(
+    (
+      await activate({
+        confirmScript: true,
+        timeZone: "bad",
+      })
+    ).status,
+  ).toBe(400);
+  expect(await list()).toEqual([
+    item,
+  ]);
+  expect(
+    (
+      await activate({
+        confirmScript: true,
+        timeZone,
+      })
+    ).status,
+  ).toBe(200);
+  const nextAt = Date.parse("2027-03-13T12:15Z");
+  await restart(Date.now());
+  expect(await list()).toEqual([
+    {
+      ...item,
+      timeZone,
+      nextAt,
+    },
+  ]);
+  expect(existsSync(join(workspace, "checked-by-user"))).toBe(false);
+  expect(
+    (
+      await request(`${path}/${item.id}`, "PATCH", {
+        enabled: false,
+      })
+    ).status,
+  ).toBe(200);
+  expect(await enable(item.id)).toBe(nextAt);
+
+  responses.push(tool("list_routines", {}));
+  expect(await send("What's scheduled?")).not.toHaveProperty("routineId");
+  expect(JSON.parse(call(-1).messages.at(-1).content)).toEqual([
+    {
+      ...daily,
+      timeZone: "local",
+      hasPreflight: true,
+      enabled: true,
+      nextAt: new Date(nextAt).toISOString(),
+      status: "not run",
+    },
+  ]);
+  expect(calls.join("")).not.toContain(timeZone);
+  expect(calls.join("")).not.toContain(script);
+  expect(calls).toHaveLength(4);
+});
+
+test("list_routines sees only this agent's bounded legacy and daily summaries, no scripts or delivery data", async () => {
+  const installation = randomUUID();
+  const long = "p".repeat(4096);
+  const key = await create("echo private-script; exit 1");
+  expect(
+    (
+      await request(
+        `${path}/${key}`,
+        "PATCH",
+        {
+          enabled: true,
+          confirmScript: true,
+        },
+        randomUUID(),
+        installation,
+      )
+    ).status,
+  ).toBe(200);
+  const agent = await (
+    await request("/v1/conversations", "POST", {
+      title: "Other",
+    })
+  ).json();
+  const other = `/v1/conversations/${agent.id}/routines`;
+  expect(
+    (
+      await request(other, "POST", {
+        prompt: "Foreign prompt",
+        intervalMinutes: 60,
+      })
+    ).status,
+  ).toBe(200);
+  await restart((await list())[0].nextAt + 1);
+  const skipped = await status(key, "skip");
+  responses.push(
+    tool("draft_routine", {
+      ...daily,
+      prompt: long,
+      timeZone,
+    }),
+    tool("list_routines", {}),
+  );
+  const result = await send("Prepare a routine at 07:15 in New York, then list mine.");
+  expect(calls).toHaveLength(3);
+  expect(result.routineId).toBe((await list())[1].id);
+  const items = JSON.parse(call(-1).messages.at(-1).content);
+  expect(items).toHaveLength(2);
+  expect(items[0]).toEqual({
+    prompt,
+    intervalMinutes: 15,
+    enabled: true,
+    hasPreflight: true,
+    status: "skip",
+    lastAt: new Date(skipped.lastAt).toISOString(),
+    nextAt: new Date(skipped.nextAt).toISOString(),
+  });
+  expect(items[1]).toEqual({
+    ...daily,
+    prompt: `${long.slice(0, 256)}…`,
+    timeZone,
+    enabled: false,
+    hasPreflight: false,
+    status: "not run",
+    nextAt: null,
+  });
+  expect(calls.join("")).not.toMatch(/Foreign prompt|private-script/);
+  expect(calls.join("")).not.toContain(installation);
+  expect(await (await request(other)).json()).toMatchObject({
+    routines: [
+      {
+        prompt: "Foreign prompt",
+      },
+    ],
+  });
+});
+
+test("parallel calls, retries and repeated prompts never duplicate or replace a routine", async () => {
+  const args = {
+    prompt,
+    intervalMinutes: 60,
+  };
+  responses.push(tool("draft_routine", args, args), tool("draft_routine", daily));
+  const final = await send("Draft an hourly check");
+  const [item] = await list();
+  expect(await list()).toEqual([
+    {
+      ...args,
+      id: final.routineId,
+      nextAt: null,
+    },
+  ]);
+  const nextAt = await enable(item.id);
+  await restart(Date.now());
+  responses.push(
+    tool("draft_routine", args),
+    answer(
+      JSON.stringify({
+        routineId: item.id,
+      }),
+    ),
+  );
+  expect(await send("Try again")).not.toHaveProperty("routineId");
+  expect(await list()).toEqual([
+    {
+      ...item,
+      nextAt,
+    },
+  ]);
+  expect(calls).toHaveLength(5);
+});
+
+test("malformed routine arguments and forged IDs cannot create, enable, or link routines", async () => {
+  const forged = randomUUID();
+  const invalid = [
+    {
+      agent: "2",
+    },
+    {
+      id: forged,
+    },
+    {
+      routineId: forged,
+    },
+    {
+      enabled: true,
+    },
+    {
+      confirmScript: true,
+    },
+    {
+      prompt: 4,
+    },
+    {
+      prompt: " ",
+    },
+    {
+      script: null,
+    },
+    {
+      script: "\0",
+    },
+    {
+      script: "x".repeat(4097),
+    },
+    {
+      intervalMinutes: "1440",
+    },
+    {
+      intervalMinutes: 30,
+    },
+    {
+      timeZone: "+06:00",
+    },
+    {
+      dailyTime: "12:65",
+    },
+  ];
+  responses.push(
+    tool(
+      "draft_routine",
+      ...invalid.map((values) => ({
+        ...daily,
+        ...values,
+      })),
+    ),
+    tool("list_routines", {
+      agent: "2",
+    }),
+    answer(
+      JSON.stringify({
+        routineId: forged,
+      }),
+    ),
+  );
+  expect(await send("Please check")).not.toHaveProperty("routineId");
+  expect(await list()).toEqual([]);
+  expect(call(-1).messages.at(-1).content).toContain("takes no arguments");
+  expect(calls).toHaveLength(3);
+});
+
+test("background runs cannot list or create routines, even via unsolicited tool calls", async () => {
+  const key = await create();
+  const due = await enable(key);
+  responses.push(tool("draft_routine", daily), tool("list_routines", {}));
+  await restart(due + 1);
+  await status(key, "done");
+  expect(await list()).toHaveLength(1);
+  expect(calls).toHaveLength(3);
+  for (const payload of calls)
+    expect(JSON.stringify(JSON.parse(payload).tools)).not.toMatch(/list_routines|draft_routine/);
+  expect(call(-1).messages.at(-1).content).toContain("direct requests");
+  expect(await finished()).not.toHaveProperty("routineId");
+});
+
+test("greetings, helpers and both sides of a consultation have no routine tools", async () => {
+  const unsolicited = tool("draft_routine", daily);
+  responses.push(unsolicited, answer("Hello"));
+  expect(
+    (
+      await request(`${chat}/greeting`, "POST", {
+        utcOffsetMinutes: 0,
+      })
+    ).status,
+  ).toBe(204);
+  await finished();
+  expect(calls).toHaveLength(2);
+
+  responses.push(
+    tool("delegate", {
+      task: "Suggest a time",
+    }),
+    unsolicited,
+    answer("Try the morning"),
+  );
+  await send("Ask a helper");
+  expect(calls).toHaveLength(5);
+
+  const other = await (
+    await request("/v1/conversations", "POST", {
+      title: "Other",
+    })
+  ).json();
+  responses.push(unsolicited, unsolicited);
+  expect(
+    (
+      await request(`${chat}/consultations`, "POST", {
+        targetId: other.id,
+        text: "When?",
+      })
+    ).status,
+  ).toBe(202);
+  await finished();
+  expect(calls).toHaveLength(7);
+  for (const index of [
+    0,
+    1,
+    3,
+    5,
+    6,
+  ])
+    expect(call(index).tools ?? []).toEqual([]);
+  expect(await list()).toEqual([]);
+  expect((await (await request(`/v1/conversations/${other.id}/routines`)).json()).routines).toEqual(
+    [],
+  );
+});
+
+test("only a complete answer to the same user turn gets a draft link", async () => {
+  responses.push(tool("draft_routine", daily), answer("Partial", "length"));
+  expect(await send("Schedule a morning brief")).not.toHaveProperty("routineId");
+  expect(await send("Continue")).not.toHaveProperty("routineId");
+
+  const ready = Promise.withResolvers<void>();
+  hold = ready.promise;
+  responses.push(
+    tool("draft_routine", {
+      prompt,
+      intervalMinutes: 60,
+    }),
+  );
+  const first = send("Draft an hourly check too");
+  try {
+    for (let i = 0; i < 200 && calls.length < 4; i++) await Bun.sleep(10);
+    expect(calls).toHaveLength(4);
+    expect(
+      (
+        await request(`${chat}/messages`, "POST", {
+          text: "Another question",
+        })
+      ).status,
+    ).toBe(202);
+  } finally {
+    ready.resolve();
+  }
+  expect(await first).not.toHaveProperty("routineId");
+  expect(await list()).toHaveLength(2);
 });

@@ -20,6 +20,7 @@ import type { MessageState } from "./message-state.ts";
 import { modelTiming } from "./model-timing.ts";
 import { agentReaction } from "./reactions.ts";
 import { type RichReply, richReply, richReplyTool } from "./rich-reply.ts";
+import { draftRoutineId, draftRoutineName } from "./routine-tools.ts";
 
 export type NerdMode = false | "separate" | "paired";
 
@@ -56,6 +57,7 @@ export type ConversationMessage = {
       role: "assistant";
       error?: string;
       rich?: RichReply;
+      routineId?: string;
     })
   | {
       role: "thinking";
@@ -129,6 +131,7 @@ function transcript(view: ConversationView, nerd: NerdMode, details: MessageDeta
   const stats: ChatStats = {
     cached: 0,
     rich: undefined,
+    routineId: undefined,
     turn: undefined,
     user: undefined,
   };
@@ -156,6 +159,7 @@ function appendEntry(
   const id = String(entry.id);
   if (message.role === "user" && UserEntry.is(entry)) {
     stats.rich = undefined;
+    stats.routineId = undefined;
     stats.turn = message;
     stats.user = isGreeting(message) ? undefined : userRow(entry.id, message, details);
     if (stats.user) messages.push(stats.user);
@@ -178,6 +182,10 @@ function appendResult(
 ) {
   if (message.toolName === richReplyTool.name) {
     stats.rich = message.isError ? undefined : richReply(message.details);
+    return;
+  }
+  if (message.toolName === draftRoutineName) {
+    if (!message.isError) stats.routineId = draftRoutineId(message.details);
     return;
   }
   if (!nerd) return;
@@ -219,6 +227,7 @@ type UserRow = Extract<
 type ChatStats = {
   cached: number;
   rich: RichReply | undefined;
+  routineId: string | undefined;
   turn: UserMessage | undefined;
   user: UserRow | undefined;
 };
@@ -257,8 +266,9 @@ function assistantRow(
 ): ConversationMessage | undefined {
   if (!isChatMessage(message, stats.turn)) return;
 
-  const rich = stats.rich;
+  const { rich, routineId } = stats;
   stats.rich = undefined;
+  stats.routineId = undefined;
   const text = messageText(message);
   const emoji = agentReaction(message, text);
   if (stats.user && emoji) {
@@ -278,11 +288,15 @@ function assistantRow(
           reaction,
         }
       : {}),
-    ...(rich && message.stopReason === "stop" && text.trim()
-      ? {
+    ...(message.stopReason === "stop" &&
+      text.trim() && {
+        ...(rich && {
           rich,
-        }
-      : {}),
+        }),
+        ...(routineId && {
+          routineId,
+        }),
+      }),
     id,
     role: "assistant",
     state: message.stopReason === "error" ? "error" : "complete",
@@ -351,7 +365,11 @@ function appendBlocks(
         state: "complete",
         text: part.thinking,
       });
-    } else if (part.type === "toolCall" && part.name !== richReplyTool.name) {
+    } else if (
+      part.type === "toolCall" &&
+      part.name !== richReplyTool.name &&
+      part.name !== draftRoutineName
+    ) {
       const call: ConversationMessage = {
         id: block,
         role: "toolCall",
