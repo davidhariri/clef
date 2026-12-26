@@ -9,6 +9,7 @@ import {
   type Storage,
 } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
+import { codingEnvironment } from "../coding/index.ts";
 import {
   type CustomInstructions,
   type InstructionFiles,
@@ -92,11 +93,14 @@ export async function openConversations(options: ConversationOptions): Promise<C
 
   const storage = await openNodeSqliteStorage(join(options.dataDirectory, "conversations.sqlite"));
   const registry = createRegistry();
+  const coding = await codingEnvironment(options.dataDirectory);
+  registry.install(coding.extension);
   const harness = await Harness.open(
     storage,
     {
       models,
       registry,
+      env: coding.environment,
       settings: {
         steeringMode: "all",
       },

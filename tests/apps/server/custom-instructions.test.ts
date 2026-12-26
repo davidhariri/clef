@@ -316,12 +316,20 @@ test("each model request uses the latest user guidance without exposing it in ch
   expect(calls[2]).not.toContain(second);
   expect(calls[2]).toContain(created.title);
   expect(calls[2]).toContain("Internet access is on");
-  expect(JSON.parse(calls[2] ?? "").tools).toMatchObject([
-    {
-      function: {
-        name: "codemode",
-      },
-    },
+  expect(
+    JSON.parse(calls[2] ?? "").tools.map(
+      (tool: {
+        function: {
+          name: string;
+        };
+      }) => tool.function.name,
+    ),
+  ).toEqual([
+    "read",
+    "write",
+    "edit",
+    "bash",
+    "codemode",
   ]);
 
   await writeFile(path, "Direct edit");

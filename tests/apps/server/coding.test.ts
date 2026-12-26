@@ -1,0 +1,179 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { randomUUID } from "node:crypto";
+import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { type RunningServer, startServer } from "../../../apps/server/src/index.ts";
+
+const token = randomUUID();
+const http = globalThis.fetch;
+let directory: string;
+let server: RunningServer;
+let previousSecret: string | undefined;
+
+function response(delta: Record<string, unknown>, finishReason: string) {
+  const event = JSON.stringify({
+    id: "example",
+    object: "chat.completion.chunk",
+    created: 100,
+    model: "example",
+    choices: [
+      {
+        index: 0,
+        delta: {
+          role: "assistant",
+          ...delta,
+        },
+        finish_reason: finishReason,
+      },
+    ],
+  });
+
+  return new Response(`data: ${event}\n\ndata: [DONE]\n\n`, {
+    headers: {
+      "content-type": "text/event-stream",
+    },
+  });
+}
+
+function tool(name: string, args: Record<string, unknown>) {
+  return response(
+    {
+      tool_calls: [
+        {
+          index: 0,
+          id: randomUUID(),
+          type: "function",
+          function: {
+            name,
+            arguments: JSON.stringify(args),
+          },
+        },
+      ],
+    },
+    "tool_calls",
+  );
+}
+
+function request(route: string, method = "GET", body?: unknown) {
+  return http(new URL(route, server.url), {
+    method,
+    headers: {
+      authorization: `Bearer ${token}`,
+      "content-type": "application/json",
+      "idempotency-key": randomUUID(),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+async function completed(chat: string) {
+  for (let attempt = 0; attempt < 200; attempt++) {
+    const snapshot = await (await request(`${chat}?nerd=1&tools=paired`)).json();
+    if (snapshot.status === "idle" && snapshot.messages.at(-1)?.text === "Done") {
+      return snapshot;
+    }
+
+    await Bun.sleep(10);
+  }
+
+  throw new Error("No completed reply");
+}
+
+beforeEach(async () => {
+  directory = await mkdtemp(join(tmpdir(), "clef-coding-"));
+  previousSecret = process.env.CLEF_SERVER_TEST_SECRET;
+  process.env.CLEF_SERVER_TEST_SECRET = "server-secret";
+  server = await startServer({
+    dataDirectory: directory,
+    host: "127.0.0.1",
+    modelId: "ollama/example",
+    port: 0,
+    token,
+  });
+});
+
+afterEach(async () => {
+  await server.close();
+  globalThis.fetch = http;
+  if (previousSecret === undefined) {
+    delete process.env.CLEF_SERVER_TEST_SECRET;
+  } else {
+    process.env.CLEF_SERVER_TEST_SECRET = previousSecret;
+  }
+  await rm(directory, {
+    recursive: true,
+    force: true,
+  });
+});
+
+test("agents can edit files and run a shell with Clef-owned Pi configuration", async () => {
+  const workspace = join(directory, "agents", "1", "workspace");
+  const calls: Record<string, unknown>[] = [];
+  const replies = [
+    tool("write", {
+      path: "note.txt",
+      content: "from write",
+    }),
+    tool("edit", {
+      path: "note.txt",
+      edits: [
+        {
+          oldText: "from write",
+          newText: "from edit",
+        },
+      ],
+    }),
+    tool("read", {
+      path: "note.txt",
+    }),
+    tool("bash", {
+      command:
+        "printf '\\nfrom shell\\n' >> note.txt; printf '%s\\n%s\\n%s\\n' \"$PWD\" \"$HOME\" \"$PI_CODING_AGENT_DIR\" > environment.txt; if [ -n \"$CLEF_SERVER_TEST_SECRET\" ]; then printf 'leaked\\n'; else printf 'unset\\n'; fi >> environment.txt",
+    }),
+    response(
+      {
+        content: "Done",
+      },
+      "stop",
+    ),
+  ];
+
+  globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+    calls.push(JSON.parse(await new Request(input, init).text()));
+    const reply = replies.shift();
+    if (!reply) throw new Error("Unexpected model request");
+    return reply;
+  }, http);
+
+  const accepted = await request("/v1/conversations/1/messages", "POST", {
+    text: "Create a note and inspect your environment.",
+    utcOffsetMinutes: 0,
+  });
+  expect(accepted.status).toBe(202);
+  await completed("/v1/conversations/1");
+
+  expect(await readFile(join(workspace, "note.txt"), "utf8")).toBe("from edit\nfrom shell\n");
+  expect((await readFile(join(workspace, "environment.txt"), "utf8")).trim().split("\n")).toEqual([
+    await realpath(workspace),
+    join(directory, "home"),
+    join(directory, "pi"),
+    "unset",
+  ]);
+  expect(calls).toHaveLength(5);
+  expect(JSON.stringify(calls[3])).toContain("from edit");
+  expect(
+    (
+      (calls[0].tools as {
+        function: {
+          name: string;
+        };
+      }[]) ?? []
+    ).map((item) => item.function.name),
+  ).toEqual([
+    "read",
+    "write",
+    "edit",
+    "bash",
+  ]);
+});

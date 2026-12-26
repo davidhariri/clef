@@ -69,7 +69,8 @@ The server is a single TypeScript process built on:
 
 - Pi Durable for conversations and agent execution.
 - SQLite for structured state.
-- The local filesystem for user-approved files.
+- The local filesystem for agent workspaces and files.
+- A local execution environment for file tools and Bash.
 - HTTP JSON for commands.
 - Server-Sent Events for live conversation snapshots.
 
@@ -83,7 +84,8 @@ The server owns:
 - Tool permissions and approvals.
 - Client access tokens.
 - Push notification handles and preview keys.
-- User-approved files and workspace data.
+- Agent workspaces and tool execution.
+- Clef-specific Pi and MCP configuration.
 
 The server does not depend on Clef-operated hosting. The server owner selects local Ollama models. For OpenAI, the owner can configure models and an API key in the process environment. The server does not save this key. As an alternative, the owner can enable one ChatGPT account with a separate encryption key. At sign-in, the server uses the list of models from the account. It only offers models that Pi supports.
 
@@ -149,7 +151,11 @@ The server submits a hidden user message with the date, time, UTC offset, and `<
 
 The server can remove an idle agent from the catalog. It closes the conversation streams and rejects subsequent requests for the ID. Pi Durable keeps the original data. The server keeps the agent directory. The catalog keeps the creation key to prevent a retry from creating the agent again. If the user removes the last agent, the server creates a new Chief in the same transaction.
 
-The server creates an empty `agents/<id>/AGENTS.md` under its config directory for each new agent. The numeric conversation ID selects the directory. The name is not part of the path. Settings reads the text when the user opens the editor. Only **Save** sends the text to the server. The app does not send it to iCloud. The agent has no tool to change it.
+The server creates an empty `agents/<id>/AGENTS.md` under its config directory for each new agent. The numeric conversation ID selects the directory. The name is not part of the path. Settings reads the text when the user opens the editor. Only **Save** sends instruction changes from the app. The app does not send the file to iCloud. Local tools have the server user's filesystem authority, so this file is not a security boundary.
+
+Each agent starts tool calls in `agents/<id>/workspace`. Clef always provides Pi Durable's `read`, `write`, `edit`, and `bash` tools. The workspace is not a sandbox. Absolute paths and Bash can access anything available to the server operating-system user.
+
+Bash receives a clean environment instead of the server process environment. Clef supplies only basic process settings and Clef-owned home, temporary, Pi configuration, and Pi session directories. The Pi configuration directory is under the Clef directory. It does not use the server user's existing Pi or MCP configuration. Environment separation does not restrict the operating-system account or filesystem.
 
 Before each model request, a Pi Durable hook reads only the file for the current agent. It adds a system section with user guidance for this request only. The guidance does not change tool permissions. It is not part of the saved conversation or the snapshots. A missing file means no guidance.
 
@@ -237,14 +243,16 @@ Each relay uses one APNs environment and app ID. It reuses an HTTP/2 connection 
 
 ## Security boundaries
 
-- The client token grants access to one Clef server and is revocable.
+- The client token grants access to one Clef server and is revocable. It also grants agents the ability to act with the server operating-system user's permissions.
 - Clef encrypts each saved provider session with AES-256-GCM and a new random nonce for each write. The server gets the separate encryption key from the process environment. Do not store the key with the database.
 - A push handle expires and permits delivery to one installation. The handle alone cannot create a valid preview.
 - The relay never receives readable chat content.
 - The Apple app never receives the server's local administrator credential.
 - The server rejects remote plaintext HTTP.
-- The server denies tool access by default. An authenticated client can read or change the `internet` Boolean at `/v1/permissions`. A session document stores this permission. An upgrade keeps Internet access on only if both previous permissions were on.
-- The model receives the current permission. When Internet access is on, Pi Codemode makes `tools.search` and `tools.read` available. When a client turns access off, the server stops active web tasks and removes the `codemode` tool.
+- The server always provides local file and Bash tools. It does not pass the server process environment to Bash. This prevents accidental inheritance of the client token and provider keys, but it is not an operating-system sandbox.
+- The server denies Internet tools by default. An authenticated client can read or change the `internet` Boolean at `/v1/permissions`. A session document stores this permission. An upgrade keeps Internet access on only if both previous permissions were on.
+- The model receives the current Internet permission. When Internet access is on, Pi Codemode makes `tools.search` and `tools.read` available. When a client turns access off, the server stops active web tasks and removes the `codemode` tool.
+- Clef keeps its Pi and MCP configuration under its own directory. It never loads the server user's existing Pi configuration.
 - Pi Codemode runs JavaScript in QuickJS in a separate process without server credentials. The server limits memory, time, concurrent tasks, requests, and output.
 - The worker uses the Exa provider from Pi Web Access. It sends search terms to the public Exa MCP endpoint without a key. It does not load local Pi settings or switch to another provider. It reads public HTTPS pages directly. Sites can see the server's public IP address. Search terms and URLs can contain private information.
 - The worker checks each URL and each redirect. It rejects credentials, nonstandard ports, IP literals, and hosts that resolve to nonpublic addresses. It connects to a checked address and uses the original host name for HTTPS. It sends no cookies.

@@ -776,5 +776,19 @@ test("a greeting starts a timed turn and blocks unsolicited tool calls even with
   ).toBe(202);
   const next = await events(paired, (s) => s.status === "idle" && s.messages.length === 7);
   expect(next.title).toBe("Chief");
-  expect(JSON.parse(requests[2]).tools[0].function.name).toBe("codemode");
+  expect(
+    JSON.parse(requests[2]).tools.map(
+      (tool: {
+        function: {
+          name: string;
+        };
+      }) => tool.function.name,
+    ),
+  ).toEqual([
+    "read",
+    "write",
+    "edit",
+    "bash",
+    "codemode",
+  ]);
 });

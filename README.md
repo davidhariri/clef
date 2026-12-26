@@ -109,7 +109,15 @@ Disconnecting OpenAI removes the saved session for the whole server. It does not
 
 Tap the agent’s name, open **Custom instructions**, enter guidance, then tap **Save**. To remove it, tap **Clear** and then **Save**. Changes apply to this agent’s next model request, not one already in progress.
 
-Clef creates an empty `agents/<id>/AGENTS.md` for each agent. Renaming the agent does not move this file. Clef saves the text there, under the server’s config directory (normally `~/.config/clef/` or `/data` in Docker), not in iCloud. It reads the file again for each request, so edits on the server do not require a restart. Use up to 8,192 bytes of UTF-8 text. The selected model receives these instructions. Do not include secrets. The agent cannot edit them or use them to grant itself permissions.
+Clef creates an empty `agents/<id>/AGENTS.md` for each agent. Renaming the agent does not move this file. Clef saves the text there, under the server’s config directory (normally `~/.config/clef/` or `/data` in Docker), not in iCloud. It reads the file again for each request, so edits on the server do not require a restart. Use up to 8,192 bytes of UTF-8 text. The selected model receives these instructions. Do not include secrets. Local tools have the server user’s filesystem access, so the file is not a security boundary.
+
+### Local tools
+
+Every agent can read, write, and edit files and run Bash commands. Its starting directory is `agents/<id>/workspace` under the Clef config directory. Each agent has a separate workspace, and renaming it does not move the directory.
+
+These tools run with the operating-system permissions of the Clef server process. The workspace is a starting directory, not a sandbox. An agent can use absolute paths or shell commands to reach other files available to the server user. Treat the Clef client token like remote access to that user account.
+
+Shell commands do not inherit the server environment, so Clef does not pass its token or model provider keys to them. Clef also sets a separate home directory and `PI_CODING_AGENT_DIR` under the Clef config directory. An installed Pi CLI therefore uses Clef’s Pi and MCP configuration instead of the server user’s existing Pi configuration. This separation does not prevent a shell command from accessing files or services that the operating-system account can access in other ways.
 
 ### Optional Internet access
 

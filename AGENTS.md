@@ -18,7 +18,7 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing system boundaries.
 - Keep `app.ts` as HTTP composition and `main.ts` as process startup. Do not put business rules or persistence in either file.
 - Keep each API contract with the server feature that owns it. Native clients define their own language-specific types from the public HTTP contract.
 - Pi Durable owns agent conversations, messages, tasks, and model execution.
-- Keep one ongoing conversation per agent. Use its stable ID for the agent directory. Never derive paths from display names or share custom instructions between agents. Only the user can change those instructions.
+- Keep one ongoing conversation per agent. Use its stable ID for the agent directory. Never derive paths from display names or share custom instructions between agents. The app changes instructions only through explicit user edits. Local tools still have the server user's filesystem authority.
 - Use SQLite for other structured server state and the filesystem for workspace files.
 - Sync non-sensitive Apple app preferences through iCloud key-value storage. Keep a local copy for offline use. Publish only user edits, never defaults, cached values, or incoming changes. Test conflicts, offline use, reinstalls, and account changes. Keep credentials in Keychain, connections pinned per device, and permissions on the server.
 - Keep the Apple app thin. It uses the Clef API and does not run the agent or own canonical conversation state.
@@ -30,10 +30,12 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing system boundaries.
 - Authenticate every server operation.
 - Bind the server to loopback by default. Remote access requires HTTPS or a loopback SSH tunnel.
 - Do not persist provider credentials without encryption. Keep them out of logs, model context, and workspace files.
-- Deny external tool access by default. Validate and authorize direct and nested tool actions.
+- Deny external network tools by default. Validate and authorize direct and nested tool actions.
+- Give agents the base `read`, `write`, `edit`, and `bash` tools. Run them as the server user from a separate workspace for each agent.
+- Give shell commands a clean environment. Do not pass server secrets to tools. Treat the client token as authority to act with the server user's operating-system permissions.
+- Keep Clef's Pi and MCP configuration under the Clef directory. Do not load another Pi installation's user configuration.
 - Run model-written JavaScript only in Pi Codemode's restricted runtime.
 - Bound output and resource use before enabling code execution.
-- Do not expose a host shell or pass server secrets to workers.
 
 ## Implementation
 
