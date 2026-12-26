@@ -251,8 +251,14 @@ struct ChatView: View {
                 }
                 .arrangementViewStyle(.overlay)
             }
-        } else {
+        } else if #available(iOS 26, *) {
             transcript(bottom: composerMotion.height).overlay(alignment: .bottom) { composer }
+        } else {
+            GeometryReader { geometry in
+                transcript(bottom: composerMotion.height + geometry.safeAreaInsets.bottom)
+                    .ignoresSafeArea(edges: .bottom)
+                    .overlay(alignment: .bottom) { composer }
+            }
         }
     }
 
@@ -299,7 +305,7 @@ struct ChatView: View {
         }
         .defaultScrollAnchor(.bottom)
         .contentMargins(.bottom, bottom, for: .scrollIndicators)
-        .modifier(TranscriptLift(replying: draft.reply != nil, bottom: bottom))
+        .modifier(TranscriptLift(replying: draft.reply != nil, navigating: highlighted != nil, bottom: bottom))
         .opacity(draft.reply == nil ? 1 : 0)
         .allowsHitTesting(draft.reply == nil)
         .accessibilityHidden(draft.reply != nil)
@@ -507,6 +513,7 @@ struct ChatView: View {
 
 private struct TranscriptLift: ViewModifier {
     let replying: Bool
+    let navigating: Bool
     let bottom: CGFloat
     @State private var reading = false
     @State private var scrolling = false
@@ -536,16 +543,27 @@ private struct TranscriptLift: ViewModifier {
                 }
             }
             .onScrollPhaseChange { _, phase in
+                if #unavailable(iOS 26), phase == .animating { return }
                 scrolling = phase != .idle
             }
-            .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { _, new in
+            .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { old, new in
                 let y = new.contentOffset.y + new.contentInsets.top
                 let remaining = new.contentSize.height - y - new.containerSize.height
-                readingOffset = remaining > 0.5 ? y : nil
+                if #available(iOS 26, *) { readingOffset = remaining > 0.5 ? y : nil }
+
+                if #unavailable(iOS 26), !scrolling, !reading, !replying, !navigating {
+                    if old.contentSize.height < new.contentSize.height, remaining > 0.5 {
+                        withAnimation(reduceMotion ? nil : .messageMovement) {
+                            position.scrollTo(y: new.contentSize.height - new.containerSize.height)
+                        }
+                    }
+                    return
+                }
+
                 if reading != (remaining > 80) { reading = remaining > 80 }
             }
             .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { old, new in
-                guard new > old, !replying, !scrolling, let readingOffset else { return }
+                guard #available(iOS 26, *), new > old, !replying, !scrolling, let readingOffset else { return }
 
                 withAnimation(reduceMotion ? nil : .smooth(duration: 0.22)) {
                     position.scrollTo(y: readingOffset + (new - old))
