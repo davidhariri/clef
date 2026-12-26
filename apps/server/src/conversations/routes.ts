@@ -6,6 +6,7 @@ import { fileContent } from "./attachments.ts";
 import type { SettingsChange } from "./catalog.ts";
 import { messageId } from "./message-target.ts";
 import { isReaction } from "./reactions.ts";
+import { handleRoutineRequest } from "./routine-routes.ts";
 import type { Conversations } from "./service.ts";
 import type { ConversationSnapshot, NerdMode } from "./snapshot.ts";
 
@@ -35,6 +36,12 @@ export async function handleConversationRequest(
 
   if (path === "/v1/conversations") {
     await handleCollection(conversations, request, response);
+    return true;
+  }
+
+  const routine = /^\/v1\/conversations\/([1-9]\d*)\/routines(?:\/([^/]+))?$/.exec(path);
+  if (routine?.[1]) {
+    await handleRoutineRequest(conversations.routines, routine[1], routine[2], request, response);
     return true;
   }
 

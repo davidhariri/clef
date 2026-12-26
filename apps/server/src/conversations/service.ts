@@ -9,7 +9,7 @@ import {
   type Storage,
 } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
-import { codingEnvironment } from "../coding/index.ts";
+import { codingEnvironment, type Preflight } from "../coding/index.ts";
 import {
   type CustomInstructions,
   type InstructionFiles,
@@ -27,6 +27,7 @@ import { installHelpers } from "./helpers.ts";
 import { messageState, receiptExtension } from "./message-state.ts";
 import { messageTarget } from "./message-target.ts";
 import { selectModels, temporaryChatGPTSessionHeaders } from "./model.ts";
+import { routines } from "./routines.ts";
 import {
   type ConversationSnapshot,
   createSnapshot,
@@ -39,6 +40,7 @@ import { openTranscript } from "./transcript.ts";
 export type { ConversationSummary } from "./catalog.ts";
 
 export type Conversations = {
+  routines: ReturnType<typeof routines>;
   customInstructions: CustomInstructions;
   web: WebAccess;
   push: Notifications;
@@ -167,7 +169,7 @@ export async function openConversations(options: ConversationOptions): Promise<C
     };
   });
 
-  return createConversations(harness, storage, catalog, files, web, push);
+  return createConversations(harness, storage, catalog, files, web, push, coding.preflight);
 }
 
 function createConversations(
@@ -177,6 +179,7 @@ function createConversations(
   files: InstructionFiles,
   web: WebAccess,
   push: Notifications,
+  preflight: Preflight,
 ): Conversations {
   const mutations = new Map<string, Promise<unknown>>();
 
@@ -203,7 +206,10 @@ function createConversations(
     return chat.id;
   }
 
+  const schedule = routines(harness, storage, catalog, mutate, preflight);
+
   return {
+    routines: schedule,
     customInstructions: {
       get(id) {
         return mutate(id, async () => files.read(agentId(id)).text);
@@ -215,6 +221,7 @@ function createConversations(
     web,
     push,
     async close() {
+      await schedule.close();
       push.close();
       web.close();
       catalog.state.dispose();
@@ -228,7 +235,11 @@ function createConversations(
       return change ? mutate(id, () => catalog.settings(id, change)) : catalog.settings(id);
     },
     remove(id) {
-      return mutate(id, () => catalog.remove(id));
+      return mutate(id, async () => {
+        const result = await catalog.remove(id);
+        if (result === "removed") schedule.cancel(id);
+        return result;
+      });
     },
     rename(id, title) {
       return mutate(id, async () => {

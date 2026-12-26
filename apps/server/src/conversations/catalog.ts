@@ -18,6 +18,7 @@ import { HttpError } from "../http/index.ts";
 import { messageState } from "./message-state.ts";
 import { type ModelChoice, modelOptions, modelRef } from "./model.ts";
 import { agentReaction } from "./reactions.ts";
+import { routineState } from "./routine-state.ts";
 import { isChatMessage, isGreeting, messageText } from "./snapshot.ts";
 
 export type Chat = {
@@ -84,7 +85,7 @@ export type SettingsChange = {
   thinkingLevel?: string;
 };
 
-async function busy(tx: Tx, id: ConversationId, includeCompactions = false) {
+export async function busy(tx: Tx, id: ConversationId, includeCompactions = false) {
   const live = await tx.doc(LiveDoc, id);
   const inbox = await tx.doc(InboxDoc, id);
   return Boolean(
@@ -279,6 +280,8 @@ export async function openCatalog(
         index.deletedKeys.push(chat.key);
       }
 
+      const routines = await tx.doc(routineState);
+      routines.items = routines.items.filter((item) => item.agent !== id);
       index.chats.splice(position, 1);
       if (!index.chats.length) {
         index.chats.push(await newChat(tx, "", "Chief"));

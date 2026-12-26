@@ -19,6 +19,9 @@ struct AgentSettingsView: View {
                     NavigationLink("Custom instructions") {
                         CustomInstructions(api: api, agentName: agentName)
                     }
+                    NavigationLink("Routines") {
+                        Routines(api: api, agentName: agentName)
+                    }
                     if let draft = Binding($draft) {
                         ColorPicker("Tint color", selection: color(draft), supportsOpacity: false)
                         if draft.wrappedValue.tint != nil {

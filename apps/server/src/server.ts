@@ -59,6 +59,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     throw error;
   }
 
+  conversations.routines.start();
   const address = app.address() as AddressInfo;
 
   return {

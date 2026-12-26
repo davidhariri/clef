@@ -276,6 +276,25 @@ struct ChatAPI: Sendable {
         return try JSONDecoder().decode(AgentSettings.self, from: data)
     }
 
+    func routines(_ change: RoutineChange? = nil) async throws -> [Routine] {
+        struct List: Decodable { let routines: [Routine] }
+
+        var request = Self.request(connection, id: id, action: "routines")
+        request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
+        try change?.apply(to: &request)
+
+        let (data, response) = try await Self.session.data(for: request)
+        switch (response as? HTTPURLResponse)?.statusCode {
+        case 404: throw RoutineError.missing
+        case 409: throw RoutineError.conflict
+        default: try Self.check(response, expected: 200)
+        }
+
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .millisecondsSince1970
+        return try decoder.decode(List.self, from: data).routines
+    }
+
     func customInstructions(change: String? = nil) async throws -> String {
         struct Instructions: Codable {
             let text: String

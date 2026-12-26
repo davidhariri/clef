@@ -1,5 +1,6 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
+import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/chord/context";
 import { defineExtension, type EnvTarget } from "@earendil-works/pi-durable";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import {
@@ -63,7 +64,7 @@ export async function codingEnvironment(directory: string) {
     ],
   });
 
-  async function environment({ conversationId }: EnvTarget) {
+  async function environment({ conversationId }: Pick<EnvTarget, "conversationId">) {
     const workspace = join(directory, "agents", String(conversationId), "workspace");
     await mkdir(workspace, {
       recursive: true,
@@ -75,8 +76,43 @@ export async function codingEnvironment(directory: string) {
     });
   }
 
+  async function preflight(
+    conversationId: EnvTarget["conversationId"],
+    script: string,
+    signal: AbortSignal,
+  ) {
+    const workspace = await environment({
+      conversationId,
+    });
+    let bytes = 0;
+    const result = await workspace.exec(
+      script,
+      {
+        env: shell,
+        inheritEnv: false,
+        timeout: 3,
+        onOutput(text) {
+          bytes += Buffer.byteLength(text);
+          if (bytes > 16_384) throw new Error("Preflight output limit exceeded");
+        },
+      },
+      withAbortSignal(signal, BACKGROUND_CONTEXT),
+    );
+
+    if (!result.ok) {
+      if (result.error.code === "timeout") return "timeout";
+      if (result.error.code === "callback_error") return "outputLimit";
+      return "scriptError";
+    }
+    if (result.value.exitCode === 0) return "pass";
+    return result.value.exitCode === 1 ? "skip" : "scriptError";
+  }
+
   return {
     environment,
     extension,
+    preflight,
   };
 }
+
+export type Preflight = Awaited<ReturnType<typeof codingEnvironment>>["preflight"];
