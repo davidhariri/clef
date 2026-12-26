@@ -126,6 +126,16 @@ GET    /v1/providers/openai
 POST   /v1/providers/openai/sign-in
 POST   /v1/providers/openai/callback
 DELETE /v1/providers/openai
+GET    /v1/secrets
+POST   /v1/secrets
+PUT    /v1/secrets/:uuid
+DELETE /v1/secrets/:uuid
+GET    /v1/conversations/:id/routines
+POST   /v1/conversations/:id/routines
+PATCH  /v1/conversations/:id/routines/:uuid
+DELETE /v1/conversations/:id/routines/:uuid
+POST   /v1/conversations/:id/consultations
+POST   /v1/conversations/:id/images
 GET    /v1/conversations/:id/settings
 PATCH  /v1/conversations/:id/settings
 GET    /v1/conversations/:id/custom-instructions
@@ -174,6 +184,20 @@ Pi Durable accepts new input during a run. It places all waiting messages in ord
 The app sends the device UTC offset with each new user message. The server uses its clock and this offset to add a date and time above the text for the model. The time stays fixed for later requests. Chat messages, titles, and previews do not include this metadata.
 
 Each server feature owns its request and response contract. The Apple app defines the matching Swift types. Add language-neutral fixtures only when they protect a real compatibility risk. Do not add code generation until maintaining the Swift types by hand becomes a real problem.
+
+## Agent actions
+
+The `configure_self` tool has no arguments. The server reads one explicit change from the latest direct user message. The change must match the active task. The server checks the file revision before it adds an instruction. It checks the previous tint or the available thinking levels before it changes a setting.
+
+The `delegate` tool creates a Pi Durable conversation for the tool task. It uses the same model. It receives only the task text and fixed instructions. It has no tools. The server permits one helper per run and one recovery attempt within 90 seconds. Pi retains the child records. A repeated request can use additional provider capacity.
+
+For a consultation, the server checks both agents and cloud consent. It saves the question in the source conversation first. The source submission ID identifies the request in the other conversation. A restart can reuse that submission. The other agent receives the question without history or guidance. The server waits up to 60 seconds for that answer. It treats the answer as untrusted data. It then reads the current source instructions. Neither agent can use tools for this exchange.
+
+The `rich_reply` tool accepts plain text choices and public HTTPS links. The server checks the fields and limits before it adds the result to a completed assistant message. The app uses native controls. A choice changes the draft, not the conversation.
+
+A Pi session document stores up to 16 routines per agent. A routine starts paused. The server saves the next time before it starts work. It checks the agent and model before submission. A preflight script requires confirmation. It runs in the agent workspace with the same environment as Bash. Only exit code 0 permits submission. The server does not send script output to the model. A pause cancels a pending check, not a submitted message.
+
+Image generation requires an approved image model, an API key, and confirmation for each request. A Pi task calls the image provider. A session document records each request ID to prevent a second charge on replay. The prompt and JPEG stay in memory. The server does not restart image generation after interruption.
 
 ## ChatGPT connection
 
@@ -228,7 +252,7 @@ On launch, a connected app with permission registers with its server again. This
 
 ### Delivery
 
-1. The app sends the installation ID in `X-Clef-Installation` with the message. The server records this ID with the Pi Durable submission ID. It waits for the answer in the background. It resumes pending waits after a restart.
+1. The app sends the installation ID in `X-Clef-Installation` with the message. For a routine, it sends the ID when the user enables the routine. The server uses this ID until the user pauses or deletes the routine. The server records this ID with the Pi Durable submission ID. It waits for the answer in the background. It resumes pending waits after a restart.
 2. When the submission succeeds, the server looks up only that installation. It skips delivery if there is no subscription. It does not send alerts for failed or cancelled submissions. It marks the submission before sending. If one answer covers several messages, each sending installation gets at most one alert for that answer.
 3. If a preview key is available, the server reads the exact answer for that submission. It encrypts a JSON object with `title` and `body` using AES-256-GCM. The title limit is 72 UTF-16 code units. The body limit is 240. The server uses a fresh 12-byte nonce and the UTF-8 conversation ID as authenticated data. The `preview` field is the Base64 encoding of the nonce, ciphertext, and 16-byte authentication tag in that order.
 4. The server sends the handle as the bearer token to the relay's `POST /v1/notifications` endpoint. The body contains `conversationId` and the optional `preview`. The relay decrypts only the handle. It sends a generic alert and the conversation ID to APNs. If a preview is present, it includes the encrypted preview and sets `mutable-content` to `1`.
@@ -246,6 +270,7 @@ Each relay uses one APNs environment and app ID. It reuses an HTTP/2 connection 
 ## Security boundaries
 
 - The client token grants access to one Clef server and is revocable. It also grants agents the ability to act with the server operating-system user's permissions.
+- Clef derives a separate key for secret collections from `CLEF_PROVIDER_KEY` with HKDF-SHA256. It encrypts values and the catalog in `secrets.sqlite` with AES-256-GCM. Each write uses a new nonce. Connected devices can replace or delete entries. No API or tool returns a stored value.
 - Clef encrypts each saved provider session with AES-256-GCM and a new random nonce for each write. The server gets the separate encryption key from the process environment. Do not store the key with the database.
 - A push handle expires and permits delivery to one installation. The handle alone cannot create a valid preview.
 - The relay never receives readable chat content.

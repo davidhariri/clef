@@ -66,7 +66,13 @@ Messages appear as soon as you send them. You can send more while the agent work
 
 **Delivered** means your server saved the message. **Seen** means Clef included it in a model request. It does not mean the model finished processing it.
 
-Swipe right on a message to reply. Tap a quote to go back to the original. Press and hold a message to react or copy text. Tap an existing reaction to remove it.
+Swipe right on a message to reply. Tap a quote to go back to the original. Press and hold a message to react or copy text. Tap an existing reaction to remove it, or hold it to change it. Tap a photo to open it full screen. Pinch or double-tap to zoom. Swipe down to return to the message.
+
+Some replies include choices or a row of links. A choice adds text to your draft without sending it. Tap another to switch, or tap the same one again to undo. Swipe across links to compare sources.
+
+To ask another agent, start a message with `@`, select the agent, type your question, and confirm. Check the number if two names match. Both agents must be idle. The other agent gets the question without either chat’s history, files, instructions, or tools. Your current agent uses its answer to reply. The question stays in both chats. If either agent uses OpenAI, the shared text goes to OpenAI.
+
+For a focused second opinion, an agent can also delegate to one temporary helper with the same model. The helper gets the task the agent writes, not a copy of the chat. It has no tools or sidebar entry. Helpers, consultations, and interactive replies can use extra model calls.
 
 Tap **+** to take a photo, select photos, or choose files. You can send up to four items, with or without a caption. The app resizes photos and removes location metadata. Use a model with vision for photos. The app sends text files and selectable text from PDFs, not the original PDF or its images. The combined text limit is 32 KiB.
 
@@ -107,11 +113,27 @@ Clef checks for new models when you open **Agent Settings** if the list is at le
 
 Disconnecting OpenAI removes the saved session for the whole server. It does not switch agents to another provider. If Clef cannot confirm revocation, remove access in ChatGPT settings too.
 
+### Optional image generation
+
+With an OpenAI API key and an OpenAI chat model configured, add `gpt-image-2.6-flare` to `CLEF_MODELS` and restart. Select that chat model, open **Agent Settings → Generate Image**, and confirm the charge. Only the image prompt goes to the image service. Save or share the result before closing it. It is not saved in chat. Cancelling may not prevent a charge. This feature is not part of Sign in with ChatGPT.
+
+### Secrets
+
+Set `CLEF_PROVIDER_KEY` as described above. In **Settings → Secrets**, enter a collection name, secret name, and value. Connected devices can list names, replace values, and delete entries. This is encrypted storage only. Neither clients nor agents can retrieve saved values through Clef. Keep the originals in a password manager.
+
 ### Custom instructions
 
 Tap the agent’s name, open **Custom instructions**, enter guidance, then tap **Save**. To remove it, tap **Clear** and then **Save**. Changes apply to this agent’s next model request, not one already in progress.
 
 Clef creates an empty `agents/<id>/AGENTS.md` for each agent. Renaming the agent does not move this file. Clef saves the text there, under the server’s config directory (normally `~/.config/clef/` or `/data` in Docker), not in iCloud. It reads the file again for each request, so edits on the server do not require a restart. Use up to 8,192 bytes of UTF-8 text. The selected model receives these instructions. Do not include secrets. Local tools have the server user’s filesystem access, so the file is not a security boundary.
+
+You can also send a separate message such as `Remember: Use metric units.`, `Set your tint to #336699`, or `Set your thinking to medium`. The agent can append one instruction or apply one supported setting to itself. These messages stay in chat. Use Settings for private edits.
+
+### Routines
+
+Open **Agent Settings → Routines → New Routine**. Choose a message and an interval. Save it, review it, then turn it on. The first run starts after one interval. Runs use the agent’s current model and tools and may incur charges. A busy agent skips the run. After downtime, only one missed run starts per routine.
+
+An optional preflight script can keep a routine quiet. For example, `test -f update.txt` sends the message only if that file exists in the workspace. Exit 0 to send, 1 to skip. Errors, a three-second timeout, or more than 16 KiB of output also skip the message. Clef discards the output. Review the script before enabling it. It has the same access as the local tools below. Never put secrets in it.
 
 ### Local tools
 
@@ -133,7 +155,7 @@ The reader handles HTML, plain text, Markdown, and JSON. It does not run page sc
 
 ## Reply notifications
 
-**Only the device that sent the message gets the alert.** If you ask a question on your iPhone, your iPad stays quiet, even if both use the same server and Apple Account. You can still read the reply on either device. If you're already looking at that chat in Clef, the app skips the banner.
+**Only the device that sent the message or enabled the routine gets the alert.** If you ask a question on your iPhone, your iPad stays quiet, even if both use the same server and Apple Account. You can still read the reply on either device. If you're already looking at that chat in Clef, the app skips the banner.
 
 The official app needs no Apple credentials on your server. iOS asks for permission after your first successful send on each device. You can decline and keep chatting. If you already allowed notifications, update your server and open the updated app once on each device. Clef sets up previews without another prompt.
 
@@ -184,3 +206,7 @@ Every request requires `Authorization: Bearer <token>`. Check the server with `G
 11. `GET /v1/conversations/:id/custom-instructions` returns `{"text":""}` if no instructions exist. Send `PUT /v1/conversations/:id/custom-instructions` with only `{"text":"Use short paragraphs."}` to replace them or `{"text":""}` to clear them. The response contains the saved text.
 12. `POST /v1/conversations/:id/greeting` accepts `{"utcOffsetMinutes":-300}`. It returns 204 for a submitted greeting or a chat that already has entries.
 13. `GET /v1/conversations/:id/settings` returns `provider`, `model`, `thinkingLevel`, the available `models`, and `tint` (a 24-bit RGB integer or `null` for the default). Each model entry has a provider and model ID, plus `displayName` and `thinkingLevels` when available. Use `PATCH` to change the tint, the provider and model together, or the thinking level. Use an offered level or `"off"` to reset. For on/off Ollama models, Pi’s `"medium"` means on. A model switch resets the level unless the request specifies one. Model and thinking changes return 409 while busy.
+14. `POST /v1/conversations/:id/consultations` accepts `text`, a string `targetId`, optional `utcOffsetMinutes`, and `confirmCloud: true` when sharing with OpenAI. Send the same headers as for messages.
+15. `GET /v1/conversations/:id/routines` lists routines. Use `POST` with a UUID `Idempotency-Key`, `prompt`, `intervalMinutes` (15–10,080), and optional `script`. Use `PATCH` on `…/routines/:uuid` with `enabled` and, to enable a script, `confirmScript: true`. Include `X-Clef-Installation` when enabling for reply alerts. Use `DELETE` to remove it.
+16. `GET /v1/secrets` returns metadata. `POST` accepts `collection`, `name`, and `value`. Use `PUT /v1/secrets/:uuid` with only `value` to replace it. Use the new ID for further changes. Use `DELETE` to remove it.
+17. When settings include `imageModel`, `POST /v1/conversations/:id/images` accepts a UUID `Idempotency-Key`, `prompt`, `model` equal to that ID, and `confirmCost: true`. The response is one JPEG.
