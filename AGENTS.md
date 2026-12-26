@@ -62,6 +62,7 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing system boundaries.
 - Follow new messages at the bottom. When the user is reading earlier messages, keep that passage in view instead of jumping to the latest reply.
 - Move related elements together. For example, the messages and composer should rise with the keyboard. Respect Reduce Motion.
 - Verify the whole interaction, not just the final screen. Replay it several times, including interruption and reversal. For motion changes, compare recordings frame by frame with the previous build and any supplied reference.
+- Hold secondary interactions to the same standard as chat. Check how a reaction, attachment, or inline control responds to touch, opens, cancels, and returns to its source. Reject flashes, duplicate content, lost focus, or a shifted reading position.
 - Check representative layouts and content, including short chats, long mixed-height histories, and larger text. Distinguish simulator observations from device measurements.
 - For transcript changes, replay slow drags, reversals, and fast flicks with `bun tests/apps/apple/scroll.ts` on Apple silicon with the iPhone Duo simulator, AXe, and FFmpeg. Set `KEEP_RECORDINGS=1` to inspect the frames.
 
