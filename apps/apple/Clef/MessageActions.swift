@@ -7,12 +7,27 @@ struct MessageActions: ViewModifier {
     let highlighted: Bool
     let pending: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var distance: CGFloat = 0
     @State private var reacting = false
     @State private var failed = false
 
     private let threshold: CGFloat = 64
     private static let reactions = ["❤️", "👍", "👎", "😂", "😮", "😢"]
+
+    private static let palette = reactions.map { emoji in
+        let icon = UIGraphicsImageRenderer(size: CGSize(width: 26, height: 26)).image { _ in
+            (emoji as NSString).draw(at: .zero, withAttributes: [.font: UIFont.systemFont(ofSize: 22)])
+        }
+        return (emoji: emoji, icon: Image(uiImage: icon).renderingMode(.original))
+    }
+
+    private var outgoing: Bool { message.role == "user" }
+    private var canReact: Bool { api != nil && !pending && !reacting }
+    private var progressAlignment: Alignment {
+        if message.reaction == nil { return .center }
+        return outgoing ? .bottomLeading : .bottomTrailing
+    }
 
     private var offset: CGFloat {
         guard distance > threshold else { return distance }
@@ -32,37 +47,27 @@ struct MessageActions: ViewModifier {
                 }
             }
             .contentShape(.contextMenuPreview, shape)
-            .contextMenu {
-                if !pending {
-                    ControlGroup { reactionButtons }
-                        .controlGroupStyle(.palette)
-                        .menuActionDismissBehavior(.enabled)
-                }
-                messageButtons
-            }
+            .contextMenu { menu }
+            .menuOrder(.priority)
             .accessibilityActions {
                 messageButtons
-                if !pending { reactionButtons }
+                if canReact { reactionButtons }
             }
-            .overlay(alignment: message.role == "user" ? .bottomLeading : .bottomTrailing) {
+            .overlay(alignment: outgoing ? .topLeading : .topTrailing) {
                 if let reaction = message.reaction {
-                    Button { react(nil) } label: {
-                        Text(verbatim: reaction)
-                            .font(.callout)
-                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                            .padding(5)
-                            .background(Color(.secondarySystemBackground), in: Circle())
-                            .overlay(Circle().strokeBorder(Color(.systemBackground), lineWidth: 2))
-                            .frame(minWidth: 44, minHeight: 44)
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Remove \(reaction) reaction")
-                    .disabled(api == nil || reacting)
-                    .offset(y: 30)
+                    badge(reaction)
+                        .id(reaction)
+                        .transition(reactionTransition)
+                        .frame(width: 0, alignment: outgoing ? .trailing : .leading)
+                        .offset(y: -2)
+                }
+                if reacting {
+                    ReactionProgress()
+                        .frame(width: 44, height: 44, alignment: progressAlignment)
+                        .frame(width: 0, alignment: outgoing ? .trailing : .leading)
+                        .allowsHitTesting(false)
                 }
             }
-            .padding(.bottom, message.reaction == nil ? 0 : 28)
             .offset(x: offset)
             .background(alignment: .leading) {
                 if distance > 0 {
@@ -71,6 +76,7 @@ struct MessageActions: ViewModifier {
                         .frame(width: 36, height: 36)
                         .background(.quaternary, in: Circle())
                         .scaleEffect(reduceMotion ? 1 : min(1, distance / threshold))
+                        .offset(x: outgoing && message.reaction != nil ? -44 : 0)
                         .opacity(min(1, distance / threshold))
                         .accessibilityHidden(true)
                 }
@@ -85,6 +91,31 @@ struct MessageActions: ViewModifier {
             }
     }
 
+    private func badge(_ reaction: String) -> some View {
+        Button { react(nil) } label: {
+            Text(verbatim: reaction)
+                .font(.title3)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .frame(width: 34, height: 34)
+                .background(Color(.secondarySystemBackground), in: Circle())
+                .overlay(Circle().strokeBorder(.quaternary, lineWidth: 0.5))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contentShape(.contextMenuPreview, Circle())
+        .contextMenu { menu }
+        .menuOrder(.priority)
+        .accessibilityLabel("Remove \(reaction) reaction")
+        .disabled(!canReact)
+    }
+
+    private var reactionTransition: AnyTransition {
+        if reduceMotion { return .opacity.animation(.easeOut(duration: 0.15)) }
+        let anchor: UnitPoint = outgoing ? .trailing : .leading
+        return .scale(scale: 0.6, anchor: anchor).combined(with: .opacity).animation(.easeOut(duration: 0.2))
+    }
+
     @ViewBuilder
     private var messageButtons: some View {
         if !pending { Button("Reply", systemImage: "arrowshape.turn.up.left", action: reply) }
@@ -93,11 +124,47 @@ struct MessageActions: ViewModifier {
         }
     }
 
+    @ViewBuilder
+    private var menu: some View {
+        if !pending {
+            Group {
+                if typeSize > .large {
+                    Menu("Reactions", systemImage: "face.smiling") { reactionButtons }
+                } else {
+                    reactionPalette
+                }
+
+                if let reaction = message.reaction {
+                    Button("Remove \(reaction) reaction", systemImage: "minus.circle") { react(nil) }
+                }
+            }
+            .disabled(!canReact)
+        }
+        messageButtons
+    }
+
+    private var reactionPalette: some View {
+        ControlGroup {
+            ForEach(Self.palette, id: \.emoji) { choice in
+                Toggle(isOn: Binding(
+                    get: { message.reaction == choice.emoji },
+                    set: { react($0 ? choice.emoji : nil) }
+                )) {
+                    Label { Text(reactionLabel(choice.emoji)) } icon: { choice.icon }
+                }
+            }
+        }
+        .controlGroupStyle(.palette)
+        .menuActionDismissBehavior(.enabled)
+    }
+
+    private func reactionLabel(_ emoji: String) -> String {
+        message.reaction == emoji ? "Remove \(emoji) reaction" : "React with \(emoji)"
+    }
+
     private var reactionButtons: some View {
         ForEach(Self.reactions, id: \.self) { emoji in
-            Button(emoji) { react(message.reaction == emoji ? nil : emoji) }
-                .accessibilityLabel(message.reaction == emoji ? "Remove \(emoji) reaction" : "React with \(emoji)")
-                .disabled(api == nil || reacting)
+            Button(reactionLabel(emoji)) { react(message.reaction == emoji ? nil : emoji) }
         }
     }
 
@@ -106,16 +173,34 @@ struct MessageActions: ViewModifier {
     }
 
     private func react(_ reaction: String?) {
-        guard let api, !reacting else { return }
+        guard let api, canReact else { return }
         reacting = true
         Task {
             defer { reacting = false }
             do {
                 try await api.react(reaction, to: message.id)
+                UISelectionFeedbackGenerator().selectionChanged()
             } catch {
                 failed = true
             }
         }
+    }
+}
+
+private struct ReactionProgress: View {
+    @State private var visible = false
+
+    var body: some View {
+        ProgressView()
+            .controlSize(.mini)
+            .padding(3)
+            .background(Color(.systemBackground), in: Circle())
+            .accessibilityLabel("Updating reaction")
+            .opacity(visible ? 1 : 0)
+            .task {
+                do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+                visible = true
+            }
     }
 }
 
