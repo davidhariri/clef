@@ -281,7 +281,7 @@ function assistantRow(
   stats.routineId = undefined;
   const text = messageText(message);
   const emoji = agentReaction(message, text);
-  if (stats.user && emoji) {
+  if (stats.user && emoji && !rich && !routineId && !secretRequest) {
     if (reactions[stats.user.id] === undefined) stats.user.reaction = emoji;
     return;
   }

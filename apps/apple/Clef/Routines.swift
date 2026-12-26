@@ -165,24 +165,23 @@ struct RoutineReview: View {
     @State private var reviewing = false
 
     var body: some View {
-        Button("Review Routine", systemImage: "calendar.badge.clock") { reviewing = true }
-            .frame(minHeight: 44)
-            .sheet(isPresented: $reviewing) {
-                NavigationStack {
-                    RoutineDetails(api: api, id: id)
-                        .toolbar {
-                            ToolbarItem(placement: .confirmationAction) {
-                                Button("Done") { reviewing = false }
-                            }
-                        }
-                }
+        Button { reviewing = true } label: {
+            Label("Review Routine", systemImage: "calendar.badge.clock")
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .sheet(isPresented: $reviewing) {
+            NavigationStack {
+                RoutineDetails(api: api, id: id, reviewing: true)
             }
+        }
     }
 }
 
 struct RoutineDetails: View {
     let api: ChatAPI
     let id: UUID
+    var reviewing = false
     @State private var routine: Routine?
     @State private var loadError: String?
     @Environment(\.dismiss) private var dismiss
@@ -212,6 +211,13 @@ struct RoutineDetails: View {
         .navigationTitle("Routine")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(saving)
+        .toolbar {
+            if reviewing {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }.disabled(saving)
+                }
+            }
+        }
         .interactiveDismissDisabled(saving)
         .routineError($failure)
         .refreshable { await refresh() }
