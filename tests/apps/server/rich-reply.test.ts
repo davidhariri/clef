@@ -121,7 +121,7 @@ function tool(args: object, name = "rich_reply") {
   );
 }
 
-async function send(path = chat) {
+async function send(path = chat, text = "Choose a route") {
   const result = await http(new URL(`${path}/messages`, server.url), {
     method: "POST",
     headers: {
@@ -130,7 +130,7 @@ async function send(path = chat) {
       "idempotency-key": randomUUID(),
     },
     body: JSON.stringify({
-      text: "Choose a route",
+      text,
     }),
   });
   expect(result.status).toBe(202);
@@ -159,6 +159,29 @@ async function completed(path = chat) {
   }
   throw new Error("No completed reply");
 }
+
+test("an agent can proactively offer a private form during ordinary setup", async () => {
+  await server.close();
+  server = await start(randomUUID().replaceAll("-", "").repeat(2));
+  const labels = {
+    collection: "Weather",
+    name: "API key",
+  };
+  responses.push(tool(labels, "request_secret"), answer("You can store the key privately."));
+  await send(chat, "Help me set up the weather service.");
+  const result = await completed();
+
+  expect(requests[0]?.tools).toContainEqual(
+    expect.objectContaining({
+      function: expect.objectContaining({
+        name: "request_secret",
+        description: expect.stringMatching(/proactively/i),
+      }),
+    }),
+  );
+  expect(result.messages.at(-1)?.secretRequest).toEqual(labels);
+  expect(result.messages).toHaveLength(2);
+});
 
 test("a private form shares only its save status with the requesting agent, not the value", async () => {
   const labels = {

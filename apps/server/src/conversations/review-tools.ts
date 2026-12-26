@@ -35,7 +35,7 @@ function requestSecret(saved: NonNullable<SecretStore["savedFor"]>, directInput:
   return defineTool({
     name: requestSecretName,
     description:
-      "Only when the user wants to store a secret: offer a private form, or check a prior save through your form. Public labels only. Never request a value in chat. Storage only, no access or use.",
+      "Proactively offer the private Add Secret form when a task calls for a secret, or check a prior save through your form. Public labels only. Storage does not grant access or connect a service.",
     parameters: {
       type: "object",
       properties: {
@@ -63,7 +63,7 @@ function requestSecret(saved: NonNullable<SecretStore["savedFor"]>, directInput:
             type: "text",
             text: stored
               ? "Saved through your form. You cannot read or use it."
-              : "Offer the Add Secret form in your text reply. Not confirmed saved. Do not ask for the value in chat.",
+              : "Add Secret will appear below your reply. Explain why the secret is relevant. Saving is optional and does not let you use it. Never ask for the value in chat.",
           },
         ],
         ...(!stored && {

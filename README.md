@@ -119,7 +119,7 @@ With an OpenAI API key and an OpenAI chat model configured, add `gpt-image-2.6-f
 
 ### Secrets
 
-Set `CLEF_PROVIDER_KEY` as described above. In **Settings → Secrets**, enter a collection name, secret name, and value. You can also ask an agent to save a secret. Tap **Add Secret** under its reply and enter the value in the private form, never in chat. This form cannot replace an existing value. The requesting agent can check whether you saved that entry through its form. Connected devices can list names, replace values, and delete entries. This is encrypted storage only. Neither clients nor agents can retrieve saved values through Clef. Keep the originals in a password manager.
+Set `CLEF_PROVIDER_KEY` as described above. In **Settings → Secrets**, enter a collection name, secret name, and value. An agent can offer a private form when a task calls for a secret, or you can ask for one. Tap **Add Secret** under its reply and enter the value in the private form, never in chat. This form cannot replace an existing value. The requesting agent can check whether you saved that entry through its form. Connected devices can list names, replace values, and delete entries. This is encrypted storage only. Neither clients nor agents can retrieve saved values through Clef. Keep the originals in a password manager.
 
 ### Custom instructions
 
