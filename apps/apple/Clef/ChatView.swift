@@ -340,6 +340,11 @@ struct ChatView: View {
             Bubble(message: message, agentName: agentName, tint: current?.tint ?? .blue, draft: draft,
                    api: api, highlighted: message.displayID == highlighted, origin: composerMotion.departures[message.displayID])
 
+            if let rich = message.rich, message.role == "assistant", message.state == "complete" {
+                RichReplyView(reply: rich, draft: draft)
+                    .padding(.trailing, bubbleGutter)
+            }
+
             if showReceipt {
                 let queued = draft.pending.contains { $0.message.displayID == message.displayID && $0.delivery == .queued }
                 Text(message.delivery == "seen" ? "Seen" : "Delivered")

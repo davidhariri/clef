@@ -1,0 +1,317 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { randomUUID } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { ConversationSnapshot } from "../../../apps/server/src/conversations/index.ts";
+import { type RunningServer, startServer } from "../../../apps/server/src/index.ts";
+
+const http = globalThis.fetch;
+const token = randomUUID();
+const chat = "/v1/conversations/1";
+const link = {
+  url: "https://example.org/routes#river",
+  title: "The river trail",
+  description: "An easy walk near the water.",
+};
+const rich = {
+  options: [
+    "Walk",
+    "Cycle",
+  ],
+  links: [
+    link,
+  ],
+};
+const requests: {
+  messages: {
+    role: string;
+    content: string;
+  }[];
+  tools: unknown[];
+}[] = [];
+const responses: (Response | Promise<Response>)[] = [];
+let server: RunningServer;
+let directory: string;
+
+function start() {
+  return startServer({
+    dataDirectory: directory,
+    host: "127.0.0.1",
+    port: 0,
+    modelId: "ollama/example",
+    token,
+  });
+}
+
+beforeEach(async () => {
+  directory = await mkdtemp(join(tmpdir(), "clef-rich-"));
+  requests.length = 0;
+  responses.length = 0;
+  server = await start();
+  globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+    requests.push(await new Request(input, init).json());
+    const next = responses.shift();
+    if (!next) throw new Error("Unexpected model request");
+    return next;
+  }, http);
+});
+
+afterEach(async () => {
+  globalThis.fetch = http;
+  await server.close();
+  await rm(directory, {
+    recursive: true,
+    force: true,
+  });
+});
+
+function response(delta: object, finish = "stop") {
+  const event = JSON.stringify({
+    choices: [
+      {
+        index: 0,
+        delta: {
+          role: "assistant",
+          ...delta,
+        },
+        finish_reason: finish,
+      },
+    ],
+    usage: {
+      prompt_tokens: 100,
+      completion_tokens: 10,
+    },
+  });
+  return new Response(`data: ${event}\n\ndata: [DONE]\n\n`, {
+    headers: {
+      "content-type": "text/event-stream",
+    },
+  });
+}
+
+function answer(content: string, finish = "stop") {
+  return response(
+    {
+      content,
+    },
+    finish,
+  );
+}
+
+function tool(args: object) {
+  return response(
+    {
+      tool_calls: [
+        {
+          index: 0,
+          id: randomUUID(),
+          type: "function",
+          function: {
+            name: "rich_reply",
+            arguments: JSON.stringify(args),
+          },
+        },
+      ],
+    },
+    "tool_calls",
+  );
+}
+
+async function send() {
+  const result = await http(new URL(`${chat}/messages`, server.url), {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${token}`,
+      "content-type": "application/json",
+      "idempotency-key": randomUUID(),
+    },
+    body: JSON.stringify({
+      text: "Choose a route",
+    }),
+  });
+  expect(result.status).toBe(202);
+}
+
+async function snapshot(query = ""): Promise<ConversationSnapshot> {
+  return (
+    await http(new URL(chat + query, server.url), {
+      headers: {
+        authorization: `Bearer ${token}`,
+      },
+    })
+  ).json();
+}
+
+async function completed() {
+  for (let attempt = 0; attempt < 200; attempt++) {
+    const result = await snapshot();
+    if (
+      !responses.length &&
+      result.status === "idle" &&
+      result.messages.at(-1)?.role === "assistant"
+    )
+      return result;
+    await Bun.sleep(10);
+  }
+  throw new Error("No completed reply");
+}
+
+test("only the completed answer carries durable rich details, including in Nerd Mode", async () => {
+  const final = Promise.withResolvers<Response>();
+  responses.push(tool(rich), final.promise);
+  await send();
+  try {
+    for (let i = 0; i < 200 && requests.length < 2; i++) await Bun.sleep(10);
+    expect(requests).toHaveLength(2);
+    expect(requests[1]?.messages.at(-1)).toMatchObject({
+      role: "tool",
+      content: "Ready. Answer in text now.",
+    });
+    expect(requests[1]?.tools).toEqual(requests[0]?.tools);
+    expect(requests[1]?.messages.slice(0, requests[0]?.messages.length)).toEqual(
+      requests[0]?.messages,
+    );
+    expect((await snapshot()).messages.map((row) => row.role)).toEqual([
+      "user",
+    ]);
+    expect(JSON.stringify(await snapshot("?nerd=1"))).not.toContain("rich_reply");
+  } finally {
+    final.resolve(answer("Walk or cycle?"));
+  }
+
+  const result = await completed();
+  expect(result.messages).toHaveLength(2);
+  expect(result.messages[1]).toMatchObject({
+    role: "assistant",
+    text: "Walk or cycle?",
+    rich,
+  });
+  await server.close();
+  server = await start();
+  expect(await snapshot()).toEqual(result);
+  for (const query of [
+    "?nerd=1",
+    "?nerd=1&tools=paired",
+  ]) {
+    const { messages } = await snapshot(query);
+    expect(messages.map((row) => row.role)).toEqual([
+      "user",
+      "usage",
+      "assistant",
+      "usage",
+    ]);
+    expect(messages[2]).toEqual(result.messages[1]);
+    expect(messages.filter((row) => row.role === "usage").map((row) => row.text)).toEqual([
+      "",
+      "",
+    ]);
+  }
+
+  const content = JSON.stringify(rich);
+  responses.push(answer(content));
+  await send();
+  const ordinary = await completed();
+  expect(ordinary.messages.at(-1)?.text).toBe(content);
+  expect(ordinary.messages.at(-1)).not.toHaveProperty("rich");
+  expect(requests).toHaveLength(3);
+  expect(requests[2]?.tools).toEqual(requests[0]?.tools);
+});
+
+test("steering after a tool round discards suggestions prepared for the earlier question", async () => {
+  const pending = Promise.withResolvers<Response>();
+  responses.push(pending.promise, answer("New answer"));
+  await send();
+  try {
+    for (let i = 0; i < 200 && !requests.length; i++) await Bun.sleep(10);
+    expect(requests).toHaveLength(1);
+    await send();
+  } finally {
+    pending.resolve(tool(rich));
+  }
+
+  const result = await completed();
+  expect(result.messages.map((message) => message.role)).toEqual([
+    "user",
+    "user",
+    "assistant",
+  ]);
+  expect(result.messages.at(-1)).not.toHaveProperty("rich");
+  expect(requests).toHaveLength(2);
+});
+
+test("a truncated answer cannot publish suggestions or carry them into a later turn", async () => {
+  responses.push(
+    tool({
+      options: rich.options,
+    }),
+    answer("Cut short", "length"),
+  );
+  await send();
+  expect((await completed()).messages.at(-1)).not.toHaveProperty("rich");
+  responses.push(answer("Done"));
+  await send();
+  expect((await completed()).messages.at(-1)).not.toHaveProperty("rich");
+});
+
+test("rich replies reject unsafe or excessive input before it reaches the transcript", async () => {
+  const choices = (...options: unknown[]) => ({
+    options,
+  });
+  const card = (change: object) => ({
+    links: [
+      {
+        ...link,
+        ...change,
+      },
+    ],
+  });
+  const invalid = [
+    {},
+    choices("One"),
+    choices("One", "One"),
+    choices("One", 2),
+    choices("A", "B", "C", "D", "E"),
+    choices("One", "x".repeat(61)),
+    choices("One", " \n"),
+    choices("One", "a\u202Eb"),
+    choices("One", "a\u200Bb"),
+    {
+      links: Array(6).fill(link),
+    },
+    card({
+      image: link.url,
+    }),
+    card({
+      title: "",
+    }),
+    card({
+      description: "x".repeat(161),
+    }),
+    ...[
+      "javascript:alert(1)",
+      "http://example.org",
+      "https://127.0.0.1",
+      "https://[::1]",
+      "https://localhost",
+      "https://a.local",
+      "https://a.ts.net",
+      "https://x@example.org",
+      "https://example.org:8443",
+      "https://example.org\\@localhost/",
+      `https://example.org/${"x".repeat(2048)}`,
+    ].map((url) =>
+      card({
+        url,
+      }),
+    ),
+  ];
+  for (const args of invalid) {
+    responses.push(tool(args), answer("Plain reply"));
+    await send();
+    const result = await completed();
+    expect(result.messages.at(-1)).not.toHaveProperty("rich");
+    expect(requests.at(-1)?.messages.at(-1)?.content).toContain("Use distinct");
+  }
+  expect(JSON.stringify(await snapshot("?nerd=1&tools=paired"))).not.toContain("rich_reply");
+});

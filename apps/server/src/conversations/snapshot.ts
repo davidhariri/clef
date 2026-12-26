@@ -11,6 +11,7 @@ import {
   type EntryId,
   type EntryRecord,
   type LiveState,
+  ToolResultEntry,
   UserEntry,
 } from "@earendil-works/pi-durable";
 import { type Attachment, fileList } from "./attachments.ts";
@@ -18,6 +19,7 @@ import type { Chat } from "./catalog.ts";
 import type { MessageState } from "./message-state.ts";
 import { modelTiming } from "./model-timing.ts";
 import { agentReaction } from "./reactions.ts";
+import { type RichReply, richReply, richReplyTool } from "./rich-reply.ts";
 
 export type NerdMode = false | "separate" | "paired";
 
@@ -53,6 +55,7 @@ export type ConversationMessage = {
   | (ChatFields & {
       role: "assistant";
       error?: string;
+      rich?: RichReply;
     })
   | {
       role: "thinking";
@@ -125,6 +128,7 @@ function transcript(view: ConversationView, nerd: NerdMode, details: MessageDeta
 
   const stats: ChatStats = {
     cached: 0,
+    rich: undefined,
     turn: undefined,
     user: undefined,
   };
@@ -151,6 +155,7 @@ function appendEntry(
 
   const id = String(entry.id);
   if (message.role === "user" && UserEntry.is(entry)) {
+    stats.rich = undefined;
     stats.turn = message;
     stats.user = isGreeting(message) ? undefined : userRow(entry.id, message, details);
     if (stats.user) messages.push(stats.user);
@@ -158,8 +163,8 @@ function appendEntry(
     const row = assistantRow(id, message, stats, details.reactions);
     if (nerd) appendModelCall(messages, id, message, stats, row, calls);
     else if (row) messages.push(row);
-  } else if (nerd && message.role === "toolResult") {
-    appendResult(messages, id, message, calls);
+  } else if (message.role === "toolResult" && ToolResultEntry.is(entry)) {
+    appendResult(messages, id, message, stats, nerd, calls);
   }
 }
 
@@ -167,8 +172,16 @@ function appendResult(
   rows: ConversationMessage[],
   id: string,
   message: ToolResultMessage,
+  stats: ChatStats,
+  nerd: NerdMode,
   calls?: PendingCalls,
 ) {
+  if (message.toolName === richReplyTool.name) {
+    stats.rich = message.isError ? undefined : richReply(message.details);
+    return;
+  }
+  if (!nerd) return;
+
   const call = calls?.get(message.toolCallId);
   const state = message.isError ? "error" : "complete";
   const text = messageText(message);
@@ -205,6 +218,7 @@ type UserRow = Extract<
 
 type ChatStats = {
   cached: number;
+  rich: RichReply | undefined;
   turn: UserMessage | undefined;
   user: UserRow | undefined;
 };
@@ -243,6 +257,8 @@ function assistantRow(
 ): ConversationMessage | undefined {
   if (!isChatMessage(message, stats.turn)) return;
 
+  const rich = stats.rich;
+  stats.rich = undefined;
   const text = messageText(message);
   const emoji = agentReaction(message, text);
   if (stats.user && emoji) {
@@ -260,6 +276,11 @@ function assistantRow(
     ...(reaction
       ? {
           reaction,
+        }
+      : {}),
+    ...(rich && message.stopReason === "stop" && text.trim()
+      ? {
+          rich,
         }
       : {}),
     id,
@@ -330,7 +351,7 @@ function appendBlocks(
         state: "complete",
         text: part.thinking,
       });
-    } else if (part.type === "toolCall") {
+    } else if (part.type === "toolCall" && part.name !== richReplyTool.name) {
       const call: ConversationMessage = {
         id: block,
         role: "toolCall",

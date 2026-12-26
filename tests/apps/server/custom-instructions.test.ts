@@ -581,6 +581,7 @@ test("each model request uses the latest user guidance without exposing it in ch
     "edit",
     "bash",
     "configure_self",
+    "rich_reply",
     "codemode",
     "delegate",
   ]);

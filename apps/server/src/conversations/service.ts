@@ -27,6 +27,7 @@ import { installHelpers } from "./helpers.ts";
 import { messageState, receiptExtension } from "./message-state.ts";
 import { messageTarget } from "./message-target.ts";
 import { selectModels, temporaryChatGPTSessionHeaders } from "./model.ts";
+import { richReplies } from "./rich-reply.ts";
 import { routines } from "./routines.ts";
 import {
   type ConversationSnapshot,
@@ -131,6 +132,7 @@ export async function openConversations(options: ConversationOptions): Promise<C
     registry.install(temporaryChatGPTSessionHeaders((id) => catalog.find(id)?.cacheSessionId));
   }
 
+  registry.install(richReplies);
   const web = await openWeb(harness, registry);
   registry.install(receiptExtension(harness, storage));
   installHelpers(harness, registry, models, catalog.has);
