@@ -351,6 +351,10 @@ struct ChatView: View {
                     .padding(.trailing, bubbleGutter)
             }
 
+            if let id = message.routineId, !outgoing, message.state == "complete", let api {
+                RoutineReview(api: api, id: id)
+            }
+
             if showReceipt {
                 let queued = draft.pending.contains { $0.message.displayID == message.displayID && $0.delivery == .queued }
                 Text(message.delivery == "seen" ? "Seen" : "Delivered")

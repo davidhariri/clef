@@ -4,10 +4,17 @@ struct Routine: Decodable, Identifiable, Sendable {
     let id: UUID
     let prompt: String
     let intervalMinutes: Int
+    let dailyTime: String?
+    let timeZone: String?
     let script: String?
     let nextAt: Date?
     let lastAt: Date?
     let status: String?
+
+    var frequency: String {
+        guard let dailyTime else { return Self.frequency(intervalMinutes) }
+        return "Daily at \(dailyTime)"
+    }
 
     var latest: String {
         switch status {
@@ -49,27 +56,32 @@ enum RoutineError: LocalizedError {
 }
 
 enum RoutineChange: Sendable {
-    case create(UUID, prompt: String, minutes: Int, script: String?)
-    case enable(UUID, confirmScript: Bool, installation: String?)
+    case create(UUID, prompt: String, minutes: Int, dailyTime: String?, script: String?)
+    case enable(UUID, confirmScript: Bool, installation: String?, timeZone: String?)
     case pause(UUID)
     case delete(UUID)
 
     func apply(to request: inout URLRequest) throws {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         switch self {
-        case let .create(key, prompt, minutes, script):
+        case let .create(key, prompt, minutes, dailyTime, script):
             request.httpMethod = "POST"
             request.setValue(key.uuidString, forHTTPHeaderField: "Idempotency-Key")
             var body: [String: Any] = ["prompt": prompt, "intervalMinutes": minutes]
+            if let dailyTime {
+                body["dailyTime"] = dailyTime
+                body["timeZone"] = TimeZone.current.identifier
+            }
             body["script"] = script
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        case let .enable(id, confirmScript, installation):
+        case let .enable(id, confirmScript, installation, timeZone):
             request.setValue(installation, forHTTPHeaderField: "X-Clef-Installation")
             request.url?.append(component: id.uuidString)
             request.httpMethod = "PATCH"
-            var body = ["enabled": true]
+            var body: [String: Any] = ["enabled": true]
             if confirmScript { body["confirmScript"] = true }
-            request.httpBody = try JSONEncoder().encode(body)
+            body["timeZone"] = timeZone
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
         case .pause(let id):
             request.url?.append(component: id.uuidString)
             request.httpMethod = "PATCH"
@@ -94,7 +106,7 @@ struct Routines: View {
                 Section {
                     ForEach(items) { item in
                         NavigationLink {
-                            RoutineDetails(api: api, routine: item)
+                            RoutineDetails(api: api, id: item.id)
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(verbatim: item.prompt).lineLimit(2).privacySensitive()
@@ -130,7 +142,7 @@ struct Routines: View {
     }
 
     private func summary(_ item: Routine) -> String {
-        let frequency = Routine.frequency(item.intervalMinutes)
+        let frequency = item.frequency
         if item.nextAt == nil { return "Paused · \(frequency)" }
         return item.lastAt == nil ? frequency : "\(frequency) · \(item.latest)"
     }
@@ -147,9 +159,32 @@ struct Routines: View {
     }
 }
 
-private struct RoutineDetails: View {
+struct RoutineReview: View {
     let api: ChatAPI
-    @State var routine: Routine
+    let id: UUID
+    @State private var reviewing = false
+
+    var body: some View {
+        Button("Review Routine", systemImage: "calendar.badge.clock") { reviewing = true }
+            .frame(minHeight: 44)
+            .sheet(isPresented: $reviewing) {
+                NavigationStack {
+                    RoutineDetails(api: api, id: id)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { reviewing = false }
+                            }
+                        }
+                }
+            }
+    }
+}
+
+struct RoutineDetails: View {
+    let api: ChatAPI
+    let id: UUID
+    @State private var routine: Routine?
+    @State private var loadError: String?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var phase
@@ -161,12 +196,40 @@ private struct RoutineDetails: View {
 
     var body: some View {
         Form {
+            if let routine {
+                details(routine)
+            } else if let loadError {
+                Section {
+                    Button("Try Again") { Task { await refresh() } }
+                } footer: {
+                    Text(loadError)
+                }
+            } else {
+                ProgressView("Loading routine")
+            }
+        }
+        .disabled(saving)
+        .navigationTitle("Routine")
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(saving)
+        .interactiveDismissDisabled(saving)
+        .routineError($failure)
+        .refreshable { await refresh() }
+        .task(id: phase) { if phase == .active { await refresh() } }
+    }
+
+    @ViewBuilder
+    private func details(_ routine: Routine) -> some View {
+        Group {
             Section("Message") {
                 Text(verbatim: routine.prompt).textSelection(.enabled).privacySensitive()
             }
             Section {
-                Toggle("Enabled", isOn: enabled)
-                LabeledContent("Repeat", value: Routine.frequency(routine.intervalMinutes))
+                LabeledContent("Repeat", value: routine.frequency)
+                if routine.dailyTime != nil {
+                    LabeledContent("Time zone", value: routine.timeZone ?? TimeZone.current.identifier)
+                }
+                Toggle("Enabled", isOn: enabled(routine))
                 if let next = routine.nextAt {
                     LabeledContent("Next", value: next.formatted(date: .abbreviated, time: .shortened))
                 }
@@ -188,14 +251,9 @@ private struct RoutineDetails: View {
             }
             Button("Delete Routine", role: .destructive) { confirmDelete = true }
         }
-        .disabled(saving)
-        .navigationTitle("Routine")
-        .navigationBarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(saving)
-        .interactiveDismissDisabled(saving)
         .alert("Run this script on your server?", isPresented: $confirmScript) {
             Button("Cancel", role: .cancel) {}
-            Button("Enable Routine") { enable() }
+            Button("Enable Routine") { enable(routine) }
         } message: {
             Text("Before each message, the script runs in the agent’s workspace with the server user’s permissions. It can change files outside the workspace and access the network. Only enable scripts you trust.")
         }
@@ -205,32 +263,37 @@ private struct RoutineDetails: View {
         } message: {
             Text("Messages already sent will stay in the conversation.")
         }
-        .routineError($failure)
-        .refreshable { await refresh() }
-        .task(id: phase) { if phase == .active { await refresh() } }
     }
 
     private func refresh() async {
         guard !saving else { return }
+        revision += 1
         let current = revision
-        guard let items = try? await api.routines(), !Task.isCancelled, current == revision else { return }
-        guard let item = items.first(where: { $0.id == routine.id }) else {
-            dismiss()
-            return
+        loadError = nil
+        do {
+            let items = try await api.routines()
+            guard !Task.isCancelled, current == revision else { return }
+            guard let item = items.first(where: { $0.id == id }) else { throw RoutineError.missing }
+            routine = item
+        } catch {
+            guard !Task.isCancelled, current == revision else { return }
+            routine = nil
+            loadError = error.localizedDescription
         }
-        routine = item
     }
 
-    private var enabled: Binding<Bool> {
+    private func enabled(_ routine: Routine) -> Binding<Bool> {
         Binding { routine.nextAt != nil } set: { value in
             if !value { change(.pause(routine.id)) }
             else if routine.script != nil { confirmScript = true }
-            else { enable() }
+            else { enable(routine) }
         }
     }
 
-    private func enable() {
-        change(.enable(routine.id, confirmScript: routine.script != nil, installation: ReplyNotifications.shared.installation))
+    private func enable(_ routine: Routine) {
+        let local = routine.dailyTime != nil && routine.timeZone == nil
+        change(.enable(routine.id, confirmScript: routine.script != nil, installation: ReplyNotifications.shared.installation,
+                       timeZone: local ? TimeZone.current.identifier : nil))
     }
 
     private func change(_ change: RoutineChange) {
@@ -241,7 +304,7 @@ private struct RoutineDetails: View {
             defer { saving = false }
             do {
                 let items = try await api.routines(change)
-                guard let updated = items.first(where: { $0.id == routine.id }) else {
+                guard let updated = items.first(where: { $0.id == id }) else {
                     dismiss()
                     return
                 }

@@ -5,7 +5,8 @@ struct NewRoutine: View {
     @Environment(\.dismiss) private var dismiss
     @State private var key = UUID()
     @State private var prompt = ""
-    @State private var minutes = 1440
+    @State private var minutes = 0
+    @State private var time = Date.now
     @State private var script = ""
     @State private var saving = false
     @State private var failure: String?
@@ -17,9 +18,14 @@ struct NewRoutine: View {
                     .lineLimit(3...10)
                     .privacySensitive()
                 Picker("Repeat", selection: $minutes) {
+                    Text("Daily").tag(0)
                     ForEach([15, 30, 60, 180, 360, 720, 1440, 10080], id: \.self) { value in
                         Text(Routine.frequency(value)).tag(value)
                     }
+                }
+                if minutes == 0 {
+                    DatePicker("Time", selection: $time, displayedComponents: .hourAndMinute)
+                    LabeledContent("Time zone", value: TimeZone.current.identifier)
                 }
             } footer: {
                 Text("This routine starts paused. Open it after saving to turn it on.")
@@ -62,7 +68,10 @@ struct NewRoutine: View {
     private func save() {
         saving = true
         let empty = script.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let change = RoutineChange.create(key, prompt: prompt, minutes: minutes, script: empty ? nil : script)
+        let clock = Calendar.current.dateComponents([.hour, .minute], from: time)
+        let daily = minutes == 0 ? String(format: "%02d:%02d", clock.hour ?? 0, clock.minute ?? 0) : nil
+        let change = RoutineChange.create(key, prompt: prompt, minutes: daily == nil ? minutes : 1440,
+                                          dailyTime: daily, script: empty ? nil : script)
         Task {
             defer { saving = false }
             do {

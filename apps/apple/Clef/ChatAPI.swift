@@ -32,6 +32,7 @@ struct Snapshot: Decodable, Equatable, Sendable {
         let delivery: String?
         let attachments: [AttachmentInfo]?
         var rich: RichReply? = nil
+        var routineId: UUID? = nil
 
         var isChat: Bool { role == "user" || role == "assistant" }
 
