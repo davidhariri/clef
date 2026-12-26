@@ -6,6 +6,7 @@ import {
   type Message,
   type Provider,
 } from "@earendil-works/pi-ai";
+import { redactConfigurationArguments } from "../custom-instructions/index.ts";
 
 const diagnostic = "clef.outputRate";
 const minimumDeltaSpanMs = 1;
@@ -79,11 +80,19 @@ async function* timedEvents(events: AsyncIterable<AssistantMessageEvent>, apiKey
       continue;
     }
 
-    yield withoutApiKey(event, apiKey);
+    yield redactEvent(event, apiKey);
   }
 }
 
-function withoutApiKey(event: AssistantMessageEvent, apiKey?: string): AssistantMessageEvent {
+function redactEvent(event: AssistantMessageEvent, apiKey?: string): AssistantMessageEvent {
+  if (
+    event.type === "toolcall_start" ||
+    event.type === "toolcall_delta" ||
+    event.type === "toolcall_end"
+  ) {
+    redactConfigurationArguments(event.partial.content[event.contentIndex]);
+  }
+
   if (event.type !== "error" || !apiKey || !event.error.errorMessage) return event;
 
   return {

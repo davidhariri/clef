@@ -10,12 +10,13 @@ import {
   type Harness,
   InboxDoc,
   LiveDoc,
+  type ModelRef,
   type Tx,
 } from "@earendil-works/pi-durable";
 import type { InstructionFiles } from "../custom-instructions/index.ts";
 import { HttpError } from "../http/index.ts";
 import { messageState } from "./message-state.ts";
-import { type ModelChoice, modelRef } from "./model.ts";
+import { type ModelChoice, modelOptions, modelRef } from "./model.ts";
 import { agentReaction } from "./reactions.ts";
 import { isChatMessage, isGreeting, messageText } from "./snapshot.ts";
 
@@ -197,6 +198,22 @@ export async function openCatalog(
     };
   }
 
+  async function setTint(tx: Tx, id: ConversationId, previous: number | null, tint: number | null) {
+    const chat = (await tx.doc(catalog)).chats.find((item) => item.id === id);
+    if (!chat || (chat.tint ?? null) !== previous) return false;
+
+    chat.tint = tint;
+    return true;
+  }
+
+  async function thinkingLevels({ provider, modelId }: ModelRef) {
+    const options = await modelOptions(models, {
+      provider,
+      model: modelId,
+    });
+    return options.thinkingLevels ?? [];
+  }
+
   function setTitle(id: string, title: string) {
     return harness.commit(async (tx) => {
       const chat = (await tx.doc(catalog)).chats.find((item) => String(item.id) === id);
@@ -307,6 +324,8 @@ export async function openCatalog(
     create,
     remove,
     setTitle,
+    setTint,
+    thinkingLevels,
     summary,
     state,
   };

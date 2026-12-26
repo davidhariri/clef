@@ -121,7 +121,10 @@ export async function openConversations(options: ConversationOptions): Promise<C
       throw error;
     },
   );
-  installCustomInstructions(registry, files, (id) => catalog.find(id)?.title);
+  installCustomInstructions(registry, files, catalog, (message) => {
+    if (Array.isArray(message.content) && message.content.length === 2) return messageText(message);
+    return undefined;
+  });
   if (options.providers.credentials) {
     registry.install(temporaryChatGPTSessionHeaders((id) => catalog.find(id)?.cacheSessionId));
   }
@@ -203,7 +206,7 @@ function createConversations(
   return {
     customInstructions: {
       get(id) {
-        return mutate(id, async () => files.get(agentId(id)));
+        return mutate(id, async () => files.read(agentId(id)).text);
       },
       set(id, text) {
         return mutate(id, () => files.set(agentId(id), text));

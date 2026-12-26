@@ -789,6 +789,7 @@ test("a greeting starts a timed turn and blocks unsolicited tool calls even with
     "write",
     "edit",
     "bash",
+    "configure_self",
     "codemode",
     "delegate",
   ]);

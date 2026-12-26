@@ -113,12 +113,15 @@ export function instructionFiles(directory: string) {
     }
   }
 
-  function get(id: number) {
+  function read(id: number) {
     try {
       const path = pathFor(id);
       const target = inspect(path);
       if (!target) {
-        return "";
+        return {
+          text: "",
+          revision: "missing",
+        };
       }
 
       if (!target.isFile()) {
@@ -127,14 +130,39 @@ export function instructionFiles(directory: string) {
 
       const { text, stat } = readInstructions(path);
       verifyFile(pathFor(id), stat);
-      return text;
+      return {
+        text,
+        revision: `${stat.dev}:${stat.ino}:${stat.ctimeMs}:${stat.size}`,
+      };
     } catch {
       throw invalidFile();
     }
   }
 
+  async function append(id: number, line: string, revision: string, signal?: AbortSignal) {
+    const current = read(id);
+    if (current.revision !== revision) throw invalidFile();
+    if (current.text.split(/\r?\n/).includes(line)) return;
+
+    const separator = current.text && !current.text.endsWith("\n") ? "\n" : "";
+    const text = `${current.text}${separator}${line}`;
+    if (Buffer.byteLength(text) > maximumBytes || /[\uD800-\uDFFF]/u.test(text))
+      throw invalidFile();
+
+    await replace(id, text, current, signal);
+  }
+
   async function set(id: number, text: string) {
-    get(id);
+    read(id);
+    await replace(id, text);
+  }
+
+  async function replace(
+    id: number,
+    text: string,
+    expected?: ReturnType<typeof read>,
+    signal?: AbortSignal,
+  ) {
     const temporary = join(dirname(pathFor(id)), `.AGENTS.md.${randomUUID()}`);
     const file = await open(temporary, "wx", 0o600);
     try {
@@ -145,7 +173,12 @@ export function instructionFiles(directory: string) {
         await file.close();
       }
 
-      get(id);
+      const latest = read(id);
+      signal?.throwIfAborted();
+      if (expected && (latest.revision !== expected.revision || latest.text !== expected.text)) {
+        throw invalidFile();
+      }
+
       renameSync(temporary, pathFor(id));
     } catch (error) {
       unlinkSync(temporary);
@@ -155,8 +188,9 @@ export function instructionFiles(directory: string) {
 
   return {
     prepare,
-    get,
+    read,
     set,
+    append,
   };
 }
 

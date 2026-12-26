@@ -220,7 +220,7 @@ function subscriptionPayload(payload: unknown) {
   };
 }
 
-async function modelOptions(models: Models, choice: ModelChoice): Promise<ModelChoice> {
+export async function modelOptions(models: Models, choice: ModelChoice): Promise<ModelChoice> {
   const model = models.getModel(choice.provider, choice.model);
   if (!model?.reasoning) return choice;
 

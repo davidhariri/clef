@@ -107,6 +107,63 @@ afterEach(async () => {
   });
 });
 
+test("agents can discover, inspect and reuse a workspace script on request with existing tools", async () => {
+  const script = "scripts/notes.sh";
+  const output = "local notes ready";
+  const done = () =>
+    response(
+      {
+        content: "Done",
+      },
+      "stop",
+    );
+  const replies = [
+    tool("write", {
+      path: script,
+      content: "printf 'local %s ready\\n' notes",
+    }),
+    done(),
+    tool("bash", {
+      command: "ls scripts",
+    }),
+    tool("read", {
+      path: script,
+    }),
+    tool("bash", {
+      command: `bash ${script}`,
+    }),
+    done(),
+  ];
+  const calls: string[] = [];
+  globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+    calls.push(await new Request(input, init).text());
+    const reply = replies.shift();
+    if (!reply) throw new Error("Unexpected model request");
+    return reply;
+  }, http);
+
+  const chat = "/v1/conversations/1";
+  await request(`${chat}/messages`, "POST", {
+    text: "Save a local script for the notes status.",
+  });
+  await completed(chat);
+  expect(calls).toHaveLength(2);
+  expect(calls[0]).toContain("suggest a routine or reusable script once");
+  expect(calls[0]).toContain("inspect with read before reuse");
+  expect(calls[0]).toContain("scripts/");
+  expect(calls[1]).not.toContain(output);
+
+  await request(`${chat}/messages`, "POST", {
+    text: "Find and run the notes status script.",
+  });
+  await completed(chat);
+  expect(calls).toHaveLength(6);
+  expect(JSON.parse(calls[3] ?? "").messages.at(-1).content).toContain("notes.sh");
+  expect(JSON.parse(calls[4] ?? "").messages.at(-1).content).toContain("printf");
+  expect(JSON.parse(calls[5] ?? "").messages.at(-1).content).toContain(output);
+  expect(JSON.parse(calls[5] ?? "").tools).toEqual(JSON.parse(calls[0] ?? "").tools);
+});
+
 test("agents can edit files and run a shell with Clef-owned Pi configuration", async () => {
   const workspace = join(directory, "agents", "1", "workspace");
   const calls: Record<string, unknown>[] = [];
@@ -175,6 +232,7 @@ test("agents can edit files and run a shell with Clef-owned Pi configuration", a
     "write",
     "edit",
     "bash",
+    "configure_self",
     "delegate",
   ]);
 });
