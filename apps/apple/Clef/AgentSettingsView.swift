@@ -108,22 +108,29 @@ struct AgentSettingsView: View {
                 Text("This model is no longer available. Choose another to continue.")
                     .foregroundStyle(.secondary)
             }
+            if selection.wrappedValue.supportsTools == false {
+                Text("This model doesn’t support tools. Choose another model to chat.")
+                    .foregroundStyle(.secondary)
+            }
             Picker("Provider", selection: Binding {
                 provider
             } set: { next in
-                guard next != provider, let model = choices.first(where: { $0.provider == next }) else { return }
+                guard next != provider, let model = choices.first(where: { $0.provider == next && $0.supportsTools != false }) else { return }
                 selection.wrappedValue = model
             }) {
                 ForEach(providers.sorted(by: { $0.name < $1.name }), id: \.self) { option in
                     Text(option.name)
+                        .disabled(!choices.contains { $0.provider == option && $0.supportsTools != false })
                 }
             }
             Picker("Model", selection: selection) {
                 ForEach(models, id: \.self) { model in
-                    Text(verbatim: model.displayName ?? model.model)
+                    let name = model.displayName ?? model.model
+                    Text(verbatim: model.supportsTools == false ? "\(name) (No tools)" : name)
+                        .disabled(model.supportsTools == false)
                 }
             }
-            if saved.models.contains(selection.wrappedValue) {
+            if saved.models.contains(selection.wrappedValue), selection.wrappedValue.supportsTools != false {
                 thinkingPicker(draft, levels: selection.wrappedValue.thinkingLevels ?? [])
             }
         }

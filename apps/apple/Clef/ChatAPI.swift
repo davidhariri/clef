@@ -34,6 +34,7 @@ struct Snapshot: Decodable, Equatable, Sendable {
         var rich: RichReply? = nil
         var routineId: UUID? = nil
         var secretRequest: SecretRequest? = nil
+        var error: String? = nil
 
         var isChat: Bool { role == "user" || role == "assistant" }
 
@@ -68,6 +69,7 @@ struct AgentSettings: Decodable, Equatable, Sendable {
         let model: String
         let displayName: String?
         let thinkingLevels: [String]?
+        var supportsTools: Bool? = nil
     }
 
     var tint: ChatTint?

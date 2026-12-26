@@ -104,7 +104,8 @@ async function changeModel(
   const provider = change.selection?.provider ?? model?.provider;
   const name = change.selection?.model ?? model?.modelId;
   const choice = options.find((item) => item.provider === provider && item.model === name);
-  if (!choice) throw new HttpError(400, "invalid_model", "Choose an available model");
+  if (!choice || choice.supportsTools === false)
+    throw new HttpError(400, "invalid_model", "Choose an available model with tool support");
 
   const switching = model?.provider !== provider || model?.modelId !== name;
   const requested = change.thinkingLevel ?? (switching ? "off" : thinkingLevel);

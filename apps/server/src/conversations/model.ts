@@ -17,6 +17,7 @@ export type ModelChoice = {
   model: string;
   displayName?: string;
   thinkingLevels?: ModelThinkingLevel[];
+  supportsTools?: false;
 };
 
 export function modelRef({ provider, model }: ModelChoice): ModelRef {
@@ -239,20 +240,36 @@ export async function modelOptions(models: Models, choice: ModelChoice): Promise
   if (!model?.reasoning) return choice;
 
   const supported = getSupportedThinkingLevels(model);
-  const thinkingLevels =
+  const options =
     choice.provider === "ollama"
-      ? await ollamaLevels(model.baseUrl, model.id, supported)
-      : supported;
-
-  return thinkingLevels.some((level) => level !== "off")
-    ? {
-        ...choice,
-        thinkingLevels,
-      }
-    : choice;
+      ? await ollamaOptions(model.baseUrl, model.id, supported)
+      : {
+          thinkingLevels: supported,
+        };
+  const { thinkingLevels } = options;
+  return {
+    ...choice,
+    ...("supportsTools" in options &&
+      options.supportsTools === false && {
+        supportsTools: false,
+      }),
+    ...(thinkingLevels.some((level) => level !== "off") && {
+      thinkingLevels,
+    }),
+  };
 }
 
-async function ollamaLevels(baseUrl: string, model: string, supported: ModelThinkingLevel[]) {
+async function ollamaOptions(
+  baseUrl: string,
+  model: string,
+  supported: ModelThinkingLevel[],
+): Promise<{
+  thinkingLevels: ModelThinkingLevel[];
+  supportsTools?: false;
+}> {
+  const unknown = {
+    thinkingLevels: [],
+  };
   try {
     const response = await fetch(new URL("/api/show", baseUrl), {
       method: "POST",
@@ -265,11 +282,10 @@ async function ollamaLevels(baseUrl: string, model: string, supported: ModelThin
       redirect: "error",
       signal: AbortSignal.timeout(1500),
     });
-    if (!response.ok) return [];
+    if (!response.ok) return unknown;
 
-    const values = (await response.json()).thinking?.values;
-    if (!Array.isArray(values)) return [];
-
+    const { thinking, capabilities } = await response.json();
+    const values: unknown[] = Array.isArray(thinking?.values) ? thinking.values : [];
     const available = new Set(
       values.map((value) => {
         if (value === false) return "off";
@@ -277,9 +293,18 @@ async function ollamaLevels(baseUrl: string, model: string, supported: ModelThin
         return value;
       }),
     );
-    return supported.filter((level) => available.has(level));
+    const noTools =
+      Array.isArray(capabilities) &&
+      capabilities.includes("completion") &&
+      !capabilities.includes("tools");
+    return {
+      thinkingLevels: supported.filter((level) => available.has(level)),
+      ...(noTools && {
+        supportsTools: false,
+      }),
+    };
   } catch {
-    return [];
+    return unknown;
   }
 }
 

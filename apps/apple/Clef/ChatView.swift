@@ -653,6 +653,13 @@ struct MessageBody: View {
         }
     }
 
+    private var failure: String {
+        if message.error?.localizedCaseInsensitiveContains("does not support tools") == true {
+            return "This model doesn’t support tools. Choose another model in Agent Settings."
+        }
+        return "\(agentName) couldn’t finish this reply."
+    }
+
     private func bubble(_ content: AttributedString, outgoing: Bool) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             if !message.text.isEmpty {
@@ -660,7 +667,7 @@ struct MessageBody: View {
             }
 
             if message.state == "error" {
-                Text("\(agentName) couldn’t finish this reply.").font(.footnote)
+                Text(failure).font(.footnote)
             }
         }
         .padding(.horizontal, 14)
@@ -671,6 +678,6 @@ struct MessageBody: View {
         .modifier(BubbleDestination(message: message, tint: tint, origin: origin))
         .accessibilityElement(children: .combine)
         .accessibilityLabel(outgoing ? "You" : agentName)
-        .accessibilityValue(Text((message.state == "error" ? "Incomplete reply. " : "") + String(content.characters)))
+        .accessibilityValue(Text((message.state == "error" ? failure + " " : "") + String(content.characters)))
     }
 }

@@ -1438,6 +1438,36 @@ test("thinking choices follow Ollama metadata and Pi saves the level for only th
   expect(JSON.parse(stub.calls[2]).reasoning_effort).toBe("medium");
 });
 
+test("settings distinguish unavailable tool support from unknown Ollama metadata", async () => {
+  await start([
+    extraLocal,
+  ]);
+  const [{ id }] = await list();
+  globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init);
+    expect(request.url).toEndWith("/api/show");
+    const { model } = await request.json();
+    return Response.json(
+      model === local.model
+        ? {}
+        : {
+            capabilities: [
+              "completion",
+            ],
+          },
+    );
+  }, http);
+  expect((await settings(id)).models).toEqual([
+    local,
+    {
+      ...secondLocal,
+      supportsTools: false,
+    },
+  ]);
+  expect((await request(`/${id}/settings`, "PATCH", secondLocal)).status).toBe(400);
+  expect(await settings(id)).toMatchObject(local);
+});
+
 test("thinking edits cannot interrupt a reply and missing metadata does not erase a saved level", async () => {
   const levels = {
     example: [

@@ -104,8 +104,10 @@ export function selfConfiguration(files: InstructionFiles, settings: SelfSetting
 
   async function thinkingLevel(model: ModelRef | undefined, requested: string) {
     if (requested === "off") return "off";
-    const level =
-      model && (await settings.thinkingLevels(model)).find((value) => value === requested);
+    const levels = model ? await settings.thinkingLevels(model) : [];
+    if (requested === "on" && model?.provider === "ollama" && levels.join() === "off,medium")
+      return "medium";
+    const level = levels.find((value) => value === requested);
     if (!level) throw new Error("Unsupported thinking level. Check Agent Settings.");
 
     return level;

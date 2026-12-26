@@ -469,6 +469,8 @@ test("configure_self respects direct tint edits and only changes thinking on the
     "example",
   ]);
   expect(JSON.parse(thinking.calls[1] ?? "").reasoning_effort).toBe("medium");
+  expect((await configure("Set thinking to off")).call.state).toBe("complete");
+  expect((await configure("Set thinking to on")).call.state).toBe("complete");
   expect((await configure("Set thinking to high")).call.state).toBe("error");
   expect(await (await request(`${chat}/settings`)).json()).toMatchObject({
     tint: 42,
