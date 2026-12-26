@@ -104,6 +104,7 @@ function openAI(query: URLSearchParams) {
     revoked: true,
     available: true,
     catalogs: 0,
+    cached: 0,
     slug: model,
     offline: false,
     wait: Promise.resolve(),
@@ -197,7 +198,7 @@ function openAI(query: URLSearchParams) {
       case "https://api.openai.com/v1/responses":
         calls.push(req);
         return new Response(
-          'data: {"type":"response.completed","response":{"id":"r","status":"completed","output":[]}}\n\n',
+          `data: {"type":"response.completed","response":{"id":"r","status":"completed","output":[],"usage":{"input_tokens":2048,"input_tokens_details":{"cached_tokens":${mock.cached},"cache_write_tokens":256},"output_tokens":5}}}\n\n`,
           {
             headers: {
               "content-type": "text/event-stream",
@@ -529,6 +530,100 @@ test("concurrent settings share one refresh and a late result cannot restore a d
   expect((await (await request()).json()).status).toBe("disconnected");
   await start();
   expect((await (await request(path)).json()).models).toHaveLength(1);
+});
+
+const chat = "/v1/conversations/1";
+
+async function update(path: string, body: unknown, method = "PATCH") {
+  expect((await request(path, method, body)).status).toBe(200);
+}
+
+async function prompt(mock: ReturnType<typeof openAI>, text: string) {
+  const index = mock.calls.length;
+  const response = await request(`${chat}/messages`, "POST", {
+    text,
+  });
+  expect(response.status).toBe(202);
+
+  for (let i = 0; i < 100; i++) {
+    const snapshot = await (await request(`${chat}?nerd=1`)).json();
+    const call = mock.calls[index];
+    if (call && snapshot.status === "idle") {
+      expect(snapshot.messages.at(-1)).toMatchObject({
+        role: "usage",
+        input: 2048,
+        cached: mock.cached,
+      });
+      expect(JSON.stringify(snapshot)).not.toContain("Private guidance");
+      return (await call.json()).input;
+    }
+
+    await Bun.sleep(10);
+  }
+  throw new Error("Missing model response");
+}
+
+test("OpenAI keeps the same history before private guidance and incremental tool changes", async () => {
+  await start();
+  const query = await begin();
+  const mock = openAI(query);
+  mock.slug = "gpt-6.3-astra";
+  expect((await finish(query)).status).toBe(200);
+  await update(`${chat}/settings`, {
+    provider: "openai",
+    model: mock.slug,
+  });
+
+  const guidance = `${chat}/custom-instructions`;
+  await update(
+    guidance,
+    {
+      text: "Private guidance one",
+    },
+    "PUT",
+  );
+  const first = await prompt(mock, "First question");
+  expect(first.at(-1).content).toContain("Private guidance one");
+  const history = first.slice(0, -1);
+  expect(JSON.stringify(history)).toContain("First question");
+  expect(JSON.stringify(history)).toContain("You are a Clef agent");
+  expect(JSON.stringify(history)).not.toContain("Chief");
+
+  mock.cached = 1536;
+  await update(
+    guidance,
+    {
+      text: "Private guidance two",
+    },
+    "PUT",
+  );
+  await update(chat, {
+    title: "Renamed",
+  });
+  await update("/v1/permissions", {
+    internet: true,
+  });
+  const second = await prompt(mock, "Next question");
+  expect(second.slice(0, history.length)).toEqual(history);
+  expect(JSON.stringify(second.slice(history.length))).toContain("codemode");
+  expect(second.at(-1).role).toBe("developer");
+  expect(second.at(-1).content).toContain("Renamed");
+  expect(second.at(-1).content).toContain("Private guidance two");
+  expect(JSON.stringify(second)).not.toContain("Private guidance one");
+  expect(JSON.stringify(second)).not.toContain("Chief");
+
+  await start();
+  await update(
+    guidance,
+    {
+      text: "",
+    },
+    "PUT",
+  );
+  const third = await prompt(mock, "Last question");
+  expect(third.slice(0, second.length - 1)).toEqual(second.slice(0, -1));
+  expect(JSON.stringify(third)).not.toContain("Private guidance");
+  expect(third.at(-1).content).toContain("Renamed");
 });
 
 test("unconfirmed remote revocation still disconnects locally", async () => {

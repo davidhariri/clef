@@ -68,6 +68,8 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing system boundaries.
 ## Performance
 
 - Treat performance as a product requirement. Keep startup fast, idle memory low, and chat responsive as history grows.
+- Preserve the longest reusable prompt prefix. Keep instructions, tool descriptions, and tool order stable. Append changes where the model supports them. Put request-only guidance after reusable history. Never retain old private instructions or delay a permission change for a cache hit.
+- For prompt or tool changes, compare consecutive requests at the provider boundary. Test the shared prefix, not just the displayed cache rate. Report only cache reuse the provider confirms.
 - For changes that can affect performance, compare the relevant measurements before and after on the same machine and workload. Check time to first visible text for streaming changes.
 - Report regressions and tradeoffs. Fix unnecessary work before adding caches, dependencies, or more infrastructure. Do not trade correctness, durability, or security for speed.
 

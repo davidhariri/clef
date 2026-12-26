@@ -84,7 +84,7 @@ Nerd Mode syncs through iCloud on the same Apple Account. You can also use it wi
 
 **Settings → Advanced → Nerd Mode** is off by default. Turn it on to inspect tool calls, results, and any thinking blocks the model shares. Tap a tool row to switch between **Call** and **Result** in one sheet. **Copy** copies the selected tab. This also works for saved chats and does not turn on model thinking or Internet access.
 
-Each model call shows total input tokens, output tokens, and the percentage of input read from cache. A yellow **Cache break** means the model reused fewer tokens than on its previous measured call in that chat. A longer prompt can lower the percentage without breaking the cache.
+Each model call shows total input tokens, output tokens, and the percentage of input read from cache. A yellow **Cache break** means the model reused fewer tokens than on its previous measured call in that chat. A longer prompt can lower the percentage without breaking the cache. A rate of 0% means the provider reported no reused tokens. Matching history alone does not guarantee a cache hit.
 
 **tok/s** estimates how many output tokens the server receives per second during each model call. It excludes the wait for the first token and time spent running tools. Older replies and calls without reliable timing omit this number.
 

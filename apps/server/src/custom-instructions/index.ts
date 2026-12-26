@@ -53,8 +53,8 @@ export function installCustomInstructions(
 
             return {
               messages: [
-                userGuidance(name, guidanceFor(api.conversationId)),
                 ...messages,
+                userGuidance(name, guidanceFor(api.conversationId)),
               ],
             };
           },

@@ -157,7 +157,7 @@ Each agent starts tool calls in `agents/<id>/workspace`. Clef always provides Pi
 
 Bash receives a clean environment instead of the server process environment. Clef supplies only basic process settings and Clef-owned home, temporary, Pi configuration, and Pi session directories. The Pi configuration directory is under the Clef directory. It does not use the server user's existing Pi or MCP configuration. Environment separation does not restrict the operating-system account or filesystem.
 
-Before each model request, a Pi Durable hook reads only the file for the current agent. It adds a system section with user guidance for this request only. The guidance does not change tool permissions. It is not part of the saved conversation or the snapshots. A missing file means no guidance.
+Before each model request, a Pi Durable hook reads only the file for the current agent. It adds the current name and user guidance at the end of the request. This keeps earlier messages unchanged for models that accept later system messages. For other models, Pi combines the system messages at the start. Pi records changes to tool definitions in order. The guidance does not change tool permissions. It is not part of the saved conversation or the snapshots. A missing file means no guidance.
 
 The server accepts only a regular file with one link and at most 8,192 bytes of UTF-8 text. It does not follow symbolic links. If the file is invalid, the server omits the guidance and rejects attempts to read or replace the file through the API. To save, it writes a private file in the same directory and renames it to `AGENTS.md`.
 
