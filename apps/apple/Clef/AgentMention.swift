@@ -1,0 +1,59 @@
+import Foundation
+
+struct AgentMention: Encodable, Equatable, Sendable {
+    let id: String
+    let name: String
+    let offset: Int
+
+    func adjusted(for edit: NSRange, delta: Int, in text: String) -> Self? {
+        let end = offset + 1 + name.utf16.count
+        guard edit.upperBound <= offset || edit.location >= end else { return nil }
+
+        let start = edit.upperBound <= offset ? offset + delta : offset
+        let range = NSRange(location: start, length: end - offset)
+        guard let token = Range(range, in: text), text[token].utf8.elementsEqual("@\(name)".utf8),
+              text[..<token.lowerBound].last?.isMentionLetter != true,
+              text[token.upperBound...].first?.isMentionLetter != true else { return nil }
+
+        return Self(id: id, name: name, offset: start)
+    }
+}
+
+struct MentionQuery: Equatable {
+    let range: NSRange
+    let search: String
+
+    init?(text: String, selection: NSRange, mentions: [AgentMention]) {
+        guard selection.length == 0, mentions.count < 4, let caret = Range(selection, in: text)?.lowerBound,
+              let start = text[..<caret].suffix(81).lastIndex(of: "@"),
+              text[..<start].last?.isMentionLetter != true else { return nil }
+
+        let query = text[text.index(after: start)..<caret]
+        guard !query.contains(where: \.isNewline) else { return nil }
+
+        range = NSRange(start..<caret, in: text)
+        search = String(query)
+        guard !mentions.contains(where: { $0.offset == range.location }) else { return nil }
+    }
+
+    func completion(name: String, in text: String) -> (range: NSRange, replacement: String, caret: Int) {
+        let start = String.Index(utf16Offset: range.location, in: text)
+        var end = String.Index(utf16Offset: range.upperBound, in: text)
+        if let match = text[start...].range(of: "@\(name)", options: [.anchored, .caseInsensitive]),
+           end < match.upperBound, text[match.upperBound...].first?.isMentionLetter != true {
+            end = match.upperBound
+        }
+
+        let following = text[end...].first
+        let separated = following.map { $0.isWhitespace || ($0.isPunctuation && !$0.isMentionLetter) } ?? false
+        let space = separated ? "" : " "
+        let replacement = "@\(name)\(space)"
+        let caret = range.location + replacement.utf16.count + (following == " " ? 1 : 0)
+
+        return (NSRange(start..<end, in: text), replacement, caret)
+    }
+}
+
+private extension Character {
+    var isMentionLetter: Bool { isLetter || isNumber || self == "_" || self == "@" }
+}

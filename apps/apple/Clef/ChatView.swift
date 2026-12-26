@@ -390,7 +390,7 @@ struct ChatView: View {
                 .padding(.vertical, 8)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
                     withAnimation(composerMotion.height == 0 ? nil : movement) {
-                        composerMotion.measure(height, empty: draft.text.isEmpty && draft.mention == nil && draft.attachments.files.isEmpty)
+                        composerMotion.measure(height, empty: draft.text.isEmpty && draft.attachments.files.isEmpty)
                     }
                 }
         }

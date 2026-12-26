@@ -119,7 +119,6 @@ struct OpenAIProvider: Decodable, Sendable {
 
 enum ChatError: LocalizedError {
     case invalidAddress, unauthorized, unavailable, keychain, tooLong, missingChat, responding, modelBusy, modelUnavailable, invalidSettings
-    case consultationBusy, consultationUnavailable
 
     var errorDescription: String? {
         switch self {
@@ -129,8 +128,6 @@ enum ChatError: LocalizedError {
         case .keychain: "Couldn’t save the connection in Keychain."
         case .tooLong: "This message is too long. Try a shorter one."
         case .missingChat: "This agent is no longer available."
-        case .consultationBusy: "Wait for both agents to finish replying, then retry."
-        case .consultationUnavailable: "Check that both agents and their models are available and the server supports mentions."
         case .responding: "Wait for this agent to finish replying before deleting it."
         case .modelBusy: "Wait for this agent to finish replying before changing its model or thinking level."
         case .invalidSettings: "Reopen Agent Settings to see the available models and thinking levels."
@@ -478,15 +475,14 @@ struct ChatAPI: Sendable {
         let utcOffsetMinutes: Int
         let replyTo: String?
         private(set) var attachments: [MessageAttachment]?
-        let targetId: String?
+        let mentions: [AgentMention]?
         let confirmCloud: Bool?
 
-        init(text: String, replyTo: String?, files: [MessageAttachment], confirmedTargetID: String? = nil) throws {
+        init(text: String, replyTo: String?, files: [MessageAttachment], mentions: [AgentMention] = []) throws {
             guard text.utf16.count <= 32_000 else { throw ChatError.tooLong }
-            guard confirmedTargetID == nil || (replyTo == nil && files.isEmpty) else { throw ChatError.consultationUnavailable }
 
-            targetId = confirmedTargetID
-            confirmCloud = confirmedTargetID == nil ? nil : true
+            self.mentions = mentions.isEmpty ? nil : mentions
+            confirmCloud = mentions.isEmpty ? nil : true
             self.text = text
             self.replyTo = replyTo
             utcOffsetMinutes = TimeZone.current.secondsFromGMT() / 60
@@ -519,8 +515,7 @@ struct ChatAPI: Sendable {
     }
 
     func send(_ input: MessageInput, key: UUID, installation: String?) async throws {
-        let action = input.targetId == nil ? "messages" : "consultations"
-        var request = Self.request(connection, id: id, action: action)
+        var request = Self.request(connection, id: id, action: "messages")
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(key.uuidString, forHTTPHeaderField: "Idempotency-Key")
@@ -529,13 +524,8 @@ struct ChatAPI: Sendable {
         encoder.outputFormatting = [.withoutEscapingSlashes, .sortedKeys]
         request.httpBody = try encoder.encode(input)
 
-        let (data, response) = try await Self.session.data(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode
-        if input.targetId != nil, let status, [400, 404, 409, 412].contains(status) {
-            let error = try? JSONDecoder().decode([String: String].self, from: data)
-            throw error?["error"] == "conversation_busy" ? ChatError.consultationBusy : ChatError.consultationUnavailable
-        }
-        if status == 409 { throw ChatError.modelUnavailable }
+        let (_, response) = try await Self.session.data(for: request)
+        if (response as? HTTPURLResponse)?.statusCode == 409 { throw ChatError.modelUnavailable }
         try Self.check(response, expected: 202)
     }
 

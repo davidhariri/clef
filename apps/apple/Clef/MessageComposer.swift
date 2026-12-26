@@ -12,11 +12,10 @@ final class MessageDraft {
         let input: ChatAPI.MessageInput
         var delivery = Delivery.queued
 
-        init(_ text: String, replyTo: String?, files: [MessageAttachment], mention: Conversation?) throws {
-            input = try ChatAPI.MessageInput(text: text, replyTo: replyTo, files: files, confirmedTargetID: mention?.id)
-            let display = mention.map { "@\($0.name) #\($0.id)\n\(text)" } ?? text
+        init(_ text: String, replyTo: String?, files: [MessageAttachment], mentions: [AgentMention]) throws {
+            input = try ChatAPI.MessageInput(text: text, replyTo: replyTo, files: files, mentions: mentions)
             message = Snapshot.Message(
-                id: key.uuidString, requestId: key.uuidString, role: "user", state: "complete", text: display,
+                id: key.uuidString, requestId: key.uuidString, role: "user", state: "complete", text: text,
                 name: nil, result: nil, input: nil, output: nil, cached: nil, tokensPerSecond: nil,
                 turnLatencyMs: nil, previous: nil, replyTo: replyTo, reaction: nil, delivery: nil,
                 attachments: input.attachments?.map(\.info)
@@ -25,44 +24,69 @@ final class MessageDraft {
     }
 
     let attachments = DraftAttachments()
-    var text = "" {
-        didSet { if dismissedMention && !text.hasPrefix("@") { dismissedMention = false } }
-    }
-    private(set) var mention: Conversation?
-    private var dismissedMention = false
+    private(set) var text = ""
+    private(set) var mentions: [AgentMention] = []
+    private(set) var query: MentionQuery?
+    private(set) var composing = false
+    @ObservationIgnored private(set) var selection = NSRange(location: 0, length: 0)
     var reply: Snapshot.Message?
     var focusOnOpen = false
     private(set) var pending: [Outgoing] = []
     @ObservationIgnored private var delivery: Task<Void, Never>?
 
     var isEmpty: Bool {
-        text.isEmpty && mention == nil && reply == nil && attachments.isEmpty && pending.isEmpty && delivery == nil
+        text.isEmpty && reply == nil && attachments.isEmpty && pending.isEmpty && delivery == nil
     }
 
-    var mentionQuery: String? {
-        guard text.hasPrefix("@"), !dismissedMention, mention == nil, reply == nil, attachments.isEmpty else { return nil }
-        return String(text.dropFirst().prefix(81).prefix(while: { !$0.isNewline }))
+    func move(to selection: NSRange, composing: Bool) {
+        self.selection = selection
+        if self.composing != composing { self.composing = composing }
+        let next = composing ? nil : MentionQuery(text: text, selection: selection, mentions: mentions)
+        if query != next { query = next }
     }
 
-    func select(_ agent: Conversation) {
-        guard let query = mentionQuery else { return }
-
-        let length = agent.prefixLength(in: query) ?? query.count
-        text = String(text.dropFirst(length + 1).drop(while: \.isWhitespace))
-        mention = agent
+    func dismissSuggestions() {
+        query = nil
     }
 
-    func removeMention() {
-        mention = nil
-        dismissedMention = text.hasPrefix("@")
+    func edit(_ value: String, replacing range: NSRange) {
+        if query != nil { dismissSuggestions() }
+
+        if !mentions.isEmpty {
+            let delta = value.utf16.count - text.utf16.count
+            mentions = mentions.compactMap { $0.adjusted(for: range, delta: delta, in: value) }
+        }
+        text = value
     }
 
-    func submit(_ message: String, to api: ChatAPI) throws -> String {
-        let item = try Outgoing(message, replyTo: reply?.id, files: attachments.files, mention: mention)
+    func setChoice(_ value: String, after original: String) {
+        guard text.utf8.starts(with: original.utf8) else { return }
+
+        let start = original.utf16.count
+        edit(value, replacing: NSRange(location: start, length: text.utf16.count - start))
+        selection = NSRange(location: value.utf16.count, length: 0)
+    }
+
+    func select(_ agent: Conversation, for query: MentionQuery) {
+        guard self.query == query, !mentions.contains(where: { $0.id == agent.id }) else { return }
+
+        let completion = query.completion(name: agent.name, in: text)
+        let value = (text as NSString).replacingCharacters(in: completion.range, with: completion.replacement)
+
+        edit(value, replacing: completion.range)
+        mentions.append(AgentMention(id: agent.id, name: agent.name, offset: query.range.location))
+        mentions.sort { $0.offset < $1.offset }
+        selection = NSRange(location: completion.caret, length: 0)
+    }
+
+    func submit(to api: ChatAPI) throws -> String {
+        let item = try Outgoing(text, replyTo: reply?.id, files: attachments.files, mentions: mentions)
         pending.append(item)
-        mention = nil
+        mentions = []
+        dismissSuggestions()
         attachments.clear()
         text = ""
+        selection = NSRange(location: 0, length: 0)
         reply = nil
         sendNext(to: api)
         return item.message.displayID
@@ -124,22 +148,14 @@ final class MessageDraft {
     }
 }
 
-private extension Conversation {
-    func prefixLength(in query: String) -> Int? {
-        guard let range = query.range(of: name, options: [.anchored, .caseInsensitive, .diacriticInsensitive]),
-              query[range.upperBound...].first?.isWhitespace == true else { return nil }
-        return query[..<range.upperBound].count
-    }
-}
-
 struct MessageComposer: View {
-    @Bindable var draft: MessageDraft
+    let draft: MessageDraft
     let api: ChatAPI?
     let agents: [Conversation]
     let currentID: String?
     @Binding var motion: ComposerMotion
-    @ScaledMetric(relativeTo: .body) private var suggestionHeight = 46
-    @State private var confirming = false
+    @ScaledMetric(relativeTo: .body) private var suggestionHeight = 32
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var editorFrame: CGRect = .zero
     @State private var sendError: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -149,25 +165,19 @@ struct MessageComposer: View {
 
         HStack(alignment: .bottom, spacing: 8) {
             AttachmentMenu(attachments: draft.attachments)
-                .disabled(draft.mention != nil)
 
             VStack(spacing: 0) {
-                if let agent = draft.mention {
-                    selectedAgent(agent).transition(mentionTransition)
-                } else if let query = draft.mentionQuery {
-                    suggestions(query).transition(.asymmetric(insertion: mentionTransition, removal: .identity))
+                VStack(spacing: 0) {
+                    if let query = draft.query { suggestions(query) }
                 }
+                .frame(maxWidth: .infinity)
+                .clipped()
+
                 PendingAttachments(attachments: draft.attachments)
                 field(enabled: enabled)
             }
             .padding(.vertical, 3)
             .modifier(ComposerSurface())
-        }
-        .alert("Ask \(draft.mention?.name ?? "agent") #\(draft.mention?.id ?? "")?", isPresented: $confirming) {
-            Button("Ask Agent") { if draft.mention != nil { send() } }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Only your question goes to the other agent. It’s saved in both chats, and the answer comes back here. If either agent uses OpenAI, OpenAI receives the shared text.")
         }
         .alert("Couldn’t send message", isPresented: Binding(
             get: { sendError != nil },
@@ -179,91 +189,91 @@ struct MessageComposer: View {
         }
     }
 
-    private var mentionMotion: Animation? { reduceMotion ? nil : .easeOut(duration: 0.2) }
-    private var mentionTransition: AnyTransition {
-        reduceMotion ? .identity : .move(edge: .top).combined(with: .opacity)
-    }
-
-    private func removeMention() {
-        withAnimation(mentionMotion) { draft.removeMention() }
-    }
-
-    private func selectedAgent(_ agent: Conversation) -> some View {
-        HStack(spacing: 8) {
-            AgentAvatar(agent: agent, size: 26)
-            Text(draft.reply == nil ? "Ask \(agent.name)" : "Cancel reply to ask \(agent.name)")
-                .lineLimit(2)
-            Text("#\(agent.id)").foregroundStyle(.secondary).layoutPriority(1)
-            Spacer(minLength: 0)
-            closeButton("Remove \(agent.name) from question")
-        }
-        .font(.subheadline.weight(.medium))
-        .padding(.leading, 14)
-        .padding(.trailing, 3)
-    }
-
-    private func closeButton(_ label: String) -> some View {
-        Button(action: removeMention) {
-            Image(systemName: "xmark.circle.fill")
-                .foregroundStyle(.secondary)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-        .keyboardShortcut(.cancelAction)
-    }
-
-    private func suggestions(_ query: String) -> some View {
-        let matches = agents.filter {
-            $0.id != currentID && (query.isEmpty || $0.name.localizedStandardContains(query) || $0.prefixLength(in: query) != nil)
+    @ViewBuilder
+    private func suggestions(_ query: MentionQuery) -> some View {
+        let matches = agents.filter { agent in
+            agent.id != currentID && !draft.mentions.contains { $0.id == agent.id }
+                && (query.search.isEmpty || agent.name.localizedStandardContains(query.search))
         }
 
-        return VStack(spacing: 0) {
-            HStack {
-                Text(matches.isEmpty ? "No matching agents" : "Ask another agent")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-                closeButton("Use as plain text")
-            }
-            if !matches.isEmpty {
+        if !matches.isEmpty {
+            let height = max(44, suggestionHeight)
+            let rows = verticalSizeClass == .compact ? 1 : max(1, Int(132 / height))
+
+            VStack(spacing: 0) {
+                HStack(spacing: 4) {
+                    Text("Mentioned agents may get this text via OpenAI.")
+                        .font(.caption)
+                        .foregroundStyle(.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button(action: draft.dismissSuggestions) {
+                        Image(systemName: "xmark.circle.fill")
+                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                            .foregroundStyle(.secondary)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Dismiss suggestions")
+                    .keyboardShortcut(.cancelAction)
+                }
+
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(matches) { agent in
-                            Button {
-                                withAnimation(mentionMotion) { draft.select(agent) }
-                            } label: {
-                                HStack(spacing: 10) {
-                                    AgentAvatar(agent: agent, size: 30)
-                                    Text(verbatim: agent.name).lineLimit(1)
-                                    Text("#\(agent.id)").font(.subheadline).foregroundStyle(.secondary).layoutPriority(1)
-                                    Spacer(minLength: 0)
-                                }
-                                .frame(minHeight: max(44, suggestionHeight))
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Ask \(agent.name), agent \(agent.id)")
-                            .accessibilityHint("Shares only your question and brings the answer here.")
+                            suggestion(agent, query: query, height: height)
                         }
                     }
                 }
-                .frame(height: min(160, CGFloat(matches.count) * max(44, suggestionHeight)))
+                .frame(height: CGFloat(min(rows, matches.count)) * height)
                 .scrollBounceBehavior(.basedOnSize)
+                Divider().padding(.trailing, 14)
             }
-            Divider().padding(.trailing, 14)
+            .padding(.leading, 17)
+            .padding(.trailing, 3)
+            .compositingGroup()
+            .transition(.opacity)
         }
-        .padding(.leading, 14)
-        .padding(.trailing, 3)
+    }
+
+    private func suggestion(_ agent: Conversation, query: MentionQuery, height: CGFloat) -> some View {
+        Button {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { draft.select(agent, for: query) }
+        } label: {
+            HStack(spacing: 10) {
+                AgentAvatar(agent: agent, size: 26)
+                Text(verbatim: agent.name).lineLimit(1).layoutPriority(1)
+                if let detail = detail(for: agent) {
+                    Text(verbatim: detail)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.trailing, 14)
+            .frame(height: height)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Mention this agent. Mentioned agents may get this text via OpenAI.")
+    }
+
+    private func detail(for agent: Conversation) -> String? {
+        let duplicates = agents.filter { $0.id != currentID && $0.name == agent.name }
+        guard duplicates.count > 1, let index = duplicates.firstIndex(where: { $0.id == agent.id }) else { return nil }
+
+        if let preview = agent.lastMessage, !preview.isEmpty,
+           !duplicates.contains(where: { $0.id != agent.id && $0.lastMessage == preview }) {
+            return preview
+        }
+        return "\(index + 1) of \(duplicates.count)"
     }
 
     private func field(enabled: Bool) -> some View {
-        let label: String = draft.mention.map { "Ask \($0.name), agent \($0.id)" } ?? "Send"
-
-        return HStack(alignment: .bottom, spacing: 2) {
-            MessageField(text: $draft.text, focusOnOpen: draft.focusOnOpen, replyID: draft.reply?.id,
-                         removeMention: removeMention, submit: submit)
+        HStack(alignment: .bottom, spacing: 2) {
+            MessageField(draft: draft, text: draft.text, replyID: draft.reply?.id, submit: submit)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { editorFrame = $0 }
                 .overlay(alignment: .topLeading) {
                     if draft.text.isEmpty {
@@ -288,7 +298,7 @@ struct MessageComposer: View {
                     .contentShape(Circle())
             }
             .buttonStyle(SendPress())
-            .accessibilityLabel(label)
+            .accessibilityLabel("Send")
             .keyboardShortcut(.return, modifiers: .command)
             .disabled(!enabled)
         }
@@ -297,32 +307,18 @@ struct MessageComposer: View {
     }
 
     private var canSend: Bool {
-        guard api != nil, draft.mentionQuery == nil, !draft.attachments.preparing else { return false }
-        if draft.mention != nil { return draft.reply == nil && draft.attachments.isEmpty && !text.isEmpty }
-        return !draft.attachments.files.isEmpty || !text.isEmpty
-    }
-
-    private var text: String {
-        draft.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard api != nil, !draft.composing, !draft.attachments.preparing else { return false }
+        return !draft.attachments.files.isEmpty || !draft.text.allSatisfy(\.isWhitespace)
     }
 
     private func submit() {
-        guard canSend else { return }
-        if draft.mention != nil {
-            confirming = true
-        } else {
-            send()
-        }
-    }
-
-    private func send() {
         guard let api, canSend else { return }
 
         do {
-            let shouldMove = !text.isEmpty && draft.reply == nil && draft.mention == nil
+            let shouldMove = !draft.text.isEmpty && draft.reply == nil
             var sent: String?
             try withAnimation(reduceMotion ? nil : .messageMovement) {
-                let id = try draft.submit(text, to: api)
+                let id = try draft.submit(to: api)
                 motion.collapse()
                 if shouldMove, !reduceMotion, !editorFrame.isEmpty {
                     sent = id
@@ -338,10 +334,9 @@ struct MessageComposer: View {
 }
 
 private struct MessageField: UIViewRepresentable {
-    @Binding var text: String
-    let focusOnOpen: Bool
+    let draft: MessageDraft
+    let text: String
     let replyID: String?
-    let removeMention: () -> Void
     let submit: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var movement: Animation? { reduceMotion ? nil : .messageMovement }
@@ -349,6 +344,7 @@ private struct MessageField: UIViewRepresentable {
     func makeUIView(context: Context) -> Editor {
         let view = Editor()
         view.delegate = view
+        view.textStorage.delegate = view
         view.backgroundColor = .clear
         view.font = .preferredFont(forTextStyle: .body)
         view.adjustsFontForContentSizeCategory = true
@@ -363,7 +359,7 @@ private struct MessageField: UIViewRepresentable {
     func updateUIView(_ view: Editor, context: Context) {
         let focus = replyID != nil && view.field?.replyID != replyID
         view.field = self
-        if view.text != text { view.text = text }
+        view.sync(text, selection: draft.selection)
         if focus, view.window != nil { view.becomeFirstResponder() }
     }
 
@@ -371,20 +367,40 @@ private struct MessageField: UIViewRepresentable {
         guard let width = proposal.width, let font = uiView.font else { return nil }
 
         let size = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
-        return CGSize(width: width, height: min(size.height, ceil(font.lineHeight * 6)))
+        let available = max(ceil(font.lineHeight), proposal.height ?? .greatestFiniteMagnitude)
+        return CGSize(width: width, height: min(size.height, ceil(font.lineHeight * 6), available))
     }
 
-    final class Editor: UITextView, UITextViewDelegate {
+    final class Editor: UITextView, UITextViewDelegate, @MainActor NSTextStorageDelegate {
         var field: MessageField?
 
         private var opened = false
+        private var syncing = false
+        private var editorHeight: CGFloat = 0
+
+        func sync(_ value: String, selection: NSRange) {
+            guard markedTextRange == nil else { return }
+
+            syncing = true
+            defer { syncing = false }
+            if !text.utf8.elementsEqual(value.utf8) { text = value }
+            if selectedRange != selection { selectedRange = selection }
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard editorHeight != bounds.height else { return }
+
+            editorHeight = bounds.height
+            if isFirstResponder, field?.draft.query != nil { scrollRangeToVisible(selectedRange) }
+        }
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
             guard window != nil, !opened else { return }
 
             opened = true
-            if field?.focusOnOpen == true || field?.replyID != nil { becomeFirstResponder() }
+            if field?.draft.focusOnOpen == true || field?.replyID != nil { becomeFirstResponder() }
         }
 
         override var keyCommands: [UIKeyCommand]? {
@@ -402,16 +418,11 @@ private struct MessageField: UIViewRepresentable {
             guard markedTextRange == nil else { return }
 
             field?.submit()
-            if field?.text.isEmpty == true { text = "" }
+            if let draft = field?.draft, draft.text.isEmpty { sync("", selection: draft.selection) }
         }
 
         @objc private func insertLine() {
             super.insertText("\n")
-        }
-
-        override func deleteBackward() {
-            if !hasText, markedTextRange == nil { field?.removeMention() }
-            super.deleteBackward()
         }
 
         override func insertText(_ text: String) {
@@ -422,12 +433,28 @@ private struct MessageField: UIViewRepresentable {
             }
         }
 
-        func textViewDidChange(_ textView: UITextView) {
-            guard let field else { return }
+        func textStorage(_ storage: NSTextStorage, didProcessEditing actions: NSTextStorage.EditActions,
+                         range: NSRange, changeInLength delta: Int) {
+            guard !syncing, actions.contains(.editedCharacters), let field else { return }
 
-            let mentioning = textView.text.hasPrefix("@") || field.text.hasPrefix("@")
-            let animation = mentioning && !field.reduceMotion ? Animation.easeOut(duration: 0.2) : field.movement
-            withAnimation(animation) { field.text = textView.text }
+            let replaced = NSRange(location: range.location, length: range.length - delta)
+            withAnimation(field.movement) { field.draft.edit(storage.string, replacing: replaced) }
+        }
+
+        func textViewDidChange(_ textView: UITextView) {
+            textViewDidChangeSelection(textView)
+        }
+
+        func textViewDidChangeSelection(_ textView: UITextView) {
+            guard !syncing, let field else { return }
+
+            withAnimation(field.movement) {
+                field.draft.move(to: selectedRange, composing: markedTextRange != nil)
+            }
+        }
+
+        func textViewDidEndEditing(_ textView: UITextView) {
+            field?.draft.dismissSuggestions()
         }
     }
 }

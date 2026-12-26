@@ -42,6 +42,7 @@ private struct ReplyOptions: View {
                 choice(option, selected: selection?.option == option)
             }
         }
+        .disabled(draft.composing)
         .frame(maxWidth: 380)
         .background(Color(.systemGray6), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .onChange(of: selection == nil ? nil : draft.text) { _, text in
@@ -56,7 +57,7 @@ private struct ReplyOptions: View {
             let next = current?.option == option ? nil : Selection(original: original, option: option)
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
                 selection = next
-                draft.text = next?.text ?? original
+                draft.setChoice(next?.text ?? original, after: original)
             }
         } label: {
             HStack(spacing: 10) {
