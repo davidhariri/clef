@@ -368,7 +368,7 @@ struct ChatView: View {
         if paused {
             Color.clear.frame(height: composerMotion.height)
         } else {
-            MessageComposer(draft: draft, api: api, motion: $composerMotion)
+            MessageComposer(draft: draft, api: api, agents: summaries, currentID: current?.id, motion: $composerMotion)
                 .id(ObjectIdentifier(draft))
                 .frame(maxWidth: readingWidth, alignment: .leading)
                 .frame(maxWidth: .infinity)
@@ -376,7 +376,7 @@ struct ChatView: View {
                 .padding(.vertical, 8)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
                     withAnimation(composerMotion.height == 0 ? nil : movement) {
-                        composerMotion.measure(height, empty: draft.text.isEmpty && draft.attachments.files.isEmpty)
+                        composerMotion.measure(height, empty: draft.text.isEmpty && draft.mention == nil && draft.attachments.files.isEmpty)
                     }
                 }
         }

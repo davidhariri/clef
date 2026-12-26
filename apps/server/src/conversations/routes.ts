@@ -4,6 +4,7 @@ import { HttpError, readJson, sendEmpty, sendJson } from "../http/index.ts";
 import { installationID } from "../notifications/index.ts";
 import { fileContent } from "./attachments.ts";
 import type { SettingsChange } from "./catalog.ts";
+import { consultationInput } from "./consultations.ts";
 import { messageId } from "./message-target.ts";
 import { isReaction } from "./reactions.ts";
 import { handleRoutineRequest } from "./routine-routes.ts";
@@ -11,7 +12,7 @@ import type { Conversations } from "./service.ts";
 import type { ConversationSnapshot, NerdMode } from "./snapshot.ts";
 
 const conversationPath =
-  /^\/v1\/conversations\/([1-9]\d*)(?:\/(messages|greeting|stop|events|settings))?$/;
+  /^\/v1\/conversations\/([1-9]\d*)(?:\/(messages|consultations|greeting|stop|events|settings))?$/;
 const attachmentPath =
   /^\/v1\/conversations\/([1-9]\d*)\/messages\/([1-9]\d*)\/attachments\/([0-3])$/;
 const maximumUploadBytes = 6 * 1024 * 1024;
@@ -147,21 +148,8 @@ async function handleMember(
     return;
   }
 
-  if (action === "messages" && request.method === "POST") {
-    const requestId = idempotencyKey(request);
-    const input = userInput(
-      await readJson(request, maximumUploadBytes),
-      request.headers["x-clef-installation"],
-    );
-    const submissionId = await conversations.send(id, input, requestId);
-
-    if (submissionId === undefined) {
-      throw new HttpError(404, "not_found", "Conversation was not found");
-    }
-
-    sendJson(response, 202, {
-      submissionId,
-    });
+  if ((action === "messages" || action === "consultations") && request.method === "POST") {
+    await handleMessage(conversations, id, action === "consultations", request, response);
     return;
   }
 
@@ -184,6 +172,27 @@ async function handleMember(
   }
 
   throw new HttpError(405, "method_not_allowed", "Method is not allowed");
+}
+
+async function handleMessage(
+  conversations: Conversations,
+  id: string,
+  consulting: boolean,
+  request: IncomingMessage,
+  response: ServerResponse,
+) {
+  const requestId = idempotencyKey(request);
+  const body = await readJson(request, consulting ? undefined : maximumUploadBytes);
+  const input = userInput(body, request.headers["x-clef-installation"], consulting);
+  const submissionId = await conversations.send(id, input, requestId);
+
+  if (submissionId === undefined) {
+    throw new HttpError(404, "not_found", "Conversation was not found");
+  }
+
+  sendJson(response, 202, {
+    submissionId,
+  });
 }
 
 async function handleDetails(
@@ -339,7 +348,7 @@ function reaction(body: unknown) {
   return body.reaction;
 }
 
-function userInput(value: unknown, installation: unknown) {
+function userInput(value: unknown, installation: unknown, consulting: boolean) {
   if (
     typeof value !== "object" ||
     value === null ||
@@ -354,6 +363,7 @@ function userInput(value: unknown, installation: unknown) {
     );
   }
 
+  const consultation = consultationInput(value, consulting);
   const files = fileContent("attachments" in value ? value.attachments : undefined);
   if (!files.length && !value.text.trim()) {
     throw new HttpError(400, "invalid_message", "Write a message or attach a file");
@@ -361,6 +371,7 @@ function userInput(value: unknown, installation: unknown) {
 
   return {
     files,
+    ...consultation,
     ...(installation === undefined
       ? {}
       : {

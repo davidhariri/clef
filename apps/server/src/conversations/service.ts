@@ -22,6 +22,7 @@ import type { Providers } from "../providers/index.ts";
 import { openWeb, type WebAccess } from "../web/index.ts";
 import { fileBytes, type fileContent } from "./attachments.ts";
 import { type Catalog, type ConversationSummary, openCatalog } from "./catalog.ts";
+import { type Consultation, consultationExtension, submitConsultation } from "./consultations.ts";
 import { greetingExtension, isGreetingRunning, submitGreeting } from "./greeting.ts";
 import { installHelpers } from "./helpers.ts";
 import { messageState, receiptExtension } from "./message-state.ts";
@@ -63,6 +64,7 @@ export type Conversations = {
       installation?: string;
       files: ReturnType<typeof fileContent>;
       replyTo?: string;
+      consultation?: Consultation;
     },
     requestId: string,
   ): Promise<string | undefined>;
@@ -128,6 +130,7 @@ export async function openConversations(options: ConversationOptions): Promise<C
     if (Array.isArray(message.content) && message.content.length === 2) return messageText(message);
     return undefined;
   });
+  registry.install(consultationExtension(harness, storage, catalog));
   if (options.providers.credentials) {
     registry.install(temporaryChatGPTSessionHeaders((id) => catalog.find(id)?.cacheSessionId));
   }
@@ -299,7 +302,28 @@ function createConversations(
         }, BACKGROUND_CONTEXT);
       });
     },
-    send(id, { text, utcOffsetMinutes, installation, files, replyTo }, requestId) {
+    send(id, { text, utcOffsetMinutes, installation, files, replyTo, consultation }, requestId) {
+      if (consultation) {
+        const target = consultation.targetId;
+        if (id === target) throw new HttpError(400, "invalid_target", "Choose a different agent");
+
+        return mutate(id < target ? id : target, () =>
+          mutate(id < target ? target : id, async () => {
+            const submission = await submitConsultation(
+              catalog,
+              storage,
+              id,
+              consultation,
+              text,
+              utcOffsetMinutes,
+              requestId,
+            );
+            if (installation && "wait" in submission) push.watch(submission, installation);
+            return String(submission.id);
+          }),
+        );
+      }
+
       return mutate(id, async () => {
         const conversation = await catalog.forInput(id);
 
