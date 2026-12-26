@@ -63,17 +63,21 @@ private struct ReplyExpansion: ViewModifier, Animatable {
     }
 
     func body(content: Content) -> some View {
-        content
-            .opacity(min(1, max(0, (progress - 0.25) * 1.7)))
-            .overlay(alignment: .topLeading) {
-                if progress < 0.5 {
-                    TypingDots()
-                        .frame(height: minimumReplyHeight)
-                        .opacity(1 - progress * 2)
+        if progress >= 1 {
+            content
+        } else {
+            content
+                .opacity(min(1, max(0, (progress - 0.25) * 1.7)))
+                .overlay(alignment: .topLeading) {
+                    if progress < 0.5 {
+                        TypingDots()
+                            .frame(height: minimumReplyHeight)
+                            .opacity(1 - progress * 2)
+                    }
                 }
-            }
-            .background(Color(.systemGray6))
-            .clipShape(OpeningPill(progress: progress))
+                .background(Color(.systemGray6))
+                .clipShape(OpeningPill(progress: progress))
+        }
     }
 }
 

@@ -26,6 +26,7 @@ const question = {
 };
 const requests: (string | null)[] = [];
 const failure = Promise.withResolvers<void>();
+let responding = true;
 let publish: () => void;
 
 const server = Bun.serve({
@@ -46,10 +47,15 @@ const server = Bun.serve({
           publish = () => {
             const snapshot = JSON.stringify({
               ...agent,
-              messages: [
-                question,
-                answer,
-              ],
+              status: responding ? "responding" : "idle",
+              messages: responding
+                ? [
+                    question,
+                  ]
+                : [
+                    question,
+                    answer,
+                  ],
             });
             controller.enqueue(new TextEncoder().encode(`data: ${snapshot}\n\n`));
           };
@@ -132,7 +138,29 @@ async function inspect(device: string) {
   };
 }
 
+async function checkHeart(device: string, badge: Element["frame"]) {
+  const x = Math.round(badge.x + badge.width / 2);
+  const y = Math.round(badge.y + badge.height / 2);
+  const phoneWidth = 402;
+  const filter = `scale=${phoneWidth}:-1,format=rgb24,crop=16:16:${x - 8}:${y - 8}`;
+  const screenshot = join(folder, "reaction.png");
+  await $`xcrun simctl io ${device} screenshot ${screenshot}`.quiet();
+  const pixels = new Uint8Array(
+    await $`ffmpeg -v error -i ${screenshot} -vf ${filter} -f rawvideo -`.arrayBuffer(),
+  );
+  let red = 0;
+  for (let i = 0; i < pixels.length; i += 3) {
+    if (pixels[i] > 160 && pixels[i] > pixels[i + 1] + 75) red++;
+  }
+  assert(red > 100, `Heart clipped on a newly arrived reply (${red} red pixels)`);
+}
+
 async function check(device: string) {
+  await $`axe tap --udid ${device} --label 'Test is typing' --wait-timeout 15`;
+  responding = false;
+  publish();
+  await Bun.sleep(600);
+
   const tap = (label: string) =>
     $`axe tap --udid ${device} --label ${label} --wait-timeout 5 --post-delay 0.6`;
   const hold = () =>
@@ -158,6 +186,7 @@ async function check(device: string) {
   const badge = first("Remove ❤️ reaction").frame;
   assert(Math.round(badge.width) >= 44 && Math.round(badge.height) >= 44);
   assert.deepEqual(bubble, original);
+  await checkHeart(device, badge);
   assert(badge.x < bubble.x + bubble.width && badge.x + badge.width / 2 > bubble.x + bubble.width);
   assert(badge.y < bubble.y && badge.y + badge.height / 2 > bubble.y);
   assert(first(answer.text).custom_actions.includes("Remove ❤️ reaction"));
