@@ -17,6 +17,7 @@ import type { InstructionFiles } from "../custom-instructions/index.ts";
 import { HttpError } from "../http/index.ts";
 import { messageState } from "./message-state.ts";
 import { type ModelChoice, modelOptions, modelRef } from "./model.ts";
+import { imageModel } from "./openai-images.ts";
 import { agentReaction } from "./reactions.ts";
 import { routineState } from "./routine-state.ts";
 import { isChatMessage, isGreeting, messageText } from "./snapshot.ts";
@@ -183,6 +184,14 @@ export async function openCatalog(
     }, context);
   }
 
+  const image = models.getModelOfType("image", imageModel.provider, imageModel.id);
+
+  function imageFor(selection: ModelChoice) {
+    return image && selection.provider === image.provider && approved(selection)
+      ? image.id
+      : undefined;
+  }
+
   async function settings(id: string, change?: SettingsChange) {
     if (!has(id)) throw new HttpError(404, "not_found", "Conversation was not found");
 
@@ -192,8 +201,10 @@ export async function openCatalog(
     const chat = find(id);
     if (!chat) throw new HttpError(404, "not_found", "Conversation was not found");
 
+    const selection = await currentModel(chat.id as ConversationId);
     return {
-      ...(await currentModel(chat.id as ConversationId)),
+      ...selection,
+      imageModel: imageFor(selection),
       tint: chat.tint ?? null,
       models: options,
     };
@@ -213,6 +224,18 @@ export async function openCatalog(
       model: modelId,
     });
     return options.thinkingLevels ?? [];
+  }
+
+  async function canGenerateImage(tx: Tx, id: ConversationId) {
+    const { model } = await tx.doc(AgentDoc, id);
+    return (
+      model &&
+      imageFor({
+        provider: model.provider,
+        model: model.modelId,
+      }) &&
+      (await tx.doc(catalog)).chats.some((chat) => chat.id === id)
+    );
   }
 
   function setTitle(id: string, title: string) {
@@ -323,6 +346,7 @@ export async function openCatalog(
     has,
     get,
     forInput,
+    canGenerateImage,
     settings,
     create,
     remove,

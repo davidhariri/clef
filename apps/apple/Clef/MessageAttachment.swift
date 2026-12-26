@@ -239,6 +239,11 @@ actor AttachmentProcessor {
         return try info.isImage ? jpeg(data, name: info.name) : text(data, name: info.name)
     }
 
+    func generatedImage(_ data: Data) throws -> UIImage {
+        guard data.count <= AttachmentInfo.imageLimit else { throw AttachmentError.imageSize }
+        return try decode(data, side: imageSide, normalized: true)
+    }
+
     func preview(_ file: MessageAttachment) throws -> UIImage {
         try decode(file.data, side: imageSide, normalized: true)
     }

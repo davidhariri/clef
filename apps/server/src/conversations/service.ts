@@ -25,6 +25,7 @@ import { type Catalog, type ConversationSummary, openCatalog } from "./catalog.t
 import { type Consultation, consultationExtension, submitConsultation } from "./consultations.ts";
 import { greetingExtension, isGreetingRunning, submitGreeting } from "./greeting.ts";
 import { installHelpers } from "./helpers.ts";
+import { installImageGeneration } from "./image-generation.ts";
 import { messageState, receiptExtension } from "./message-state.ts";
 import { messageTarget } from "./message-target.ts";
 import { selectModels, temporaryChatGPTSessionHeaders } from "./model.ts";
@@ -50,6 +51,7 @@ export type Conversations = {
   create(key: string, title: string): Promise<ConversationSummary | undefined>;
   remove: Catalog["remove"];
   settings: Catalog["settings"];
+  generateImage: ReturnType<typeof installImageGeneration>;
   rename(id: string, title: string): Promise<ConversationSummary | undefined>;
   get(id: string, nerd: NerdMode): Promise<ConversationSnapshot | undefined>;
   has(id: string): boolean;
@@ -158,6 +160,7 @@ export async function openConversations(options: ConversationOptions): Promise<C
     }
   }
 
+  const generateImage = installImageGeneration(harness, registry, catalog);
   harness.resume();
 
   const push = notifications(options.dataDirectory, harness, catalog.has, async (id, answer) => {
@@ -174,7 +177,16 @@ export async function openConversations(options: ConversationOptions): Promise<C
     };
   });
 
-  return createConversations(harness, storage, catalog, files, web, push, coding.preflight);
+  return createConversations(
+    harness,
+    storage,
+    catalog,
+    files,
+    web,
+    push,
+    coding.preflight,
+    generateImage,
+  );
 }
 
 function createConversations(
@@ -185,6 +197,7 @@ function createConversations(
   web: WebAccess,
   push: Notifications,
   preflight: Preflight,
+  generateImage: Conversations["generateImage"],
 ): Conversations {
   const mutations = new Map<string, Promise<unknown>>();
 
@@ -225,6 +238,7 @@ function createConversations(
     },
     web,
     push,
+    generateImage,
     async close() {
       await schedule.close();
       push.close();

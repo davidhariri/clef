@@ -11,6 +11,7 @@ struct AgentSettingsView: View {
     @State private var loadFailed = false
     @State private var saveError: String?
     @State private var confirmSharing = false
+    @State private var showingImageGenerator = false
 
     var body: some View {
         NavigationStack {
@@ -32,6 +33,15 @@ struct AgentSettingsView: View {
 
                 if let saved, let draft = Binding($draft) {
                     modelChoices(draft, saved: saved)
+                    if let model = saved.imageModel, saved.provider == .openai,
+                       saved.selection == draft.wrappedValue.selection {
+                        Section {
+                            Button("Generate Image…", systemImage: "photo") { showingImageGenerator = true }
+                                .sheet(isPresented: $showingImageGenerator) {
+                                    ImageGenerator(api: api, model: model)
+                                }
+                        }
+                    }
                 } else if loadFailed {
                     Button("Retry loading agent settings") { Task { await load() } }
                 } else {

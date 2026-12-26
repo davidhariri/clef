@@ -29,8 +29,9 @@ function validFrame(data: Buffer, offset: number, length: number) {
   return width > 0 && height > 0 && Math.max(width, height) <= 1600;
 }
 
-function boundedJPEG(data: Buffer) {
+export function boundedJPEG(data: Buffer) {
   if (
+    data.length > imageLimit ||
     data.length < 32 ||
     data.readUInt16BE(0) !== 0xffd8 ||
     data.readUInt16BE(data.length - 2) !== 0xffd9

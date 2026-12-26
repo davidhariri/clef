@@ -73,6 +73,7 @@ struct AgentSettings: Decodable, Equatable, Sendable {
     var model: String
     var thinkingLevel: String?
     let models: [Model]
+    let imageModel: String?
 
     var selection: Model {
         models.first { $0.provider == provider && $0.model == model }
@@ -297,6 +298,38 @@ struct ChatAPI: Sendable {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .millisecondsSince1970
         return try decoder.decode(List.self, from: data).routines
+    }
+
+    func generateImage(prompt: String, model: String) async throws -> Data {
+        var request = Self.request(connection, id: id, action: "images")
+        request.httpMethod = "POST"
+        request.timeoutInterval = 135
+        request.setValue(UUID().uuidString, forHTTPHeaderField: "Idempotency-Key")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
+        request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "prompt": prompt, "model": model, "confirmCost": true
+        ])
+
+        try Task.checkCancellation()
+        let (bytes, response) = try await Self.session.bytes(for: request)
+        defer { bytes.task.cancel() }
+        switch (response as? HTTPURLResponse)?.statusCode {
+        case 404: throw ChatError.missingChat
+        case 409: throw ChatError.modelUnavailable
+        default: try Self.check(response, expected: 200)
+        }
+        guard response.mimeType == "image/jpeg", response.expectedContentLength <= AttachmentInfo.imageLimit else {
+            throw AttachmentError.unsupported
+        }
+
+        var data = Data()
+        for try await byte in bytes {
+            guard data.count < AttachmentInfo.imageLimit else { throw AttachmentError.imageSize }
+            data.append(byte)
+        }
+        try Task.checkCancellation()
+        return data
     }
 
     func customInstructions(change: String? = nil) async throws -> String {

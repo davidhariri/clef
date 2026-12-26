@@ -6,13 +6,14 @@ import { fileContent } from "./attachments.ts";
 import type { SettingsChange } from "./catalog.ts";
 import { consultationInput } from "./consultations.ts";
 import { messageId } from "./message-target.ts";
+import { imageModel } from "./openai-images.ts";
 import { isReaction } from "./reactions.ts";
 import { handleRoutineRequest } from "./routine-routes.ts";
 import type { Conversations } from "./service.ts";
 import type { ConversationSnapshot, NerdMode } from "./snapshot.ts";
 
 const conversationPath =
-  /^\/v1\/conversations\/([1-9]\d*)(?:\/(messages|consultations|greeting|stop|events|settings))?$/;
+  /^\/v1\/conversations\/([1-9]\d*)(?:\/(messages|consultations|greeting|stop|events|settings|images))?$/;
 const attachmentPath =
   /^\/v1\/conversations\/([1-9]\d*)\/messages\/([1-9]\d*)\/attachments\/([0-3])$/;
 const maximumUploadBytes = 6 * 1024 * 1024;
@@ -138,14 +139,13 @@ async function handleMember(
   request: IncomingMessage,
   response: ServerResponse,
 ): Promise<void> {
-  if (action === undefined) {
-    await handleDetails(conversations, id, nerd, request, response);
-    return;
-  }
-
-  if (action === "settings") {
-    await handleSettings(conversations, id, request, response);
-    return;
+  switch (action) {
+    case undefined:
+      return handleDetails(conversations, id, nerd, request, response);
+    case "settings":
+      return handleSettings(conversations, id, request, response);
+    case "images":
+      return handleImage(conversations, id, request, response);
   }
 
   if ((action === "messages" || action === "consultations") && request.method === "POST") {
@@ -193,6 +193,45 @@ async function handleMessage(
   sendJson(response, 202, {
     submissionId,
   });
+}
+
+async function handleImage(
+  conversations: Conversations,
+  id: string,
+  request: IncomingMessage,
+  response: ServerResponse,
+) {
+  if (request.method !== "POST")
+    throw new HttpError(405, "method_not_allowed", "Method is not allowed");
+
+  const controller = new AbortController();
+  response.once("close", () => controller.abort());
+  response.setHeader("cache-control", "private, no-store");
+  const key = idempotencyKey(request).toLowerCase();
+  const body = await readJson(request, 16_384);
+  if (
+    !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(key) ||
+    !body ||
+    typeof body !== "object" ||
+    Object.keys(body).length !== 3 ||
+    !("confirmCost" in body && body.confirmCost === true) ||
+    !("model" in body && body.model === imageModel.id) ||
+    !(
+      "prompt" in body &&
+      typeof body.prompt === "string" &&
+      body.prompt.trim() &&
+      body.prompt.length <= 2000
+    )
+  )
+    throw new HttpError(400, "invalid_image", "Confirm the image cost and supply a prompt");
+
+  const bytes = await conversations.generateImage(id, key, body.prompt.trim(), controller.signal);
+  response.writeHead(200, {
+    "content-type": "image/jpeg",
+    "content-length": bytes.length,
+    "x-content-type-options": "nosniff",
+  });
+  response.end(bytes);
 }
 
 async function handleDetails(

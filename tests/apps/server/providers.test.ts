@@ -39,7 +39,7 @@ afterEach(async () => {
   });
 });
 
-async function start(secret: string | undefined = providerKey) {
+async function start(secret: string | undefined = providerKey, additionalModelIds: string[] = []) {
   await server?.close();
   server = undefined;
   server = await startServer({
@@ -47,6 +47,7 @@ async function start(secret: string | undefined = providerKey) {
     host: "127.0.0.1",
     port: 0,
     modelId: "ollama/example",
+    additionalModelIds,
     token,
     providerKey: secret,
   });
@@ -440,6 +441,31 @@ async function settingsPath() {
   } = await (await request("/v1/conversations")).json();
   return `/v1/conversations/${id}/settings`;
 }
+
+test("a signed-in ChatGPT agent cannot generate an image even when the server lists an image model", async () => {
+  const image = "gpt-image-2.6-flare";
+  await start(providerKey, [
+    image,
+  ]);
+  const query = await begin();
+  const mock = openAI(query);
+  expect((await finish(query)).status).toBe(200);
+
+  const path = await settingsPath();
+  const selection = await request(path, "PATCH", {
+    provider: "openai",
+    model,
+  });
+  expect(selection.status).toBe(200);
+  expect((await selection.json()).imageModel).toBeUndefined();
+  const response = await request(path.replace("/settings", "/images"), "POST", {
+    prompt: "A square",
+    model: image,
+    confirmCost: true,
+  });
+  expect(response.status).toBe(409);
+  expect(mock.calls).toHaveLength(0);
+});
 
 test("settings refresh the ChatGPT catalog without signing in again or switching agents", async () => {
   await start();

@@ -10,6 +10,7 @@ import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 import { defineExtension, GenerationTask, hook, type ModelRef } from "@earendil-works/pi-durable";
 import type { Providers } from "../providers/index.ts";
 import { measureModelTiming } from "./model-timing.ts";
+import { generateImages, imageModel } from "./openai-images.ts";
 
 export type ModelChoice = {
   provider: string;
@@ -59,7 +60,7 @@ export function selectModels(
   const choices = Array.from(
     new Set([
       selection,
-      ...additional,
+      ...additional.filter((id) => id !== imageModel.id),
     ]),
     choice,
   );
@@ -84,11 +85,24 @@ export function selectModels(
       throw new Error("OPENAI_API_KEY is required for OpenAI models");
     }
 
+    const images = additional.includes(imageModel.id);
     models.setProvider(
       measureModelTiming({
         ...provider,
         getModels: () => approved,
-        getAllModels: () => approved,
+        getAllModels: () =>
+          images
+            ? [
+                ...approved,
+                imageModel,
+              ]
+            : approved,
+        ...(images && {
+          imageApis: [
+            imageModel.api,
+          ],
+          generateImages,
+        }),
       }),
     );
   }
