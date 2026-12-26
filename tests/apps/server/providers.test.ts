@@ -538,15 +538,15 @@ async function update(path: string, body: unknown, method = "PATCH") {
   expect((await request(path, method, body)).status).toBe(200);
 }
 
-async function prompt(mock: ReturnType<typeof openAI>, text: string) {
+async function prompt(mock: ReturnType<typeof openAI>, text: string, path = chat) {
   const index = mock.calls.length;
-  const response = await request(`${chat}/messages`, "POST", {
+  const response = await request(`${path}/messages`, "POST", {
     text,
   });
   expect(response.status).toBe(202);
 
   for (let i = 0; i < 100; i++) {
-    const snapshot = await (await request(`${chat}?nerd=1`)).json();
+    const snapshot = await (await request(`${path}?nerd=1`)).json();
     const call = mock.calls[index];
     if (call && snapshot.status === "idle") {
       expect(snapshot.messages.at(-1)).toMatchObject({
@@ -555,7 +555,14 @@ async function prompt(mock: ReturnType<typeof openAI>, text: string) {
         cached: mock.cached,
       });
       expect(JSON.stringify(snapshot)).not.toContain("Private guidance");
-      return (await call.json()).input;
+      const session = call.headers.get("session_id") ?? "";
+      expect(session).toMatch(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+      );
+      const payload = await call.json();
+      expect(JSON.stringify(snapshot)).not.toContain(session);
+      expect(JSON.stringify(payload)).not.toContain(session);
+      return payload.input;
     }
 
     await Bun.sleep(10);
@@ -624,6 +631,35 @@ test("OpenAI keeps the same history before private guidance and incremental tool
   expect(third.slice(0, second.length - 1)).toEqual(second.slice(0, -1));
   expect(JSON.stringify(third)).not.toContain("Private guidance");
   expect(third.at(-1).content).toContain("Renamed");
+  const sessions = mock.calls.map((call) => call.headers.get("session_id"));
+  expect(new Set(sessions).size).toBe(1);
+});
+
+test("ChatGPT cache sessions separate agents even with identical names and prompts", async () => {
+  await start();
+  const query = await begin();
+  const mock = openAI(query);
+  expect((await finish(query)).status).toBe(200);
+  const other = await (
+    await request("/v1/conversations", "POST", {
+      title: "Chief",
+    })
+  ).json();
+  const paths = [
+    chat,
+    `/v1/conversations/${other.id}`,
+  ];
+  for (const path of paths)
+    await update(`${path}/settings`, {
+      provider: "openai",
+      model,
+    });
+
+  for (const path of paths) await prompt(mock, "Hello", path);
+  const ids = mock.calls.map((call) => call.headers.get("session_id"));
+  expect(ids[0]).not.toBe(ids[1]);
+  await prompt(mock, "Again");
+  expect(mock.calls[2]?.headers.get("session_id")).toBe(ids[0]);
 });
 
 test("unconfirmed remote revocation still disconnects locally", async () => {

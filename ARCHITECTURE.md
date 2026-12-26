@@ -183,6 +183,8 @@ The app starts a temporary listener on the device loopback address. It sends the
 
 The server checks the state and exchanges the code with OpenAI. It uses `jose` to verify the ID token with the published OpenAI keys. It checks the issuer, audience, expiration, nonce, and permission to use the plan. The server stores a stable host ID and an encrypted session in `providers.sqlite`. Pi AI refreshes the credential before it expires. The store serializes writes and disconnects. A disconnect removes the local session and requests revocation at OpenAI. It does not change the model for any agent.
 
+As a temporary measure, the server sends a stable `session_id` header for ChatGPT plan requests. Each conversation has a separate random ID. It stays the same after a restart. The ID is not part of the prompt. The server does not send this header to Ollama or with an API key.
+
 ## Push
 
 The official app uses the Clef relay for notifications only. The relay holds the signing key for Apple Push Notification service (APNs). The Clef server does not need Apple credentials. Chat works without the relay.

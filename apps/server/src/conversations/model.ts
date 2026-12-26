@@ -1,4 +1,4 @@
-import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
+import type { Message, ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import {
   createModels,
@@ -7,7 +7,7 @@ import {
   type Models,
 } from "@earendil-works/pi-ai/models";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
-import type { ModelRef } from "@earendil-works/pi-durable";
+import { defineExtension, GenerationTask, hook, type ModelRef } from "@earendil-works/pi-durable";
 import type { Providers } from "../providers/index.ts";
 import { measureModelTiming } from "./model-timing.ts";
 
@@ -121,6 +121,32 @@ export function selectModels(
   };
 }
 
+const cacheHeaders = new WeakMap<
+  Message,
+  {
+    session_id: string;
+  }
+>();
+
+export function temporaryChatGPTSessionHeaders(sessionFor: (id: string) => string | undefined) {
+  return defineExtension({
+    name: "chatgpt-cache",
+    hooks: [
+      hook(GenerationTask, {
+        beforeRequest({ messages }, { conversationId }) {
+          const tail = messages.at(-1);
+          const session = sessionFor(String(conversationId));
+          if (tail && session)
+            cacheHeaders.set(tail, {
+              session_id: session,
+            });
+          return undefined;
+        },
+      }),
+    ],
+  });
+}
+
 function subscriptionProvider(providers: Providers): ReturnType<typeof openaiProvider> {
   const provider = openaiProvider();
   if (!provider.auth.oauth) throw new Error("Missing ChatGPT provider");
@@ -146,8 +172,14 @@ function subscriptionProvider(providers: Providers): ReturnType<typeof openaiPro
     getModels: available,
     getAllModels: available,
     streamSimple(model, context, options) {
+      const tail = context.messages.at(-1);
+
       return provider.streamSimple(model, context, {
         ...options,
+        headers: {
+          ...options?.headers,
+          ...(tail && cacheHeaders.get(tail)),
+        },
         onPayload: subscriptionPayload,
       });
     },

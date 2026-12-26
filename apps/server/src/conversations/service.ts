@@ -25,7 +25,7 @@ import { type Catalog, type ConversationSummary, openCatalog } from "./catalog.t
 import { greetingExtension, isGreetingRunning, submitGreeting } from "./greeting.ts";
 import { messageState, receiptExtension } from "./message-state.ts";
 import { messageTarget } from "./message-target.ts";
-import { selectModels } from "./model.ts";
+import { selectModels, temporaryChatGPTSessionHeaders } from "./model.ts";
 import {
   type ConversationSnapshot,
   createSnapshot,
@@ -120,6 +120,10 @@ export async function openConversations(options: ConversationOptions): Promise<C
     },
   );
   installCustomInstructions(registry, files, (id) => catalog.find(id)?.title);
+  if (options.providers.credentials) {
+    registry.install(temporaryChatGPTSessionHeaders((id) => catalog.find(id)?.cacheSessionId));
+  }
+
   const web = await openWeb(harness, registry);
   registry.install(receiptExtension(harness, storage));
 

@@ -1658,9 +1658,11 @@ test("only the selected approved provider gets the next request and only OpenAI 
     expect(calls).toHaveLength(2);
     expect(calls[0].url).toBe("https://api.openai.com/v1/responses");
     expect(calls[0].headers.get("authorization")).toBe(`Bearer ${process.env.OPENAI_API_KEY}`);
+    expect(calls[0].headers.has("session_id")).toBe(false);
     expect((await calls[0].json()).model).toBe(cloud.model);
     expect(calls[1].url).toBe("http://127.0.0.1:11434/v1/chat/completions");
     expect(calls[1].headers.get("authorization")).toBe("Bearer ollama");
+    expect(calls[1].headers.has("session_id")).toBe(false);
     expect((await calls[1].json()).model).toBe(local.model);
     expect(localStub.calls[0]).toContain("Cloud reply");
     expect(localStub.calls[0]).not.toContain(process.env.OPENAI_API_KEY);

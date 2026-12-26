@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import type { Models } from "@earendil-works/pi-ai/models";
 import {
@@ -21,6 +22,7 @@ import { isChatMessage, isGreeting, messageText } from "./snapshot.ts";
 export type Chat = {
   id: number;
   key: string;
+  cacheSessionId?: string;
   tint?: number | null;
   title: string;
 };
@@ -50,7 +52,8 @@ async function initializeCatalog(harness: Harness, agent: AgentChange, files: In
   const current = await harness.snapshot(catalog, context);
   if (current) {
     await harness.commit(async (tx) => {
-      for (const chat of current.chats) {
+      for (const chat of (await tx.doc(catalog)).chats) {
+        chat.cacheSessionId ??= randomUUID();
         files.prepare(chat.id, "existing");
         await tx.doc(messageState, chat.id as ConversationId);
       }
@@ -67,6 +70,7 @@ async function initializeCatalog(harness: Harness, agent: AgentChange, files: In
     await tx.doc(messageState, root.id);
     (await tx.doc(catalog)).chats.push({
       id: root.id,
+      cacheSessionId: randomUUID(),
       key: "",
       title: "Chief",
     });
@@ -214,6 +218,7 @@ export async function openCatalog(
 
     return {
       id: chat.id,
+      cacheSessionId: randomUUID(),
       key,
       title,
     };
