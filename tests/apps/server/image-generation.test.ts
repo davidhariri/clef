@@ -204,6 +204,19 @@ test("one billed image sends only the prompt, returns private JPEG bytes and rej
   expect(calls).toHaveLength(1);
 });
 
+test("an old image request cannot be billed again after many newer images", async () => {
+  await start();
+  const id = randomUUID();
+  expect((await generate(body, id)).status).toBe(200);
+  for (let i = 0; i < 65; i++) {
+    expect((await generate(body, randomUUID())).status).toBe(200);
+  }
+  await server.close();
+  await start();
+  expect((await generate(body, id)).status).toBe(409);
+  expect(calls).toHaveLength(66);
+});
+
 test("a closed client cancels an in-flight image without allowing overlapping calls or retry", async () => {
   await start();
   const controller = new AbortController();

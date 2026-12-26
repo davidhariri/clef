@@ -1,7 +1,7 @@
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { Models } from "@earendil-works/pi-ai/models";
 import {
-  defineDoc,
+  defineDocFamily,
   defineTask,
   type Harness,
   type Registry,
@@ -12,14 +12,18 @@ import { boundedJPEG } from "./attachments.ts";
 import type { Catalog } from "./catalog.ts";
 import { imageModel } from "./openai-images.ts";
 
-const recentRequests = defineDoc<{
-  keys: string[];
-}>({
+const imageRequests = defineDocFamily<
+  {
+    claimed: boolean;
+  },
+  null
+>({
   kind: "clef.imageRequests",
   version: 1,
   scope: "session",
+  family: true,
   initial: () => ({
-    keys: [],
+    claimed: false,
   }),
 });
 
@@ -134,10 +138,9 @@ export function installImageGeneration(harness: Harness, registry: Registry, cat
           throw new HttpError(409, "image_unavailable", "Image generation is unavailable");
         }
 
-        const { keys } = await tx.doc(recentRequests);
-        if (keys.includes(key)) throw new HttpError(409, "duplicate_image", "Already requested");
-        keys.push(key);
-        if (keys.length > 64) keys.shift();
+        const receipt = await tx.doc(imageRequests, key, null);
+        if (receipt.claimed) throw new HttpError(409, "duplicate_image", "Already requested");
+        receipt.claimed = true;
 
         signal.throwIfAborted();
         request.taskId = await tx.createTask(task, null, {
