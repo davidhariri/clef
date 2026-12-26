@@ -26,6 +26,7 @@ struct ChatView: View {
     @State private var connectionError: ChatError?
     @State private var highlighted: String?
     @State private var responding = false
+    @State private var backgroundWork: BackgroundWork?
     @State private var reconnecting = false
 
     var body: some View {
@@ -180,6 +181,11 @@ struct ChatView: View {
                     ToolbarItem(placement: .principal) {
                         agentButton
                     }
+                    if let activeWork {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            workMenu(activeWork)
+                        }
+                    }
                 }
                 .sheet(item: $activityDetail) { detail in
                     if let message = messages.first(where: { $0.id == detail.id }) {
@@ -192,15 +198,23 @@ struct ChatView: View {
 
     private var agentButton: some View {
         Button { agentSettings = current } label: {
-            HStack(spacing: 6) {
-                if let current { AgentAvatar(agent: current, size: 24) }
-                Text(verbatim: agentName)
-                    .font(.headline)
-                    .lineLimit(1)
-                if current != nil {
-                    Image(systemName: "chevron.down")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.secondary)
+            VStack(spacing: 0) {
+                HStack(spacing: 6) {
+                    if let current { AgentAvatar(agent: current, size: 24) }
+                    Text(verbatim: agentName)
+                        .font(.headline)
+                        .lineLimit(1)
+                    if current != nil {
+                        Image(systemName: "chevron.down")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                if let label = activeWork?.label {
+                    Text(label)
+                        .font(.caption)
+                        .lineLimit(1)
                 }
             }
             .frame(minHeight: 44)
@@ -209,9 +223,70 @@ struct ChatView: View {
         .buttonStyle(.plain)
         .disabled(current == nil)
         .accessibilityLabel("\(agentName), agent settings")
+        .accessibilityValue(activeWork?.label ?? "")
         .accessibilityAddTraits(.isHeader)
         .padding(.horizontal, 30)
         .overlay(alignment: .trailing) { activity.frame(width: 22) }
+    }
+
+    private struct BackgroundWork {
+        enum Stop { case ready, stopping, failed }
+
+        let id = UUID()
+        var helpers: Snapshot.Helpers
+        var stop = Stop.ready
+
+        var label: String? {
+            switch stop {
+            case .ready: helpers.status
+            case .stopping: "Stopping…"
+            case .failed: "Stop unconfirmed"
+            }
+        }
+    }
+
+    private var activeWork: BackgroundWork? { api == nil ? nil : backgroundWork }
+
+    private func updateBackgroundWork(_ helpers: Snapshot.Helpers?) {
+        guard let helpers, helpers.status != nil else {
+            backgroundWork = nil
+            return
+        }
+
+        if activeWork == nil {
+            backgroundWork = BackgroundWork(helpers: helpers)
+        } else if backgroundWork?.helpers != helpers {
+            backgroundWork?.helpers = helpers
+            if backgroundWork?.stop == .failed { backgroundWork?.stop = .ready }
+        }
+    }
+
+    private func workMenu(_ work: BackgroundWork) -> some View {
+        Menu {
+            Section("Stops replies and background work in this chat.") {
+                Button("Stop All Work", systemImage: "stop.circle", role: .destructive) {
+                    stopAll(work.id)
+                }
+            }
+        } label: {
+            Image(systemName: "stop.circle")
+        }
+        .disabled(work.stop == .stopping)
+        .accessibilityLabel("Stop all work")
+    }
+
+    private func stopAll(_ id: UUID) {
+        guard active, let api, backgroundWork?.id == id, backgroundWork?.stop != .stopping else { return }
+
+        backgroundWork?.stop = .stopping
+        Task {
+            do {
+                try await api.stop()
+                if backgroundWork?.id == id { backgroundWork?.stop = .ready }
+            } catch {
+                if backgroundWork?.id == id { backgroundWork?.stop = .failed }
+            }
+        }
     }
 
     private struct Stream: Equatable {
@@ -436,6 +511,7 @@ struct ChatView: View {
         historyCount = 0
         openingReply = nil
         responding = false
+        backgroundWork = nil
         connectionError = nil
         current = chat
     }
@@ -449,6 +525,8 @@ struct ChatView: View {
 
     private func receive(_ snapshot: Snapshot, from client: ChatAPI) {
         if snapshot.tint != current?.tint { updateTint(snapshot.tint, for: client.id) }
+
+        updateBackgroundWork(snapshot.helpers)
 
         let animation = api == nil && draft.pending.isEmpty ? nil : movement
         if api == nil, snapshot.canGreet == true, snapshot.messages.isEmpty, snapshot.status == "idle", draft.pending.isEmpty {
@@ -506,6 +584,8 @@ struct ChatView: View {
                     receive(snapshot, from: client)
                 }
             } catch ChatError.missingChat {
+                guard !Task.isCancelled, !paused else { return }
+                api = nil
                 streamID = nil
             } catch {
                 guard !Task.isCancelled, !paused else { return }

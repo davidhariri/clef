@@ -44,12 +44,28 @@ struct Snapshot: Decodable, Equatable, Sendable {
         }
     }
 
+    struct Helpers: Decodable, Equatable, Sendable {
+        let remaining: Int
+        let total: Int
+
+        var status: String? {
+            switch (remaining, total) {
+            case (2, 2): "2 helpers working"
+            case (1, 2): "1 of 2 helpers left"
+            case (1, 1): "1 helper working"
+            case (0, 1), (0, 2): "Finishing up"
+            default: nil
+            }
+        }
+    }
+
     let id: String
     let title: String?
     let tint: ChatTint?
     var messages: [Message]
     let canGreet: Bool?
     let status: String
+    var helpers: Helpers? = nil
 }
 
 struct AgentSettings: Decodable, Equatable, Sendable {
@@ -455,6 +471,14 @@ struct ChatAPI: Sendable {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(["utcOffsetMinutes": TimeZone.current.secondsFromGMT() / 60])
+
+        let (_, response) = try await Self.session.data(for: request)
+        try Self.check(response, expected: 204)
+    }
+
+    func stop() async throws {
+        var request = Self.request(connection, id: id, action: "stop")
+        request.httpMethod = "POST"
 
         let (_, response) = try await Self.session.data(for: request)
         try Self.check(response, expected: 204)
