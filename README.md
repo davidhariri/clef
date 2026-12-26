@@ -68,7 +68,7 @@ Messages appear as soon as you send them. You can send more while the agent work
 
 **Delivered** means your server saved the message. **Seen** means Clef included it in a model request. It does not mean the model finished processing it.
 
-Swipe right on a message to reply. Tap a quote to go back to the original. Press and hold a message to react or copy text. Tap an existing reaction to remove it, or hold it to change it. Tap a photo to open it full screen. Pinch or double-tap to zoom. Swipe down to return to the message.
+Swipe right on a message to reply. Tap a quote to go back to the original. Press and hold a message to react or copy text. Tap the smiley for more emoji. Tap a reaction to remove it, or hold it to change it. Tap a photo to open it full screen. Pinch or double-tap to zoom. Swipe down to return to the message.
 
 Some replies include choices or a row of links. A choice adds text to your draft without sending it. Tap another to switch, or tap the same one again to undo. Swipe across links to compare sources. For a card with **Load photo**, check the host before you tap. The server needs Internet access. It downloads the photo only on request and does not follow redirects.
 

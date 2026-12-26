@@ -313,7 +313,9 @@ struct ChatView: View {
     }
 
     private var conversation: some View {
-        chatLayout.modifier(BubbleFlights())
+        chatLayout
+            .modifier(BubbleFlights())
+            .modifier(MessageMenuOverlay(composerHeight: composerMotion.height))
     }
 
     @ViewBuilder

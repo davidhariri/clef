@@ -135,20 +135,43 @@ async function inspect(device: string) {
 async function check(device: string) {
   const tap = (label: string) =>
     $`axe tap --udid ${device} --label ${label} --wait-timeout 5 --post-delay 0.6`;
-  await $`axe tap --udid ${device} --value ${answer.text} --hold 0.8 --wait-timeout 15`;
+  const hold = () =>
+    $`axe tap --udid ${device} --value ${answer.text} --hold 0.6 --wait-timeout 15`;
+  await hold();
+  const menu = await inspect(device);
+  const original = menu(answer.text).frame;
+  const quick = menu("React with 👍").frame;
+  assert(quick.y + quick.height < original.y);
+  assert(quick.x < menu("React with 👎").frame.x);
+  assert(menu("React with 🎉").frame.x < menu("More emoji").frame.x);
+  await tap("More emoji");
+  const expanded = await inspect(device);
+  assert.deepEqual(expanded("React with 👍").frame, quick);
+  assert.deepEqual(expanded(answer.text).frame, original);
+  assert(expanded("React with 😢").enabled);
+  await $`axe tap --udid ${device} -x 200 -y 220 --post-delay 0.3`;
+  assert.deepEqual(requests, []);
+  await hold();
   await tap("React with ❤️");
   const first = await inspect(device);
   const bubble = first(answer.text).frame;
   const badge = first("Remove ❤️ reaction").frame;
   assert(Math.round(badge.width) >= 44 && Math.round(badge.height) >= 44);
-  assert(badge.x >= bubble.x + bubble.width - 0.5);
+  assert.deepEqual(bubble, original);
+  assert(badge.x < bubble.x + bubble.width && badge.x + badge.width / 2 > bubble.x + bubble.width);
+  assert(badge.y < bubble.y && badge.y + badge.height / 2 > bubble.y);
   assert(first(answer.text).custom_actions.includes("Remove ❤️ reaction"));
   const outgoing = first("Remove 🎉 reaction").frame;
-  assert(outgoing.x + outgoing.width <= first(question.text).frame.x + 0.5);
+  const sent = first(question.text).frame;
+  assert(outgoing.x + outgoing.width / 2 < sent.x && outgoing.x + outgoing.width > sent.x);
+  assert(outgoing.y < sent.y && outgoing.y + outgoing.height / 2 > sent.y);
 
   await $`axe tap --udid ${device} --label 'Remove ❤️ reaction' --hold 0.8`;
   await tap("React with 👍");
   const remove = "Remove 👍 reaction";
+  const changed = await inspect(device);
+  assert.deepEqual(changed(remove).frame, badge);
+  assert.deepEqual(changed(answer.text).frame, original);
   await tap(remove);
   assert.equal((await inspect(device))(remove).enabled, false);
   await $`axe tap --udid ${device} -x ${badge.x + 4} -y ${badge.y + 4}`;
@@ -169,7 +192,8 @@ async function check(device: string) {
     null,
   ]);
   const last = await inspect(device);
-  assert.deepEqual(last(question.text).frame, first(question.text).frame);
+  assert.deepEqual(last(question.text).frame, sent);
+  assert.deepEqual(last(answer.text).frame, original);
   assert(last(answer.text).custom_actions.includes("React with 👍"));
 }
 
