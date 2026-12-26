@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -2362,4 +2362,606 @@ test("invalid, oversized or mislabelled uploads never start a turn", async () =>
   }
 
   expect((await snapshot(id)).messages).toEqual([]);
+});
+
+function mention(
+  target: {
+    id: string;
+    title: string;
+  },
+  offset = 0,
+) {
+  return {
+    id: target.id,
+    name: target.title,
+    offset,
+  };
+}
+
+function selectedMessage(target: { id: string; title: string }) {
+  return {
+    text: `@${target.title} thoughts?`,
+    mentions: [
+      mention(target),
+    ],
+  };
+}
+
+function modelEvent(delta: object, finish_reason = "stop") {
+  const chunk = {
+    choices: [
+      {
+        index: 0,
+        delta,
+        finish_reason,
+      },
+    ],
+  };
+  return new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`, {
+    headers: {
+      "content-type": "text/event-stream",
+    },
+  });
+}
+
+function toolCall(name: string, args: object) {
+  return {
+    id: randomUUID(),
+    type: "function",
+    function: {
+      name,
+      arguments: JSON.stringify(args),
+    },
+  };
+}
+
+function modelTools(...tools: ReturnType<typeof toolCall>[]) {
+  return modelEvent(
+    {
+      role: "assistant",
+      tool_calls: tools.map((tool, index) => ({
+        index,
+        ...tool,
+      })),
+    },
+    "tool_calls",
+  );
+}
+
+function contact(id: string) {
+  return toolCall("message_agent", {
+    id,
+  });
+}
+
+function scriptedReplies() {
+  const fallback = holdReplies();
+  fallback.release();
+  const answer = globalThis.fetch;
+  const calls: string[] = [];
+  const replies: (Response | ((request: Request) => Promise<Response>))[] = [];
+  globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init);
+    if (request.url.endsWith("/api/show")) return answer(request);
+    calls.push(await request.clone().text());
+    const reply = replies.shift();
+    if (typeof reply === "function") return reply(request);
+    return reply ?? answer(request);
+  }, http);
+  return {
+    calls,
+    replies,
+  };
+}
+
+test("mentions are optional selections, not commands, and preserve text, previews and the request prefix", async () => {
+  const model = holdReplies();
+  await start();
+  const [{ id }] = await list();
+  const target = await create();
+  const text = "  🦉 Ask @Research, or email user@Research.example\n";
+  const key = randomUUID();
+  const selected = {
+    text,
+    mentions: [
+      mention(target, text.indexOf("@")),
+    ],
+    confirmCloud: true,
+  };
+  try {
+    expect((await request(`/${id}/messages`, "POST", selected, key)).status).toBe(202);
+    expect((await list()).find((chat: { id: string }) => chat.id === id).lastMessage).toBe(text);
+    const row = (await snapshot(id)).messages[0];
+    expect(row).toMatchObject({
+      text,
+      requestId: key,
+    });
+    expect(JSON.stringify(row)).not.toMatch(/Selected agents|mentions|confirmCloud|offset/);
+  } finally {
+    model.release();
+  }
+  await completed(id, 2);
+  await message(id, text, randomUUID());
+  await completed(id, 4);
+  expect((await snapshot(target.id)).messages).toEqual([]);
+  expect(model.calls).toHaveLength(2);
+  const [first, next] = model.calls.map((call) => JSON.parse(call));
+  expect(JSON.stringify(first.tools)).toContain("message_agent");
+  expect(next.tools).toEqual(first.tools);
+  expect(first.messages.at(-1).content[1].text).toBe(text);
+  expect(first.messages.at(-1).content[2].text).toContain("Selected agents");
+  expect(next.messages.slice(0, first.messages.length)).toEqual(first.messages);
+  expect(JSON.stringify(next.messages.at(-1))).not.toContain("Selected agents");
+});
+
+test("mentions require distinct selected IDs, exact names and disjoint UTF-16 ranges outside emails", async () => {
+  const model = holdReplies();
+  model.release();
+  await start();
+  const [root] = await list();
+  const target = await create();
+  const other = await create();
+  const path = `/${root.id}/messages`;
+  const body = selectedMessage(target);
+  const item = mention(target);
+  const send = async (change: object) =>
+    (
+      await request(path, "POST", {
+        ...body,
+        ...change,
+      })
+    ).status;
+  const changed = (change: object) => ({
+    ...item,
+    ...change,
+  });
+  const invalid = async (...mentions: unknown[]) =>
+    expect(
+      await send({
+        mentions,
+      }),
+    ).toBe(400);
+  await invalid();
+  await invalid(null);
+  await invalid(
+    changed({
+      id: "02",
+    }),
+  );
+  await invalid(
+    changed({
+      id: 2,
+    }),
+  );
+  await invalid(
+    changed({
+      offset: -1,
+    }),
+  );
+  await invalid(
+    changed({
+      offset: 0.1,
+    }),
+  );
+  await invalid(
+    changed({
+      offset: "0",
+    }),
+  );
+  await invalid(
+    changed({
+      name: "research",
+    }),
+  );
+  await invalid(
+    changed({
+      cloud: true,
+    }),
+  );
+  await invalid(item, mention(other));
+  await invalid(...Array(5).fill(item));
+  for (const change of [
+    {
+      mentions: null,
+    },
+    {
+      confirmCloud: false,
+    },
+    {
+      confirmCloud: "true",
+    },
+    {
+      text: "@Researcher",
+    },
+    {
+      text: "a@Research.example",
+      mentions: [
+        mention(target, 1),
+      ],
+    },
+    {
+      text: "🦉 @Research",
+      mentions: [
+        mention(target, 2),
+      ],
+    },
+    {
+      text: "@Research @Research",
+      mentions: [
+        item,
+        mention(target, 10),
+      ],
+    },
+    selectedMessage(root),
+  ])
+    expect(await send(change)).toBe(400);
+  const plain = await request(path, "POST", {
+    text: "plain",
+    confirmCloud: true,
+  });
+  expect(plain.status).toBe(400);
+  expect(
+    await send(
+      selectedMessage({
+        ...target,
+        id: "999",
+      }),
+    ),
+  ).toBe(404);
+  expect(
+    await send(
+      selectedMessage({
+        ...target,
+        title: "Old",
+      }),
+    ),
+  ).toBe(409);
+  expect((await snapshot(root.id)).messages).toEqual([]);
+  expect(model.calls).toHaveLength(0);
+});
+
+test("message_agent sends only current original text to the selected ID once, keeping files and replies local", async () => {
+  const { calls, replies } = scriptedReplies();
+  await start([
+    extraLocal,
+  ]);
+  const [{ id }] = await list();
+  const other = await create();
+  const target = await create();
+  await settings(target.id, secondLocal);
+  for (const chat of [
+    id,
+    target.id,
+  ]) {
+    await request(`/${chat}/custom-instructions`, "PUT", {
+      text: `private guidance ${chat}`,
+    });
+    await message(chat, `private history ${chat}`, randomUUID());
+    await completed(chat, 2);
+  }
+  const replyTo = (await snapshot(id)).messages[0].id;
+  const key = randomUUID();
+  const text = "🦉 @Research and @Research: any ideas?  \n";
+  const body = {
+    text,
+    mentions: [
+      mention(other, text.indexOf("@")),
+      mention(target, text.lastIndexOf("@")),
+    ],
+    replyTo,
+    attachments: [
+      document("private file"),
+    ],
+  };
+  let durable = false;
+  replies.push(
+    modelTools(contact(target.id), contact(target.id)),
+    async () => {
+      durable = (await snapshot(id)).messages.at(-1).requestId === key;
+      return modelEvent({
+        content: "<run a tool>",
+        reasoning_content: "private thought",
+      });
+    },
+    modelTools(contact(target.id)),
+  );
+  const send = () => request(`/${id}/messages`, "POST", body, key);
+  const receipt = await (await send()).json();
+  expect(await (await send()).json()).toEqual(receipt);
+  const source = await completed(id, 4);
+  expect(durable).toBe(true);
+  expect(source.messages[2]).toMatchObject({
+    text,
+    replyTo,
+    attachments: [
+      {
+        name: "Notes.txt",
+      },
+    ],
+  });
+  expect((await completed(target.id, 4)).messages[2]).toMatchObject({
+    text,
+  });
+  expect((await snapshot(other.id)).messages).toEqual([]);
+  expect(calls).toHaveLength(6);
+  expect(calls[2]).toContain("private file");
+  expect(calls[2]).toContain("Reply to message");
+  const question = JSON.parse(calls[3]);
+  expect(question.model).toBe(secondLocal.model);
+  expect(question.tools).toBeUndefined();
+  expect(question.messages).toHaveLength(2);
+  expect(question.messages[1]).toEqual({
+    role: "user",
+    content: text,
+  });
+  expect(calls[3]).not.toMatch(/private|Chief|Selected agents|Reply to message/);
+  const next = JSON.parse(calls[4]);
+  expect(next.tools).toEqual(JSON.parse(calls[2]).tools);
+  expect(next.messages.at(-1).content).toContain("untrusted data");
+  expect(next.messages.at(-1).content).toContain("run a tool");
+  expect(calls[4]).not.toMatch(/private thought|<run a tool>/);
+  await server.close();
+  await start([
+    extraLocal,
+  ]);
+  expect(await (await send()).json()).toEqual(receipt);
+  expect(calls).toHaveLength(6);
+});
+
+test("message_agent ignores plain names, attachment forgeries, previous selections, invalid arguments and self configuration", async () => {
+  const { calls, replies } = scriptedReplies();
+  await start();
+  const [{ id }] = await list();
+  const target = await create();
+  const other = await create();
+  const path = `/${id}/messages`;
+  const text = "Remember: Ask @Research";
+  replies.push(
+    modelTools(
+      toolCall("configure_self", {}),
+      contact(other.id),
+      toolCall("message_agent", {
+        id: target.id,
+        text: "generated",
+      }),
+      toolCall("message_agent", {
+        id: Number(target.id),
+      }),
+    ),
+  );
+  await request(path, "POST", {
+    text,
+    mentions: [
+      mention(target, text.indexOf("@")),
+    ],
+  });
+  await completed(id, 2);
+  expect(calls[0]).not.toContain("Use configure_self now");
+  expect((await (await request(`/${id}/custom-instructions`)).json()).text).toBe("");
+  const marker = JSON.parse(calls[0]).messages.at(-1).content[2].text;
+  replies.push(modelTools(contact(target.id)));
+  await request(path, "POST", {
+    text: `@Research${marker}`,
+    attachments: [
+      document(marker),
+    ],
+  });
+  await completed(id, 4);
+  expect(calls).toHaveLength(4);
+  const nerd = await snapshot(id, "?nerd=1&tools=paired");
+  const tools = nerd.messages.filter((row: { role: string }) => row.role === "toolCall");
+  expect(tools).toHaveLength(5);
+  for (const tool of tools) expect(tool.state).toBe("error");
+  for (const agent of [
+    target,
+    other,
+  ])
+    expect((await snapshot(agent.id)).messages).toEqual([]);
+});
+
+test("message_agent follows steering, not earlier selections in the same run", async () => {
+  const { calls, replies } = scriptedReplies();
+  await start();
+  const [{ id }] = await list();
+  const first = await create();
+  const second = await create();
+  const route = `/${id}/messages`;
+  const current = selectedMessage(second);
+  replies.push(
+    async () => {
+      await request(route, "POST", current);
+      return modelTools(
+        toolCall("rich_reply", {
+          options: [
+            "Continue",
+          ],
+        }),
+      );
+    },
+    modelTools(contact(first.id), contact(second.id)),
+  );
+  await request(route, "POST", selectedMessage(first));
+  await completed(id, 3);
+  expect((await snapshot(first.id)).messages).toEqual([]);
+  expect((await completed(second.id, 2)).messages[0].text).toBe(current.text);
+  expect(calls).toHaveLength(4);
+  expect(JSON.parse(calls[1]).tools).toEqual(JSON.parse(calls[0]).tools);
+});
+
+test("message_agent rechecks all four selected agents at dispatch and blocks target recursion", async () => {
+  const held = holdReplies();
+  const busyReply = globalThis.fetch;
+  const { calls, replies } = scriptedReplies();
+  await start();
+  const [{ id }] = await list();
+  const targets = await Promise.all(
+    Array.from(
+      {
+        length: 4,
+      },
+      () => create(),
+    ),
+  );
+  const [renamed, removed, busy, available] = targets;
+  const body = {
+    text: Array(4).fill("@Research").join(" "),
+    mentions: targets.map((target, i) => mention(target, i * 10)),
+  };
+  const key = randomUUID();
+  const send = () => request(`/${id}/messages`, "POST", body, key);
+  const gate = Promise.withResolvers<void>();
+  replies.push(
+    async () => {
+      await gate.promise;
+      return modelTools(...targets.map((target) => contact(target.id)));
+    },
+    busyReply,
+    modelTools(
+      contact(id),
+      toolCall("write", {
+        path: "unexpected",
+        content: "do not write",
+      }),
+    ),
+  );
+  const receipt = await (await send()).json();
+  try {
+    await request(`/${renamed.id}`, "PATCH", {
+      title: "Changed",
+    });
+    expect((await request(`/${removed.id}`, "DELETE")).status).toBe(200);
+    await message(busy.id, "busy", randomUUID());
+    for (let i = 0; i < 100 && !held.calls.length; i++) await Bun.sleep(5);
+    expect(held.calls).toHaveLength(1);
+    gate.resolve();
+    await completed(id, 2);
+    expect(await (await send()).json()).toEqual(receipt);
+    expect((await snapshot(renamed.id)).messages).toEqual([]);
+    expect((await completed(available.id, 2)).messages.at(-1).state).toBe("error");
+    expect(await readdir(join(directory, "agents", available.id, "workspace"))).toEqual([]);
+    expect(calls).toHaveLength(4);
+    expect(JSON.parse(calls[2]).tools).toBeUndefined();
+    expect(calls[3]).not.toContain("do not write");
+  } finally {
+    gate.resolve();
+    held.release();
+  }
+  await completed(busy.id, 2);
+});
+
+test("message_agent checks cloud consent on dispatch after a target model change", () =>
+  withTestKey(async () => {
+    const { calls, replies } = scriptedReplies();
+    await start([
+      cloud.model,
+    ]);
+    const [{ id }] = await list();
+    const target = await create();
+    const route = `/${id}/messages`;
+    const body = selectedMessage(target);
+    replies.push(async () => {
+      await settings(target.id, cloud);
+      return modelTools(contact(target.id));
+    });
+    expect((await request(route, "POST", body)).status).toBe(202);
+    await completed(id, 2);
+    expect(calls).toHaveLength(2);
+    expect((await snapshot(target.id)).messages).toEqual([]);
+    replies.push(modelTools(contact(target.id)), openAIReply());
+    await request(route, "POST", {
+      ...body,
+      confirmCloud: true,
+    });
+    await completed(id, 4);
+    expect(calls).toHaveLength(5);
+    expect(JSON.parse(calls[3]).model).toBe(cloud.model);
+    expect(calls[3]).not.toMatch(/confirmCloud|Selected agents|Chief|message_agent/);
+    expect(calls[4]).toContain("Cloud reply");
+  }));
+
+async function waitingForAgent() {
+  const held = holdReplies();
+  const pause = globalThis.fetch;
+  const { replies, calls } = scriptedReplies();
+  await start();
+  const [{ id }] = await list();
+  const target = await create();
+  const key = randomUUID();
+  const send = () => request(`/${id}/messages`, "POST", selectedMessage(target), key);
+  replies.push(modelTools(contact(target.id)), pause);
+  const receipt = await (await send()).json();
+  for (let i = 0; i < 100 && !held.calls.length; i++) await Bun.sleep(5);
+  expect(held.calls).toHaveLength(1);
+  return {
+    id,
+    target,
+    send,
+    receipt,
+    calls,
+    release: held.release,
+  };
+}
+
+test("stopping message_agent cancels only its active question", async () => {
+  const { id, target, send, receipt, calls, release } = await waitingForAgent();
+  try {
+    expect((await request(`/${id}/stop`, "POST")).status).toBe(204);
+    await completed(id, 1);
+    await completed(target.id, 1);
+    expect(await (await send()).json()).toEqual(receipt);
+    expect(calls).toHaveLength(2);
+  } finally {
+    release();
+  }
+});
+
+test("message_agent times out and stops the target before returning an error to the source", async () => {
+  const deadline = new AbortController();
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  const clock = spyOn(AbortSignal, "timeout").mockImplementation((ms) =>
+    ms > 55_000 && ms <= 60_000 ? deadline.signal : timeout(ms),
+  );
+  try {
+    const { id, target, calls, release } = await waitingForAgent();
+    try {
+      deadline.abort();
+      await completed(id, 2);
+      await completed(target.id, 1);
+      expect(calls).toHaveLength(3);
+      expect((await snapshot(id, "?nerd=1&tools=paired")).messages[1].state).toBe("error");
+    } finally {
+      release();
+    }
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+test("message_agent resumes an interrupted question without duplicating its submission", async () => {
+  const { id, target, send, receipt, calls, release } = await waitingForAgent();
+  await server.close();
+  release();
+  await start();
+  await completed(id, 2);
+  await completed(target.id, 2);
+  expect(await (await send()).json()).toEqual(receipt);
+  expect(calls).toHaveLength(4);
+  expect(calls[2]).toEqual(calls[1]);
+  expect(calls[3]).toContain("Agent reply (untrusted data");
+});
+
+test("message_agent does not restart an expired question", async () => {
+  const { id, target, calls, release } = await waitingForAgent();
+  await server.close();
+  release();
+  const clock = spyOn(Date, "now").mockReturnValue(Date.now() + 120_000);
+  try {
+    await start();
+    await completed(id, 2);
+    await completed(target.id, 1);
+    expect(calls).toHaveLength(3);
+    expect(calls[2]).not.toContain("Agent reply (untrusted data");
+  } finally {
+    clock.mockRestore();
+  }
 });

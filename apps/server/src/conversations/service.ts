@@ -23,14 +23,17 @@ import { openWeb, type WebAccess } from "../web/index.ts";
 import { fileBytes, type fileContent } from "./attachments.ts";
 import { type Catalog, type ConversationSummary, openCatalog } from "./catalog.ts";
 import {
+  agentMessaging,
   type Consultation,
   consultationExtension,
   consultBeforeRequest,
+  stopExpiredQuestions,
   submitConsultation,
 } from "./consultations.ts";
 import { greetingExtension, isGreetingRunning, submitGreeting } from "./greeting.ts";
 import { installHelpers } from "./helpers.ts";
 import { installImageGeneration } from "./image-generation.ts";
+import { type Selection, selectedAgents } from "./mentions.ts";
 import { messageState, receiptExtension } from "./message-state.ts";
 import { messageTarget } from "./message-target.ts";
 import { selectModels, temporaryChatGPTSessionHeaders } from "./model.ts";
@@ -46,6 +49,16 @@ import {
 import { openTranscript } from "./transcript.ts";
 
 export type { ConversationSummary } from "./catalog.ts";
+
+type MessageInput = {
+  text: string;
+  utcOffsetMinutes: number;
+  installation?: string;
+  files: ReturnType<typeof fileContent>;
+  replyTo?: string;
+  consultation?: Consultation;
+  selection?: Selection;
+};
 
 export type Conversations = {
   routines: ReturnType<typeof routines>;
@@ -63,18 +76,7 @@ export type Conversations = {
   list(): Promise<ConversationSummary[]>;
   attachment(id: string, entry: number, index: number): Promise<ReturnType<typeof fileBytes>>;
   greet(id: string, utcOffsetMinutes: number): Promise<boolean>;
-  send(
-    id: string,
-    input: {
-      text: string;
-      utcOffsetMinutes: number;
-      installation?: string;
-      files: ReturnType<typeof fileContent>;
-      replyTo?: string;
-      consultation?: Consultation;
-    },
-    requestId: string,
-  ): Promise<string | undefined>;
+  send(id: string, input: MessageInput, requestId: string): Promise<string | undefined>;
   react(id: string, entryId: string, reaction: string | null): Promise<void>;
   stop(id: string): Promise<boolean>;
   subscribe(
@@ -148,6 +150,7 @@ export async function openConversations(options: ConversationOptions): Promise<C
   const web = await openWeb(harness, registry);
   registry.install(receiptExtension(harness, storage));
   installHelpers(harness, registry, models, catalog.has);
+  registry.install(agentMessaging(harness, storage, catalog, mutate));
 
   for (const chat of catalog.chats()) {
     const conversation = await catalog.get(String(chat.id));
@@ -168,6 +171,7 @@ export async function openConversations(options: ConversationOptions): Promise<C
   }
 
   const generateImage = installImageGeneration(harness, registry, catalog);
+  await stopExpiredQuestions(harness, storage);
 
   const push = notifications(options.dataDirectory, harness, catalog.has, async (id, answer) => {
     const record = await storage.entry(id, answer, BACKGROUND_CONTEXT);
@@ -239,6 +243,59 @@ function createConversations(
     }
 
     return chat.id;
+  }
+
+  async function sendMessage(
+    id: string,
+    { text, utcOffsetMinutes, installation, files, replyTo, selection }: MessageInput,
+    requestId: string,
+  ) {
+    const conversation = await catalog.forInput(id);
+
+    if (conversation === undefined) {
+      return undefined;
+    }
+
+    if (selection) {
+      const existing = await storage.submissionByRequest(
+        conversation.id,
+        requestId,
+        BACKGROUND_CONTEXT,
+      );
+      if (existing) return String(existing.id);
+    }
+
+    const mentions = selectedAgents(catalog, id, selection);
+    const reply = replyTo
+      ? await conversation.commit(
+          (tx) => messageTarget(tx, conversation.id, replyTo),
+          BACKGROUND_CONTEXT,
+        )
+      : undefined;
+
+    if (await isGreetingRunning(harness, conversation.id)) {
+      await conversation.abort(BACKGROUND_CONTEXT);
+    }
+
+    const submission = await conversation.submit(
+      {
+        type: "input",
+        content: [
+          ...userContent(text, utcOffsetMinutes, reply),
+          ...mentions,
+          ...files,
+        ],
+        requestId,
+        whenBusy: "steer",
+      },
+      BACKGROUND_CONTEXT,
+    );
+
+    if (installation) {
+      push.watch(submission, installation);
+    }
+
+    return String(submission.id);
   }
 
   return {
@@ -331,7 +388,8 @@ function createConversations(
         }, BACKGROUND_CONTEXT);
       });
     },
-    send(id, { text, utcOffsetMinutes, installation, files, replyTo, consultation }, requestId) {
+    send(id, input, requestId) {
+      const { consultation, text, utcOffsetMinutes, installation } = input;
       if (consultation) {
         const target = consultation.targetId;
         if (id === target) throw new HttpError(400, "invalid_target", "Choose a different agent");
@@ -353,43 +411,7 @@ function createConversations(
         );
       }
 
-      return mutate(id, async () => {
-        const conversation = await catalog.forInput(id);
-
-        if (conversation === undefined) {
-          return undefined;
-        }
-
-        const reply = replyTo
-          ? await conversation.commit(
-              (tx) => messageTarget(tx, conversation.id, replyTo),
-              BACKGROUND_CONTEXT,
-            )
-          : undefined;
-
-        if (await isGreetingRunning(harness, conversation.id)) {
-          await conversation.abort(BACKGROUND_CONTEXT);
-        }
-
-        const submission = await conversation.submit(
-          {
-            type: "input",
-            content: [
-              ...userContent(text, utcOffsetMinutes, reply),
-              ...files,
-            ],
-            requestId,
-            whenBusy: "steer",
-          },
-          BACKGROUND_CONTEXT,
-        );
-
-        if (installation) {
-          push.watch(submission, installation);
-        }
-
-        return String(submission.id);
-      });
+      return mutate(id, () => sendMessage(id, input, requestId));
     },
     stop(id) {
       return mutate(id, async () => {

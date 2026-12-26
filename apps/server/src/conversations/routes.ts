@@ -5,6 +5,7 @@ import { installationID } from "../notifications/index.ts";
 import { boundedJPEG, fileContent } from "./attachments.ts";
 import type { SettingsChange } from "./catalog.ts";
 import { consultationInput } from "./consultations.ts";
+import { mentionInput } from "./mentions.ts";
 import { messageId } from "./message-target.ts";
 import { imageModel } from "./openai-images.ts";
 import { isReaction } from "./reactions.ts";
@@ -452,7 +453,7 @@ function userInput(value: unknown, installation: unknown, consulting: boolean) {
     );
   }
 
-  const consultation = consultationInput(value, consulting);
+  const routing = consulting ? consultationInput(value) : mentionInput(value, value.text);
   const files = fileContent("attachments" in value ? value.attachments : undefined);
   if (!files.length && !value.text.trim()) {
     throw new HttpError(400, "invalid_message", "Write a message or attach a file");
@@ -460,7 +461,7 @@ function userInput(value: unknown, installation: unknown, consulting: boolean) {
 
   return {
     files,
-    ...consultation,
+    ...routing,
     ...(installation === undefined
       ? {}
       : {

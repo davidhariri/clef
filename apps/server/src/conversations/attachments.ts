@@ -174,7 +174,7 @@ function files({ content }: UserMessage) {
     index++;
   }
 
-  return result;
+  return result.length ? result : undefined;
 }
 
 export function fileList(message: UserMessage) {
