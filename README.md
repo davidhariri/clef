@@ -103,6 +103,8 @@ Use an eligible ChatGPT plan instead of an OpenAI API key. Every device with acc
 3. In **Settings → Providers**, choose **Continue with ChatGPT** and authorize Clef in the browser. The server saves the connection encrypted in `providers.sqlite`. If your server does not have an encryption key, sign-in is unavailable.
 4. In **Agent Settings**, select OpenAI and a model. Signing in does not change any agent’s selection. Clef offers the models listed for your plan that Pi supports. Existing agents with an unavailable model need a new selection.
 
+Clef checks for new models when you open **Agent Settings** if the list is at least five minutes old or the server has restarted. If OpenAI is unreachable, Clef keeps the last list. You do not need to sign in again after a server update.
+
 Disconnecting OpenAI removes the saved session for the whole server. It does not switch agents to another provider. If Clef cannot confirm revocation, remove access in ChatGPT settings too.
 
 ### Custom instructions

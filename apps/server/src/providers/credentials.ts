@@ -122,6 +122,16 @@ export function openCredentials(directory: string, secret: string) {
       if (current) throw new Error("Already connected");
       save(value);
     },
+    updateModels(access: string, models: Subscription["models"]) {
+      return serialize(async () => {
+        if (!current || current.access !== access) return;
+        if (JSON.stringify(current.models) !== JSON.stringify(models))
+          save({
+            ...current,
+            models,
+          });
+      });
+    },
     disconnect() {
       return serialize(async () => {
         const session = current;

@@ -55,7 +55,8 @@ export function signIn(host: string, port: number) {
       };
 
       try {
-        const models = await accountModels(tokens.access_token);
+        const models = await accountModels(tokens.access_token, AbortSignal.timeout(10_000));
+        if (!models.length) throw new HttpError(422, "no_models", "No compatible ChatGPT models");
         return {
           type: "oauth",
           ...session,
@@ -129,13 +130,13 @@ async function verifyIdentity(token: string, clientId: string, nonce: string) {
   };
 }
 
-async function accountModels(access: string) {
+export async function accountModels(access: string, signal: AbortSignal) {
   const response = await fetch(`${resource}/models`, {
     headers: {
       authorization: `Bearer ${access}`,
     },
     redirect: "error",
-    signal: AbortSignal.timeout(10_000),
+    signal,
   });
   if (!response.ok) throw new Error("OpenAI catalog unavailable");
   const { models } = await response.json();
@@ -154,7 +155,6 @@ async function accountModels(access: string) {
       name: typeof item.display_name === "string" ? item.display_name : item.slug,
     });
   }
-  if (!choices.length) throw new HttpError(422, "no_models", "No compatible ChatGPT models");
   return choices;
 }
 

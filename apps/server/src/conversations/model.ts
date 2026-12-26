@@ -93,19 +93,30 @@ export function selectModels(
     );
   }
 
+  async function choicesWithOptions() {
+    const configured = credentials ? local : choices;
+    const [options] = await Promise.all([
+      Promise.all(configured.map((entry) => modelOptions(models, entry))),
+      providers.refreshModels(models),
+    ]);
+    if (!credentials) return options;
+
+    const account = models.getModels("openai").map(({ provider, id, name }) =>
+      modelOptions(models, {
+        provider,
+        model: id,
+        displayName: name,
+      }),
+    );
+    return [
+      ...options,
+      ...(await Promise.all(account)),
+    ];
+  }
+
   return {
     models,
-    choices: () =>
-      providers.credentials
-        ? [
-            ...local,
-            ...models.getModels("openai").map(({ provider, id, name }) => ({
-              provider,
-              model: id,
-              displayName: name,
-            })),
-          ]
-        : choices,
+    choices: choicesWithOptions,
     model: modelRef(choice(selection)),
   };
 }
@@ -177,7 +188,7 @@ function subscriptionPayload(payload: unknown) {
   };
 }
 
-export async function modelOptions(models: Models, choice: ModelChoice): Promise<ModelChoice> {
+async function modelOptions(models: Models, choice: ModelChoice): Promise<ModelChoice> {
   const model = models.getModel(choice.provider, choice.model);
   if (!model?.reasoning) return choice;
 

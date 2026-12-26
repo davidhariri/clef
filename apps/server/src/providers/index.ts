@@ -1,9 +1,11 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import type { Models } from "@earendil-works/pi-ai/models";
 import { HttpError, readJson, sendJson } from "../http/index.ts";
 import { openCredentials } from "./credentials.ts";
-import { revoke, signIn } from "./openai.ts";
+import { accountModels, revoke, signIn } from "./openai.ts";
 
 const path = "/v1/providers/openai";
+const catalogLifetime = 5 * 60_000;
 
 function invalid() {
   return new HttpError(400, "invalid_sign_in", "Sign in again");
@@ -51,6 +53,21 @@ export function openProviders(directory: string, key?: string) {
   const store = !managed && key ? openCredentials(directory, key) : undefined;
   let pending: ReturnType<typeof signIn> | undefined;
   let connecting = false;
+  let checkAfter = 0;
+  let checking: Promise<void> | undefined;
+
+  async function refresh(registry: Models) {
+    const signal = AbortSignal.timeout(1500);
+    const auth = await registry.getAuth("openai", {
+      signal,
+    });
+    const access = auth?.auth.apiKey;
+    if (!access || store?.session?.access !== access) return;
+
+    const models = await accountModels(access, signal);
+    await store.updateModels(access, models);
+    checkAfter = Date.now() + catalogLifetime;
+  }
 
   function status() {
     if (!store)
@@ -79,6 +96,7 @@ export function openProviders(directory: string, key?: string) {
 
     try {
       store.connect(await attempt.complete(code, clientId));
+      checkAfter = Date.now() + catalogLifetime;
       return status();
     } catch (error) {
       if (error instanceof HttpError) throw error;
@@ -118,7 +136,20 @@ export function openProviders(directory: string, key?: string) {
     get models() {
       return store?.session?.models ?? [];
     },
+    async refreshModels(registry: Models) {
+      if (!store?.session || Date.now() < checkAfter) return;
+
+      checking ??= refresh(registry)
+        .catch(() => {
+          checkAfter = Date.now() + 30_000;
+        })
+        .finally(() => {
+          checking = undefined;
+        });
+      await checking;
+    },
     async close() {
+      await checking;
       await store?.close();
     },
     async handle(req: IncomingMessage, response: ServerResponse) {

@@ -1,6 +1,5 @@
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { Type } from "@earendil-works/pi-ai";
 import { defineTool } from "@earendil-works/pi-durable";
 
 const worker = fileURLToPath(new URL("./worker.ts", import.meta.url));
@@ -53,26 +52,35 @@ export function codeMode(permission: AbortSignal) {
     name: "codemode",
     description:
       'Run restricted JavaScript. Use return to provide results. Search: return await tools.search({query: "subject keywords"}) returns an array of {url,title,text}. Open a result: return await tools.read({url: "https://..."}) returns Markdown or plain text, not HTML. Three web requests maximum, including redirects and search retries. If Exa is rate limited, do not retry. No fetch, imports, DOM, filesystem, or secrets.',
-    parameters: Type.Object(
-      {
-        code: Type.String({
+    parameters: {
+      type: "object",
+      properties: {
+        code: {
+          type: "string",
           minLength: 1,
           maxLength: 4096,
-        }),
+        },
       },
-      {
-        additionalProperties: false,
-      },
-    ),
+      required: [
+        "code",
+      ],
+      additionalProperties: false,
+    },
     replay: "unsafe",
-    async execute({ code }, _api, context) {
+    async execute(
+      input: {
+        code: string;
+      },
+      _api,
+      context,
+    ) {
       const signal = context.abortSignal
         ? AbortSignal.any([
             permission,
             context.abortSignal,
           ])
         : permission;
-      const output = await execute(code, signal);
+      const output = await execute(input.code, signal);
 
       return {
         content: [

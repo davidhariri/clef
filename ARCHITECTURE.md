@@ -87,7 +87,7 @@ The server owns:
 - Agent workspaces and tool execution.
 - Clef-specific Pi and MCP configuration.
 
-The server does not depend on Clef-operated hosting. The server owner selects local Ollama models. For OpenAI, the owner can configure models and an API key in the process environment. The server does not save this key. As an alternative, the owner can enable one ChatGPT account with a separate encryption key. At sign-in, the server uses the list of models from the account. It only offers models that Pi supports.
+The server does not depend on Clef-operated hosting. The server owner selects local Ollama models. For OpenAI, the owner can configure models and an API key in the process environment. The server does not save this key. As an alternative, the owner can enable one ChatGPT account with a separate encryption key. At sign-in, the server gets the list of models from the account. It only offers models that Pi supports. The server checks the list again on the first agent settings request after a restart or after five minutes. Concurrent requests share one check. If the check fails, the server keeps the last list and waits 30 seconds before it can try again.
 
 ## Apple app
 

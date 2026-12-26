@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -27,6 +27,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  setSystemTime();
   globalThis.fetch = http;
   if (savedKey === undefined) delete process.env.OPENAI_API_KEY;
   else process.env.OPENAI_API_KEY = savedKey;
@@ -102,6 +103,10 @@ function openAI(query: URLSearchParams) {
     expires: 3600,
     revoked: true,
     available: true,
+    catalogs: 0,
+    slug: model,
+    offline: false,
+    wait: Promise.resolve(),
   };
 
   async function exchange(req: Request) {
@@ -166,6 +171,12 @@ function openAI(query: URLSearchParams) {
       }
       case "https://api.openai.com/v1/models":
         expect(req.headers.get("authorization")).toBe(`Bearer ${mock.access}`);
+        mock.catalogs++;
+        await mock.wait;
+        if (mock.offline)
+          return new Response(null, {
+            status: 503,
+          });
         return Response.json({
           models: [
             {
@@ -177,7 +188,7 @@ function openAI(query: URLSearchParams) {
               visibility: "hide",
             },
             {
-              slug: model,
+              slug: mock.slug,
               visibility: mock.available ? "list" : "hide",
               display_name: "Test model",
             },
@@ -420,6 +431,104 @@ test("the encrypted Pi credential survives restart, rotates and disconnects with
   ).toBe(409);
   expect((await (await request(`${path}/settings`)).json()).models).toHaveLength(1);
   expect((await begin()).get("ext_agent_host_id")).toBe(query.get("ext_agent_host_id"));
+});
+
+async function settingsPath() {
+  const {
+    conversations: [{ id }],
+  } = await (await request("/v1/conversations")).json();
+  return `/v1/conversations/${id}/settings`;
+}
+
+test("settings refresh the ChatGPT catalog without signing in again or switching agents", async () => {
+  await start();
+  const query = await begin();
+  const mock = openAI(query);
+  expect((await finish(query)).status).toBe(200);
+  const path = await settingsPath();
+  const initial = await (await request(path)).json();
+  expect(mock.catalogs).toBe(1);
+  expect(initial.models[1].model).toBe(model);
+
+  mock.slug = "gpt-6.3-astra";
+  setSystemTime(new Date(Date.now() + 301_000));
+  const refreshed = await (await request(path)).json();
+  expect(refreshed.models).toHaveLength(2);
+  expect(refreshed.models[1]).toMatchObject({
+    provider: "openai",
+    model: mock.slug,
+    displayName: "Test model",
+  });
+  expect(refreshed.models[1].thinkingLevels.length).toBeGreaterThan(0);
+  expect(refreshed.provider).toBe(initial.provider);
+  expect(refreshed.model).toBe(initial.model);
+  expect(
+    (
+      await request(path, "PATCH", {
+        provider: "openai",
+        model,
+      })
+    ).status,
+  ).toBe(400);
+  expect(
+    (
+      await request(path, "PATCH", {
+        provider: "openai",
+        model: mock.slug,
+      })
+    ).status,
+  ).toBe(200);
+  expect(mock.catalogs).toBe(2);
+
+  await start();
+  mock.offline = true;
+  const saved = await (await request(path)).json();
+  expect(saved.models).toEqual(refreshed.models);
+  expect(saved.model).toBe(mock.slug);
+  expect(mock.catalogs).toBe(3);
+
+  mock.offline = false;
+  mock.available = false;
+  setSystemTime(new Date(Date.now() + 301_000));
+  const removed = await (await request(path)).json();
+  expect(removed.models).toHaveLength(1);
+  expect(removed.provider).toBe("openai");
+  expect(removed.model).toBe(mock.slug);
+  expect(
+    (
+      await request(path.replace("/settings", "/messages"), "POST", {
+        text: "No fallback",
+      })
+    ).status,
+  ).toBe(409);
+  expect(mock.calls).toHaveLength(0);
+});
+
+test("concurrent settings share one refresh and a late result cannot restore a disconnected account", async () => {
+  await start();
+  const query = await begin();
+  const mock = openAI(query);
+  expect((await finish(query)).status).toBe(200);
+  await start();
+  const path = await settingsPath();
+  const gate = Promise.withResolvers<void>();
+  mock.wait = gate.promise;
+  const reads = Promise.all([
+    request(path),
+    request(path),
+  ]);
+  try {
+    for (let i = 0; i < 60 && mock.catalogs < 2; i++) await Bun.sleep(5);
+    expect(mock.catalogs).toBe(2);
+    expect((await request(provider, "DELETE")).status).toBe(200);
+  } finally {
+    gate.resolve();
+  }
+  for (const response of await reads) expect((await response.json()).models).toHaveLength(1);
+  expect(mock.catalogs).toBe(2);
+  expect((await (await request()).json()).status).toBe("disconnected");
+  await start();
+  expect((await (await request(path)).json()).models).toHaveLength(1);
 });
 
 test("unconfirmed remote revocation still disconnects locally", async () => {

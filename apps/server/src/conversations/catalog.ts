@@ -14,7 +14,7 @@ import {
 import type { InstructionFiles } from "../custom-instructions/index.ts";
 import { HttpError } from "../http/index.ts";
 import { messageState } from "./message-state.ts";
-import { type ModelChoice, modelOptions, modelRef } from "./model.ts";
+import { type ModelChoice, modelRef } from "./model.ts";
 import { agentReaction } from "./reactions.ts";
 import { isChatMessage, isGreeting, messageText } from "./snapshot.ts";
 
@@ -124,7 +124,7 @@ export async function openCatalog(
   harness: Harness,
   agent: AgentChange,
   files: InstructionFiles,
-  choices: () => ModelChoice[],
+  choices: () => Promise<ModelChoice[]>,
   models: Models,
 ) {
   await initializeCatalog(harness, agent, files);
@@ -180,7 +180,7 @@ export async function openCatalog(
   async function settings(id: string, change?: SettingsChange) {
     if (!has(id)) throw new HttpError(404, "not_found", "Conversation was not found");
 
-    const options = await Promise.all(choices().map((choice) => modelOptions(models, choice)));
+    const options = await choices();
     if (change) await changeSettings(id, change, options);
 
     const chat = find(id);
