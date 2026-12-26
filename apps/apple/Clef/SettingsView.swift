@@ -18,6 +18,7 @@ struct SettingsView: View {
                 if !paused {
                     Section {
                         NavigationLink("Providers") { ProviderSettings(connection: connection) }
+                        NavigationLink("Secrets") { SecretSettings(connection: connection) }
                     }
 
                     WebSettings(connection: connection)

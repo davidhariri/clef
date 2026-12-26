@@ -192,6 +192,25 @@ struct ChatAPI: Sendable {
         return try JSONDecoder().decode(Permissions.self, from: data).internet
     }
 
+    static func secrets(_ connection: Connection, change: SecretChange? = nil) async throws -> [SecretMetadata] {
+        struct List: Decodable { let secrets: [SecretMetadata] }
+        struct Failure: Decodable { let error: SecretError }
+
+        var request = request(connection, path: "v1/secrets", id: change?.id)
+        request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
+        if let change { try change.apply(to: &request) }
+
+        let (data, response) = try await session.data(for: request)
+        switch (response as? HTTPURLResponse)?.statusCode {
+        case 400, 409, 413, 503:
+            throw (try? JSONDecoder().decode(Failure.self, from: data).error) ?? SecretError.unavailable
+        case 404, 405: throw SecretError.unsupported
+        default: try check(response, expected: 200)
+        }
+
+        return try JSONDecoder().decode(List.self, from: data).secrets
+    }
+
     static func openAIProvider(_ connection: Connection, disconnect: Bool = false) async throws -> OpenAIProvider {
         try await openAI(connection, method: disconnect ? "DELETE" : "GET")
     }

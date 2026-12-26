@@ -5,6 +5,7 @@ import { createApp } from "./app.ts";
 import { defaultModel } from "./config.ts";
 import { openConversations } from "./conversations/index.ts";
 import { openProviders } from "./providers/index.ts";
+import { secretStore } from "./secrets/index.ts";
 
 export type ServerOptions = {
   providerKey?: string | undefined;
@@ -41,7 +42,8 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     await providers.close();
     throw error;
   });
-  const app = createApp(access, conversations, providers);
+  const secrets = secretStore(options.dataDirectory, options.providerKey);
+  const app = createApp(access, conversations, providers, secrets);
   const close = () => conversations.close().finally(providers.close);
 
   try {

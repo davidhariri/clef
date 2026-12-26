@@ -5,12 +5,18 @@ import { handleCustomInstructionsRequest } from "./custom-instructions/index.ts"
 import { sendError, sendJson } from "./http/index.ts";
 import { handleNotificationRequest } from "./notifications/index.ts";
 import type { Providers } from "./providers/index.ts";
+import { handleSecretRequest, type SecretStore } from "./secrets/index.ts";
 import { getStatus } from "./status/index.ts";
 import { handleWebRequest } from "./web/index.ts";
 
-export function createApp(access: Access, conversations: Conversations, providers: Providers) {
+export function createApp(
+  access: Access,
+  conversations: Conversations,
+  providers: Providers,
+  secrets: SecretStore,
+) {
   return createServer((request, response) => {
-    void handleRequest(access, conversations, providers, request, response).catch(
+    void handleRequest(access, conversations, providers, secrets, request, response).catch(
       (error: unknown) => {
         sendError(response, error);
       },
@@ -22,6 +28,7 @@ async function handleRequest(
   access: Access,
   conversations: Conversations,
   providers: Providers,
+  secrets: SecretStore,
   request: IncomingMessage,
   response: ServerResponse,
 ): Promise<void> {
@@ -55,6 +62,8 @@ async function handleRequest(
   if (await handleConversationRequest(conversations, request, response)) {
     return;
   }
+
+  if (await handleSecretRequest(secrets, request, response)) return;
 
   sendJson(response, 404, {
     error: "not_found",
