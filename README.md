@@ -20,13 +20,13 @@ bun start
 
 The server listens on `127.0.0.1:8787` by default. On Linux and macOS, it keeps `config.env`, `conversations.sqlite`, and `notifications.sqlite` together in `~/.config/clef/`. If `XDG_CONFIG_HOME` is an absolute path, Clef uses `$XDG_CONFIG_HOME/clef/` instead. Set `CLEF_HOME` to override the entire directory. Docker uses `/data`.
 
-On first start, Clef creates `config.env` with default settings. Edit `CLEF_HOST`, `CLEF_PORT`, `CLEF_MODEL`, or `CLEF_MODELS` in this file and restart the server. Environment variables take priority. Supply `CLEF_TOKEN` and `OPENAI_API_KEY` only through the process environment.
+On first start, Clef creates `config.env` with default settings. Edit `CLEF_HOST`, `CLEF_PORT`, `CLEF_MODEL`, or `CLEF_MODELS` in this file and restart the server. Environment variables take priority. Supply `CLEF_TOKEN`, `OPENAI_API_KEY`, and `CLEF_PROVIDER_KEY` only through the process environment.
 
 If you used the previous default directory, stop Clef and set `CLEF_HOME="$HOME/.clef"` to keep your history. To use the new location, move the old directory there while Clef is stopped. Do not overwrite an existing directory.
 
 To use Ollama instead of OpenAI, set `CLEF_MODEL=ollama/<model>` in `config.env`. Replace `<model>` with an installed model name from `ollama list`. Restart Clef. Omit `OPENAI_API_KEY`. Clef connects to Ollama on port `11434` and does not fall back to OpenAI.
 
-To offer additional models, set `CLEF_MODELS` to a comma-separated list in the same format as `CLEF_MODEL`. For example, with `CLEF_MODEL=ollama/llama3.2`, add `CLEF_MODELS=ollama/gemma3` to offer a second installed model. Restart the server after changing the list. The default applies to new agents. Existing agents keep their selection. If you remove a model, select another one for each affected agent before sending more messages. To offer an OpenAI model, specify its model ID without a prefix and supply `OPENAI_API_KEY` in the server environment.
+To offer additional models, set `CLEF_MODELS` to a comma-separated list in the same format as `CLEF_MODEL`. For example, with `CLEF_MODEL=ollama/llama3.2`, add `CLEF_MODELS=ollama/gemma3` to offer a second installed model. Restart the server after changing the list. The default applies to new agents. Existing agents keep their selection. If you remove a model, select another one for each affected agent before sending more messages. For API billing, specify the OpenAI model ID without a prefix and supply `OPENAI_API_KEY` in the server environment. For a ChatGPT plan, use [Sign in with ChatGPT](#sign-in-with-chatgpt) instead.
 
 Use `bun run dev` to restart the server when source files change.
 
@@ -72,6 +72,8 @@ Tap **+** to take a photo, select photos, or choose files. You can send up to fo
 
 Swipe left on an agent to **Rename** or **Delete** it. Wait for any reply to finish before deleting. Deletion removes the agent from Clef on all devices. The server keeps its history and files. If you delete the last agent, Clef creates a new Chief with an empty history and blank instructions.
 
+Open **Settings** with the gear on the agent list. On a phone, go back from a conversation to see the list.
+
 Tap the agent’s name or avatar above the conversation to open **Agent Settings**. Choose a provider and model, adjust **Thinking** if the model supports it, edit the instructions, or pick a color for the avatar and your outgoing bubbles. Agent settings are saved on the server and apply across devices. App controls use standard iOS colors.
 
 Thinking can take longer and use more tokens. Clef shows the choices available for the selected model. It starts with **Off** where possible, or **Model Default** if the model requires reasoning. When switching models, choose a level for the new model or leave it at the starting value.
@@ -91,6 +93,17 @@ The final usage row also shows the time from the start of a turn on the server t
 On a hardware keyboard, press Return to send or Shift-Return for a new line. Command-Return also sends. On the iPad onscreen keyboard, tap **Send**.
 
 In **Settings → Server**, check the connection status or choose **Change Server or Token**. Clef checks new details before replacing the saved connection. **Disconnect** pauses this device only. The address and token stay in Keychain so you can **Reconnect** without entering them again.
+
+### Sign in with ChatGPT
+
+Use an eligible ChatGPT plan instead of an OpenAI API key. Every device with access to this server can connect or disconnect the account and use its plan. Only share the server token with devices you trust.
+
+1. On the server, generate a separate random 32-byte key once, for example with `openssl rand -hex 32`. Keep it in a secret manager, separate from your data and backups. Do not reuse your server token.
+2. Start Clef with that same key in `CLEF_PROVIDER_KEY` on every restart. For Docker, pass `-e CLEF_PROVIDER_KEY`. Omit `OPENAI_API_KEY`: if set, it manages OpenAI instead and disables app sign-in. You can keep Ollama as the default.
+3. In **Settings → Providers**, choose **Continue with ChatGPT** and authorize Clef in the browser. The server saves the connection encrypted in `providers.sqlite`. If your server does not have an encryption key, sign-in is unavailable.
+4. In **Agent Settings**, select OpenAI and a model. Signing in does not change any agent’s selection. Clef offers the models listed for your plan that Pi supports. Existing agents with an unavailable model need a new selection.
+
+Disconnecting OpenAI removes the saved session for the whole server. It does not switch agents to another provider. If Clef cannot confirm revocation, remove access in ChatGPT settings too.
 
 ### Custom instructions
 
@@ -160,4 +173,4 @@ Every request requires `Authorization: Bearer <token>`. Check the server with `G
 10. `PUT /v1/notifications` accepts `{"installation":"<UUID>","handle":"<encrypted handle>"}`. The optional `previewKey` is a 32-byte key in Base64. Send it only to your Clef server. Set `handle` to `null` to stop notifications for that installation.
 11. `GET /v1/conversations/:id/custom-instructions` returns `{"text":""}` if no instructions exist. Send `PUT /v1/conversations/:id/custom-instructions` with only `{"text":"Use short paragraphs."}` to replace them or `{"text":""}` to clear them. The response contains the saved text.
 12. `POST /v1/conversations/:id/greeting` accepts `{"utcOffsetMinutes":-300}`. It returns 204 for a submitted greeting or a chat that already has entries.
-13. `GET /v1/conversations/:id/settings` returns `provider`, `model`, `thinkingLevel`, the available `models`, and `tint` (a 24-bit RGB integer or `null` for the default). Each model entry has a provider and model ID, plus `thinkingLevels` when available. Use `PATCH` to change the tint, the provider and model together, or the thinking level. Use an offered level or `"off"` to reset. For on/off Ollama models, Pi’s `"medium"` means on. A model switch resets the level unless the request specifies one. Model and thinking changes return 409 while busy.
+13. `GET /v1/conversations/:id/settings` returns `provider`, `model`, `thinkingLevel`, the available `models`, and `tint` (a 24-bit RGB integer or `null` for the default). Each model entry has a provider and model ID, plus `displayName` and `thinkingLevels` when available. Use `PATCH` to change the tint, the provider and model together, or the thinking level. Use an offered level or `"off"` to reset. For on/off Ollama models, Pi’s `"medium"` means on. A model switch resets the level unless the request specifies one. Model and thinking changes return 409 while busy.

@@ -85,7 +85,7 @@ The server owns:
 - Push notification handles and preview keys.
 - User-approved files and workspace data.
 
-The server does not depend on Clef-operated hosting. The server owner selects the available models. Clef supports OpenAI and Ollama on the host computer. For OpenAI, the server reads the API key from its process environment and does not save it. Encrypted provider credential storage is planned.
+The server does not depend on Clef-operated hosting. The server owner selects local Ollama models. For OpenAI, the owner can configure models and an API key in the process environment. The server does not save this key. As an alternative, the owner can enable one ChatGPT account with a separate encryption key. At sign-in, the server uses the list of models from the account. It only offers models that Pi supports.
 
 ## Apple app
 
@@ -95,7 +95,7 @@ The SwiftUI app target supports iPhone, iPhone Duo, and iPad. A separate notific
 
 After a successful connection, the app saves a separate copy in iCloud Keychain if available. A new installation can copy this connection to its own Keychain item. A change to the shared copy does not change an existing installation.
 
-Settings shows the server address and connection status. It masks the saved token. Disconnect stops chat updates on this device and requests removal of its notification subscription. The device stays disconnected after restart. Reconnect checks the saved connection before the app resumes chat updates.
+Open Settings from the agent list. Open Agent Settings from the conversation title. Settings shows the server address and connection status. It masks the saved token. Disconnect stops chat updates on this device and requests removal of its notification subscription. The device stays disconnected after restart. Reconnect checks the saved connection before the app resumes chat updates.
 
 The app lists agents and shows the selected conversation. The agent avatar and outgoing messages use the agent color. The app uses system colors for controls. It keeps drafts separate for each agent. It sends text and receives snapshots while the app is active. The navigation bar shows the connection status. By default, the transcript shows messages and a three-dot bubble while Clef prepares a reply. It does not show partial text.
 
@@ -120,6 +120,10 @@ The chat API is versioned under `/v1`:
 ```text
 GET    /v1/status
 PUT    /v1/notifications
+GET    /v1/providers/openai
+POST   /v1/providers/openai/sign-in
+POST   /v1/providers/openai/callback
+DELETE /v1/providers/openai
 GET    /v1/conversations/:id/settings
 PATCH  /v1/conversations/:id/settings
 GET    /v1/conversations/:id/custom-instructions
@@ -164,6 +168,14 @@ Pi Durable accepts new input during a run. It places all waiting messages in ord
 The app sends the device UTC offset with each new user message. The server uses its clock and this offset to add a date and time above the text for the model. The time stays fixed for later requests. Chat messages, titles, and previews do not include this metadata.
 
 Each server feature owns its request and response contract. The Apple app defines the matching Swift types. Add language-neutral fixtures only when they protect a real compatibility risk. Do not add code generation until maintaining the Swift types by hand becomes a real problem.
+
+## ChatGPT connection
+
+All authenticated devices can manage the connection. The server reports the connection state and the account email if available. It does not return saved credentials.
+
+The app starts a temporary listener on the device loopback address. It sends the port to the server. The server creates a new authorization request with a state value, a nonce, and a PKCE challenge. Only the latest request is valid. It expires after five minutes. The system browser returns the code, state, and client ID to the device. The app sends them to the server. Only the server has the PKCE verifier.
+
+The server checks the state and exchanges the code with OpenAI. It uses `jose` to verify the ID token with the published OpenAI keys. It checks the issuer, audience, expiration, nonce, and permission to use the plan. The server stores a stable host ID and an encrypted session in `providers.sqlite`. Pi AI refreshes the credential before it expires. The store serializes writes and disconnects. A disconnect removes the local session and requests revocation at OpenAI. It does not change the model for any agent.
 
 ## Push
 
@@ -226,7 +238,7 @@ Each relay uses one APNs environment and app ID. It reuses an HTTP/2 connection 
 ## Security boundaries
 
 - The client token grants access to one Clef server and is revocable.
-- Clef does not persist provider credentials until encrypted storage exists.
+- Clef encrypts each saved provider session with AES-256-GCM and a new random nonce for each write. The server gets the separate encryption key from the process environment. Do not store the key with the database.
 - A push handle expires and permits delivery to one installation. The handle alone cannot create a valid preview.
 - The relay never receives readable chat content.
 - The Apple app never receives the server's local administrator credential.
@@ -244,7 +256,7 @@ Preview encryption protects notification text between the server and the device.
 ## What we are deleting
 
 - The terminal UI as the primary product.
-- Browser and account-login paths.
+- A browser client and a separate Clef account.
 - iCloud as the canonical chat store.
 - Model execution, provider keys, and tools inside the Apple app.
 - Duplicate conversation state shared between client and server.

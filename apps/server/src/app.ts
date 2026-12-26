@@ -4,20 +4,24 @@ import { type Conversations, handleConversationRequest } from "./conversations/i
 import { handleCustomInstructionsRequest } from "./custom-instructions/index.ts";
 import { sendError, sendJson } from "./http/index.ts";
 import { handleNotificationRequest } from "./notifications/index.ts";
+import type { Providers } from "./providers/index.ts";
 import { getStatus } from "./status/index.ts";
 import { handleWebRequest } from "./web/index.ts";
 
-export function createApp(access: Access, conversations: Conversations) {
+export function createApp(access: Access, conversations: Conversations, providers: Providers) {
   return createServer((request, response) => {
-    void handleRequest(access, conversations, request, response).catch((error: unknown) => {
-      sendError(response, error);
-    });
+    void handleRequest(access, conversations, providers, request, response).catch(
+      (error: unknown) => {
+        sendError(response, error);
+      },
+    );
   });
 }
 
 async function handleRequest(
   access: Access,
   conversations: Conversations,
+  providers: Providers,
   request: IncomingMessage,
   response: ServerResponse,
 ): Promise<void> {
@@ -33,6 +37,8 @@ async function handleRequest(
     sendJson(response, 200, getStatus());
     return;
   }
+
+  if (await providers.handle(request, response)) return;
 
   if (await handleNotificationRequest(conversations.push, request, response)) {
     return;

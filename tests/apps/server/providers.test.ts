@@ -1,0 +1,437 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import { type RunningServer, startServer } from "../../../apps/server/src/index.ts";
+
+const http = globalThis.fetch;
+const token = randomUUID();
+const providerKey = randomBytes(32).toString("hex");
+const issuer = "https://auth.openai.com";
+const provider = "/v1/providers/openai";
+const clientId = `oaiapp_${randomUUID()}`;
+const code = randomUUID();
+const email = "user@example.org";
+const key = await generateKeyPair("RS256");
+const jwk = await exportJWK(key.publicKey);
+const model = "gpt-5.2";
+const savedKey = process.env.OPENAI_API_KEY;
+let directory: string;
+let server: RunningServer | undefined;
+
+beforeEach(async () => {
+  delete process.env.OPENAI_API_KEY;
+  directory = await mkdtemp(join(tmpdir(), "clef-providers-"));
+});
+
+afterEach(async () => {
+  globalThis.fetch = http;
+  if (savedKey === undefined) delete process.env.OPENAI_API_KEY;
+  else process.env.OPENAI_API_KEY = savedKey;
+  await server?.close();
+  server = undefined;
+  await rm(directory, {
+    recursive: true,
+    force: true,
+  });
+});
+
+async function start(secret: string | undefined = providerKey) {
+  await server?.close();
+  server = undefined;
+  server = await startServer({
+    dataDirectory: directory,
+    host: "127.0.0.1",
+    port: 0,
+    modelId: "ollama/example",
+    token,
+    providerKey: secret,
+  });
+}
+
+function request(path = provider, method = "GET", body?: unknown, bearer = token) {
+  if (!server) throw new Error("Not started");
+  return http(new URL(path, server.url), {
+    method,
+    headers: {
+      authorization: `Bearer ${bearer}`,
+      "content-type": "application/json",
+      "idempotency-key": randomUUID(),
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(3000),
+  });
+}
+
+async function begin() {
+  const response = await request(`${provider}/sign-in`, "POST", {
+    port: 55123,
+  });
+  expect(response.status).toBe(200);
+  expect(response.headers.get("cache-control")).toContain("no-store");
+  const url = new URL((await response.json()).url);
+  expect(url.origin + url.pathname).toBe(`${issuer}/api/accounts/authorize`);
+  expect(url.searchParams.get("agent_name_hint")).toBe("Clef");
+  expect(url.searchParams.get("redirect_uri")).toBe("http://127.0.0.1:55123/auth/callback");
+  expect(url.searchParams.get("code_challenge_method")).toBe("S256");
+  expect(url.searchParams.has("code_verifier")).toBe(false);
+  return url.searchParams;
+}
+
+function finish(query: URLSearchParams) {
+  return request(`${provider}/callback`, "POST", {
+    code,
+    state: query.get("state"),
+    clientId,
+  });
+}
+
+function openAI(query: URLSearchParams) {
+  const calls: Request[] = [];
+  const mock = {
+    access: randomUUID(),
+    refresh: randomUUID(),
+    requests: 0,
+    renewals: 0,
+    calls,
+    scope: "openid chatgpt.tokens.use.direct",
+    nonce: query.get("nonce"),
+    audience: clientId,
+    expires: 3600,
+    revoked: true,
+    available: true,
+  };
+
+  async function exchange(req: Request) {
+    const form = new URLSearchParams(await req.text());
+    expect(form.get("client_id")).toBe(clientId);
+    mock.requests++;
+    if (form.get("grant_type") === "refresh_token") {
+      mock.renewals++;
+      expect(form.get("refresh_token")).toBe(mock.refresh);
+      mock.refresh = randomUUID();
+      mock.access = randomUUID();
+      mock.expires = 3600;
+    } else {
+      expect(form.get("code")).toBe(code);
+      expect(form.get("redirect_uri")).toBe(query.get("redirect_uri"));
+      expect(
+        createHash("sha256")
+          .update(form.get("code_verifier") ?? "")
+          .digest("base64url"),
+      ).toBe(query.get("code_challenge"));
+    }
+    const id = await new SignJWT({
+      nonce: mock.nonce,
+      email,
+    })
+      .setProtectedHeader({
+        alg: "RS256",
+      })
+      .setIssuer(issuer)
+      .setSubject("synthetic")
+      .setAudience(mock.audience)
+      .setExpirationTime("5m")
+      .sign(key.privateKey);
+    return Response.json({
+      id_token: id,
+      access_token: mock.access,
+      refresh_token: mock.refresh,
+      scope: mock.scope,
+      expires_in: mock.expires,
+      token_type: "Bearer",
+    });
+  }
+
+  globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const req = new Request(input, init);
+    switch (req.url) {
+      case `${issuer}/api/accounts/oauth/token`:
+        return exchange(req);
+      case `${issuer}/.well-known/jwks.json`:
+        return Response.json({
+          keys: [
+            jwk,
+          ],
+        });
+      case `${issuer}/api/accounts/oauth/revoke`: {
+        const form = new URLSearchParams(await req.text());
+        expect(form.get("token")).toBe(mock.refresh);
+        expect(form.get("client_id")).toBe(clientId);
+        return new Response(null, {
+          status: mock.revoked ? 200 : 400,
+        });
+      }
+      case "https://api.openai.com/v1/models":
+        expect(req.headers.get("authorization")).toBe(`Bearer ${mock.access}`);
+        return Response.json({
+          models: [
+            {
+              slug: "unknown",
+              visibility: "list",
+            },
+            {
+              slug: "gpt-4o",
+              visibility: "hide",
+            },
+            {
+              slug: model,
+              visibility: mock.available ? "list" : "hide",
+              display_name: "Test model",
+            },
+          ],
+        });
+      case "https://api.openai.com/v1/responses":
+        calls.push(req);
+        return new Response(
+          'data: {"type":"response.completed","response":{"id":"r","status":"completed","output":[]}}\n\n',
+          {
+            headers: {
+              "content-type": "text/event-stream",
+            },
+          },
+        );
+      case "http://127.0.0.1:11434/api/show":
+        return Response.json({});
+      default:
+        throw new Error("Unexpected provider request");
+    }
+  }, http);
+  return mock;
+}
+
+test("provider controls require the server token and cannot replace an environment key", async () => {
+  await expect(start(token)).rejects.toThrow("separate CLEF_PROVIDER_KEY");
+  await expect(start("invalid")).rejects.toThrow("32 hex-encoded bytes");
+  await start("");
+  for (const [path, method] of [
+    [
+      provider,
+      "GET",
+    ],
+    [
+      provider,
+      "DELETE",
+    ],
+    [
+      `${provider}/sign-in`,
+      "POST",
+    ],
+    [
+      `${provider}/callback`,
+      "POST",
+    ],
+  ]) {
+    expect((await request(path, method, undefined, "wrong")).status).toBe(401);
+  }
+  expect(await (await request()).json()).toEqual({
+    status: "unavailable",
+  });
+  expect(
+    (
+      await request(`${provider}/sign-in`, "POST", {
+        port: 1234,
+      })
+    ).status,
+  ).toBe(409);
+  process.env.OPENAI_API_KEY = randomUUID();
+  await start();
+  expect(await (await request()).json()).toEqual({
+    status: "serverManaged",
+  });
+  expect((await request(provider, "DELETE")).status).toBe(409);
+  expect(
+    (
+      await request(`${provider}/sign-in`, "POST", {
+        port: 1234,
+      })
+    ).status,
+  ).toBe(409);
+});
+
+test("only one current, verified sign-in with plan access can publish available models", async () => {
+  await start();
+  for (const port of [
+    0,
+    80,
+    65536,
+    4000.5,
+    "1234",
+    "localhost",
+  ]) {
+    expect(
+      (
+        await request(`${provider}/sign-in`, "POST", {
+          port,
+        })
+      ).status,
+    ).toBe(400);
+  }
+  const previous = await begin();
+  const query = await begin();
+  expect(query.get("state")).not.toBe(previous.get("state"));
+  const first = openAI(query);
+  const invalidClient = await request(`${provider}/callback`, "POST", {
+    code,
+    state: query.get("state"),
+    clientId: "dynamic_agent_client",
+  });
+  expect(invalidClient.status).toBe(400);
+  expect(first.requests).toBe(0);
+  const attempt = await begin();
+  const mismatch = openAI(attempt);
+  expect((await finish(previous)).status).toBe(400);
+  expect(mismatch.requests).toBe(0);
+  mismatch.nonce = "wrong";
+  expect((await finish(attempt)).status).toBe(502);
+  expect((await finish(attempt)).status).toBe(400);
+  const second = await begin();
+  openAI(second).audience = "wrong";
+  expect((await finish(second)).status).toBe(502);
+  const denied = await begin();
+  openAI(denied).scope = "openid";
+  expect((await finish(denied)).status).toBe(403);
+  const empty = await begin();
+  openAI(empty).available = false;
+  expect((await finish(empty)).status).toBe(422);
+  expect(await (await request()).json()).toEqual({
+    status: "disconnected",
+  });
+});
+
+async function useModel() {
+  const {
+    conversations: [{ id }],
+  } = await (await request("/v1/conversations")).json();
+  const path = `/v1/conversations/${id}`;
+  const settings = await (await request(`${path}/settings`)).json();
+  expect(settings.provider).toBe("ollama");
+  expect(settings.models).toHaveLength(2);
+  expect(settings.models[1]).toMatchObject({
+    provider: "openai",
+    model,
+    displayName: "Test model",
+  });
+  expect(
+    (
+      await request(`${path}/settings`, "PATCH", {
+        provider: "openai",
+        model: "gpt-4o",
+      })
+    ).status,
+  ).toBe(400);
+  expect(
+    (
+      await request(`${path}/settings`, "PATCH", {
+        provider: "openai",
+        model,
+      })
+    ).status,
+  ).toBe(200);
+  expect(
+    (
+      await request("/v1/permissions", "PATCH", {
+        internet: true,
+      })
+    ).status,
+  ).toBe(200);
+  expect(
+    (
+      await request(`${path}/messages`, "POST", {
+        text: "Hello",
+      })
+    ).status,
+  ).toBe(202);
+  return path;
+}
+
+test("the encrypted Pi credential survives restart, rotates and disconnects without fallback", async () => {
+  await start();
+  const query = await begin();
+  const mock = openAI(query);
+  mock.expires = 60;
+  const connected = {
+    status: "connected",
+    email,
+  };
+  expect(await (await finish(query)).json()).toEqual(connected);
+  expect((await finish(query)).status).toBe(409);
+  expect(
+    (
+      await request(`${provider}/sign-in`, "POST", {
+        port: 1234,
+      })
+    ).status,
+  ).toBe(409);
+  const secrets = [
+    mock.refresh,
+    mock.access,
+    providerKey,
+    clientId,
+    email,
+  ];
+  await expect(start(randomBytes(32).toString("hex"))).rejects.toThrow("CLEF_PROVIDER_KEY");
+  await start();
+  expect(await (await request()).json()).toEqual(connected);
+  const path = await useModel();
+  for (let i = 0; i < 120 && !mock.calls.length; i++) await Bun.sleep(10);
+  expect(mock.renewals).toBe(1);
+  expect(mock.calls.length).toBe(1);
+  const call = mock.calls[0];
+  expect(call?.headers.get("authorization")).toBe(`Bearer ${mock.access}`);
+  const payload = await call?.json();
+  expect(payload).toMatchObject({
+    model,
+    stream: true,
+    store: false,
+  });
+  expect(payload).not.toHaveProperty("max_output_tokens");
+  expect(payload).not.toHaveProperty("tools");
+  expect(payload.input[0].type).toBe("additional_tools");
+  expect(JSON.stringify(payload)).not.toContain(mock.access);
+  await start();
+  for (const file of await readdir(directory)) {
+    if (!file.endsWith(".sqlite")) continue;
+    const data = await readFile(join(directory, file));
+    for (const secret of [
+      ...secrets,
+      mock.refresh,
+      mock.access,
+    ])
+      expect(data.includes(secret)).toBe(false);
+  }
+  expect(await (await request()).json()).toEqual(connected);
+  expect(await (await request(provider, "DELETE")).json()).toEqual({
+    status: "disconnected",
+    revoked: true,
+  });
+  await start();
+  expect(await (await request()).json()).toEqual({
+    status: "disconnected",
+  });
+  expect(
+    (
+      await request(`${path}/messages`, "POST", {
+        text: "No fallback",
+      })
+    ).status,
+  ).toBe(409);
+  expect((await (await request(`${path}/settings`)).json()).models).toHaveLength(1);
+  expect((await begin()).get("ext_agent_host_id")).toBe(query.get("ext_agent_host_id"));
+});
+
+test("unconfirmed remote revocation still disconnects locally", async () => {
+  await start();
+  const query = await begin();
+  openAI(query).revoked = false;
+  expect((await finish(query)).status).toBe(200);
+  expect(await (await request(provider, "DELETE")).json()).toEqual({
+    status: "disconnected",
+    revoked: false,
+  });
+  expect(await (await request()).json()).toEqual({
+    status: "disconnected",
+  });
+});

@@ -16,6 +16,10 @@ struct SettingsView: View {
             Form {
                 server
                 if !paused {
+                    Section {
+                        NavigationLink("Providers") { ProviderSettings(connection: connection) }
+                    }
+
                     WebSettings(connection: connection)
                     NotificationSettings()
                 }

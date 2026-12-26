@@ -107,7 +107,7 @@ struct AgentSettingsView: View {
             }
             Picker("Model", selection: selection) {
                 ForEach(models, id: \.self) { model in
-                    Text(verbatim: model.model)
+                    Text(verbatim: model.displayName ?? model.model)
                 }
             }
             if saved.models.contains(selection.wrappedValue) {

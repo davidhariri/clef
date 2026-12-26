@@ -105,12 +105,12 @@ struct ChatView: View {
                     .buttonStyle(.borderedProminent)
                     .disabled(reconnecting)
             }
-            .toolbar { settingsButton }
+            .toolbar { settingsButton(.primaryAction) }
         }
     }
 
-    private var settingsButton: some ToolbarContent {
-        ToolbarItem(placement: .primaryAction) {
+    private func settingsButton(_ placement: ToolbarItemPlacement) -> some ToolbarContent {
+        ToolbarItem(placement: placement) {
             Button("Settings", systemImage: "gearshape") { settings = true }
         }
     }
@@ -168,6 +168,7 @@ struct ChatView: View {
                     connection: connection, current: current, lastMessageID: lastMessageID,
                     agents: Binding(get: { summaries }, set: updateChats), select: select
                 )
+                .toolbar { settingsButton(.topBarLeading) }
                 .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 400)
             }
         } detail: {
@@ -179,8 +180,6 @@ struct ChatView: View {
                     ToolbarItem(placement: .principal) {
                         agentButton
                     }
-
-                    settingsButton
                 }
                 .sheet(item: $activityDetail) { detail in
                     if let message = messages.first(where: { $0.id == detail.id }) {

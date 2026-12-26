@@ -91,6 +91,7 @@ export function loadConfig() {
 
   return {
     dataDirectory,
+    providerKey: process.env.CLEF_PROVIDER_KEY,
     host,
     modelId: process.env.CLEF_MODEL ?? settings.CLEF_MODEL,
     additionalModelIds: extraModels.trim() ? extraModels.split(",").map((id) => id.trim()) : [],

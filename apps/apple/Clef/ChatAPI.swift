@@ -63,6 +63,7 @@ struct AgentSettings: Decodable, Equatable, Sendable {
     struct Model: Decodable, Hashable, Sendable {
         let provider: Provider
         let model: String
+        let displayName: String?
         let thinkingLevels: [String]?
     }
 
@@ -74,7 +75,7 @@ struct AgentSettings: Decodable, Equatable, Sendable {
 
     var selection: Model {
         models.first { $0.provider == provider && $0.model == model }
-            ?? Model(provider: provider, model: model, thinkingLevels: nil)
+            ?? Model(provider: provider, model: model, displayName: nil, thinkingLevels: nil)
     }
 
     mutating func select(_ next: Model, saved: AgentSettings) {
@@ -98,6 +99,16 @@ struct AgentSettings: Decodable, Equatable, Sendable {
 
         return try JSONSerialization.data(withJSONObject: fields)
     }
+}
+
+struct OpenAIProvider: Decodable, Sendable {
+    enum Status: String, Decodable, Sendable {
+        case disconnected, connected, serverManaged, unavailable
+    }
+
+    let status: Status
+    let email: String?
+    let revoked: Bool?
 }
 
 enum ChatError: LocalizedError {
@@ -179,6 +190,51 @@ struct ChatAPI: Sendable {
         let (data, response) = try await session.data(for: request)
         try check(response, expected: 200)
         return try JSONDecoder().decode(Permissions.self, from: data).internet
+    }
+
+    static func openAIProvider(_ connection: Connection, disconnect: Bool = false) async throws -> OpenAIProvider {
+        try await openAI(connection, method: disconnect ? "DELETE" : "GET")
+    }
+
+    static func openAISignIn(_ connection: Connection, port: UInt16) async throws -> String {
+        struct Authorization: Decodable {
+            let url: String
+        }
+
+        let body = try JSONEncoder().encode(["port": port])
+        let authorization: Authorization = try await openAI(connection, method: "POST", action: "sign-in", body: body)
+        return authorization.url
+    }
+
+    static func connectOpenAI(_ connection: Connection, callback: OpenAICallback) async throws -> OpenAIProvider {
+        let body = try JSONEncoder().encode(callback)
+        return try await openAI(connection, method: "POST", action: "callback", body: body)
+    }
+
+    private static func openAI<Response: Decodable>(
+        _ connection: Connection, method: String, action: String? = nil, body: Data? = nil
+    ) async throws -> Response {
+        var request = request(connection, path: "v1/providers/openai", action: action)
+        request.httpMethod = method
+        request.timeoutInterval = 35
+        request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
+        if let body {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = body
+        }
+
+        let (data, response) = try await session.data(for: request)
+        switch (response as? HTTPURLResponse)?.statusCode {
+        case 400: throw OpenAIError.invalidSignIn
+        case 403: throw OpenAIError.denied
+        case 404, 405: throw OpenAIError.unsupported
+        case 409: throw OpenAIError.conflict
+        case 422: throw OpenAIError.noModels
+        case 502: throw OpenAIError.providerFailed
+        default: try check(response, expected: 200)
+        }
+
+        return try JSONDecoder().decode(Response.self, from: data)
     }
 
     func settings(change: Data? = nil) async throws -> AgentSettings {

@@ -1,10 +1,13 @@
+import { mkdir } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { createAccess } from "./access/index.ts";
 import { createApp } from "./app.ts";
 import { defaultModel } from "./config.ts";
 import { openConversations } from "./conversations/index.ts";
+import { openProviders } from "./providers/index.ts";
 
 export type ServerOptions = {
+  providerKey?: string | undefined;
   dataDirectory: string;
   host: string;
   modelId?: string;
@@ -20,12 +23,26 @@ export type RunningServer = {
 
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
   const access = createAccess(options.token);
+  if (options.providerKey?.toLowerCase() === options.token.toLowerCase()) {
+    throw new Error("Use a separate CLEF_PROVIDER_KEY");
+  }
+
+  await mkdir(options.dataDirectory, {
+    recursive: true,
+    mode: 0o700,
+  });
+  const providers = openProviders(options.dataDirectory, options.providerKey);
   const conversations = await openConversations({
+    providers,
     dataDirectory: options.dataDirectory,
     modelId: options.modelId ?? defaultModel,
     additionalModelIds: options.additionalModelIds ?? [],
+  }).catch(async (error: unknown) => {
+    await providers.close();
+    throw error;
   });
-  const app = createApp(access, conversations);
+  const app = createApp(access, conversations, providers);
+  const close = () => conversations.close().finally(providers.close);
 
   try {
     await new Promise<void>((resolve, reject) => {
@@ -36,7 +53,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       });
     });
   } catch (error) {
-    await conversations.close();
+    await close();
     throw error;
   }
 
@@ -57,7 +74,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       });
       app.closeAllConnections();
       await closed;
-      await conversations.close();
+      await close();
     },
   };
 }

@@ -8,11 +8,13 @@ import {
 } from "@earendil-works/pi-ai/models";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 import type { ModelRef } from "@earendil-works/pi-durable";
+import type { Providers } from "../providers/index.ts";
 import { measureModelTiming } from "./model-timing.ts";
 
 export type ModelChoice = {
   provider: string;
   model: string;
+  displayName?: string;
   thinkingLevels?: ModelThinkingLevel[];
 };
 
@@ -41,8 +43,19 @@ function choice(selection: string): ModelChoice {
   };
 }
 
-export function selectModels(selection: string, additional: readonly string[]) {
-  const models = createModels();
+export function selectModels(
+  selection: string,
+  additional: readonly string[],
+  providers: Providers,
+) {
+  const { credentials } = providers;
+  const models = createModels(
+    credentials
+      ? {
+          credentials,
+        }
+      : undefined,
+  );
   const choices = Array.from(
     new Set([
       selection,
@@ -57,7 +70,9 @@ export function selectModels(selection: string, additional: readonly string[]) {
     models.setProvider(measureModelTiming(ollamaProvider(local)));
   }
 
-  if (cloud.length) {
+  if (providers.credentials) {
+    models.setProvider(measureModelTiming(subscriptionProvider(providers)));
+  } else if (cloud.length) {
     const provider = openaiProvider();
     const approved = provider
       .getModels()
@@ -80,8 +95,85 @@ export function selectModels(selection: string, additional: readonly string[]) {
 
   return {
     models,
-    choices,
+    choices: () =>
+      providers.credentials
+        ? [
+            ...local,
+            ...models.getModels("openai").map(({ provider, id, name }) => ({
+              provider,
+              model: id,
+              displayName: name,
+            })),
+          ]
+        : choices,
     model: modelRef(choice(selection)),
+  };
+}
+
+function subscriptionProvider(providers: Providers): ReturnType<typeof openaiProvider> {
+  const provider = openaiProvider();
+  if (!provider.auth.oauth) throw new Error("Missing ChatGPT provider");
+  const catalog = provider.getModels();
+  const available = () => {
+    const result = [];
+    for (const { id, name } of providers.models) {
+      const model = catalog.find((entry) => entry.id === id);
+      if (model)
+        result.push({
+          ...model,
+          name,
+        });
+    }
+    return result;
+  };
+
+  return {
+    ...provider,
+    auth: {
+      oauth: provider.auth.oauth,
+    },
+    getModels: available,
+    getAllModels: available,
+    streamSimple(model, context, options) {
+      return provider.streamSimple(model, context, {
+        ...options,
+        onPayload: subscriptionPayload,
+      });
+    },
+  };
+}
+
+function subscriptionPayload(payload: unknown) {
+  if (
+    !payload ||
+    typeof payload !== "object" ||
+    !("input" in payload) ||
+    !Array.isArray(payload.input)
+  )
+    return;
+  const input = payload.input.map((item) =>
+    item.role === "system"
+      ? {
+          ...item,
+          role: "developer",
+        }
+      : item,
+  );
+  if ("tools" in payload && Array.isArray(payload.tools) && payload.tools.length) {
+    input.unshift({
+      type: "additional_tools",
+      role: "developer",
+      tools: payload.tools,
+    });
+    return {
+      ...payload,
+      input,
+      tools: undefined,
+    };
+  }
+  return {
+    ...payload,
+    input,
   };
 }
 

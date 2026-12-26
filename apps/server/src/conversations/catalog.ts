@@ -124,7 +124,7 @@ export async function openCatalog(
   harness: Harness,
   agent: AgentChange,
   files: InstructionFiles,
-  choices: ModelChoice[],
+  choices: () => ModelChoice[],
   models: Models,
 ) {
   await initializeCatalog(harness, agent, files);
@@ -142,9 +142,7 @@ export async function openCatalog(
   };
 
   function approved(selection: ModelChoice) {
-    return choices.find(
-      ({ provider, model }) => provider === selection.provider && model === selection.model,
-    );
+    return models.getModel(selection.provider, selection.model);
   }
 
   async function currentModel(id: ConversationId) {
@@ -174,7 +172,7 @@ export async function openCatalog(
 
       if (change.tint !== undefined) chat.tint = change.tint;
       if (change.selection || change.thinkingLevel !== undefined) {
-        await changeModel(tx, chat.id as ConversationId, change, options);
+        await changeModel(tx, chat.id as ConversationId, change, options.filter(approved));
       }
     }, context);
   }
@@ -182,7 +180,7 @@ export async function openCatalog(
   async function settings(id: string, change?: SettingsChange) {
     if (!has(id)) throw new HttpError(404, "not_found", "Conversation was not found");
 
-    const options = await Promise.all(choices.map((choice) => modelOptions(models, choice)));
+    const options = await Promise.all(choices().map((choice) => modelOptions(models, choice)));
     if (change) await changeSettings(id, change, options);
 
     const chat = find(id);
