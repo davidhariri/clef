@@ -72,7 +72,9 @@ Some replies include choices or a row of links. A choice adds text to your draft
 
 Type `@` anywhere in your message and select an agent. In Chief’s chat, “Check with @Research on this” still goes to Chief. Chief decides whether to ask Research. Typing a name without selecting it does not give permission to share. If contacted, the other agent gets the entire message text, not files, quoted messages, history, instructions, or tools. The exchange stays in both chats and can go to OpenAI if either agent uses it.
 
-For a focused second opinion, an agent can also delegate to one temporary helper with the same model. The helper gets the task the agent writes, not a copy of the chat. It has no tools or sidebar entry. Helpers, consultations, and interactive replies can use extra model calls.
+You can ask your agent to work with one or two temporary helpers. Keep chatting or change the brief while they work. Your agent brings their findings back in one reply. Each helper uses the same model and gets only the task your agent writes, not the chat or tools. Helpers do not appear in the agent list. Helpers, consultations, and interactive replies can use extra model calls.
+
+While helpers work, the chat title shows their progress. Tap the stop button and choose **Stop All Work** to stop the reply, helpers, and queued messages in that chat. This does not pause routines.
 
 Tap **+** to take a photo, select photos, or choose files. You can send up to four items, with or without a caption. The app resizes photos and removes location metadata. Use a model with vision for photos. The app sends text files and selectable text from PDFs, not the original PDF or its images. The combined text limit is 32 KiB.
 
@@ -198,8 +200,8 @@ Every request requires `Authorization: Bearer <token>`. Check the server with `G
 1. `GET /v1/conversations` lists summaries with `id`, `title`, `tint`, `status`, `lastMessage`, and `activity`. Each ID identifies one agent and its conversation. Sort by descending activity for recent conversations.
 2. `GET /v1/conversations/:id/events` streams complete conversation snapshots.
 3. `POST /v1/conversations/:id/messages` can include `X-Clef-Installation` with the installation UUID from the notification subscription. Without it, the server sends no alert for this message. It accepts `{"text":"Hello","utcOffsetMinutes":-300}` and requires an `Idempotency-Key` header. The server adds the date and time above the text for the model only. The optional offset defaults to UTC. With a UUID key, the matching user row includes that key as `requestId` when the message enters the conversation.
-4. `POST /v1/conversations/:id/stop` stops the active response.
-5. `GET /v1/conversations/:id` returns the current snapshot. Add `?nerd=1` to this URL or the events URL to include `thinking`, `toolCall`, `toolResult`, `usage`, and `cacheBreak` rows in `messages` instead of streaming fragments.
+4. `POST /v1/conversations/:id/stop` stops the active response and background helpers and cancels queued input.
+5. `GET /v1/conversations/:id` returns the current snapshot. `status` describes the foreground reply. Snapshots include `helpers: { remaining, total }` while a batch is active, even if `status` is `idle`. Add `?nerd=1` to this URL or the events URL to include `thinking`, `toolCall`, `toolResult`, `usage`, and `cacheBreak` rows in `messages` instead of streaming fragments.
 6. `POST /v1/conversations` accepts `{"title":"Research"}` with an `Idempotency-Key` header. It creates a named agent and returns its summary.
 7. `PATCH /v1/conversations/:id` accepts `{"title":"Trip planning"}` and returns the updated summary. For both creation and rename, the name must fit on one line and use 1 to 80 UTF-16 code units.
 8. `DELETE /v1/conversations/:id` returns the updated list, 404 for a missing chat, or 409 for a pending or active reply.
