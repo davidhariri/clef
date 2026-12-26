@@ -9,12 +9,14 @@ type Entry = {
   collection: string;
   name: string;
   sealed: string;
+  requestedBy?: string;
 };
 
 type Change =
   | {
       collection: string;
       name: string;
+      requestedBy?: string;
       value: string;
     }
   | {
@@ -67,7 +69,8 @@ function removeEntry(entries: Entry[], id: string) {
 }
 
 function changeEntries(entries: Entry[], key: Buffer, change: Change) {
-  const { collection, name } = "id" in change ? removeEntry(entries, change.id) : change;
+  const { collection, name, requestedBy } =
+    "id" in change ? removeEntry(entries, change.id) : change;
   if (change.value === undefined) return;
   if (entries.some((entry) => entry.collection === collection && entry.name === name)) {
     throw new HttpError(409, "duplicate_secret", "Choose another name in this collection");
@@ -81,6 +84,9 @@ function changeEntries(entries: Entry[], key: Buffer, change: Change) {
     id,
     collection,
     name,
+    ...(requestedBy && {
+      requestedBy,
+    }),
     sealed: seal(key, `clef.secrets.value.v1:${id}`, change.value).toString("base64"),
   });
 }
@@ -115,11 +121,7 @@ function accessCatalog(path: string, key: Buffer, change?: Change) {
       );
     }
     db.exec("COMMIT");
-    return entries.map(({ id, collection, name }) => ({
-      id,
-      collection,
-      name,
-    }));
+    return entries;
   } finally {
     db.close();
   }
@@ -132,7 +134,7 @@ export function secretStore(directory: string, providerKey?: string) {
       ? Buffer.from(hkdfSync("sha256", Buffer.from(providerKey, "hex"), "", "clef.secrets.v1", 32))
       : undefined;
 
-  return (change?: Change) => {
+  function entries(change?: Change) {
     if (!key) {
       throw new HttpError(503, "secrets_disabled", "Set CLEF_PROVIDER_KEY to store secrets");
     }
@@ -142,6 +144,24 @@ export function secretStore(directory: string, providerKey?: string) {
       if (error instanceof HttpError) throw error;
       throw new HttpError(503, "secrets_locked", "Check the secret database and CLEF_PROVIDER_KEY");
     }
+  }
+
+  function savedFor(agent: string, collection: string, name: string) {
+    return entries().some(
+      (entry) =>
+        entry.requestedBy === agent && entry.collection === collection && entry.name === name,
+    );
+  }
+
+  return {
+    savedFor: key ? savedFor : undefined,
+    manage(change?: Change) {
+      return entries(change).map(({ id, collection, name }) => ({
+        id,
+        collection,
+        name,
+      }));
+    },
   };
 }
 

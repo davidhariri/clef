@@ -36,9 +36,10 @@ const responses: (Response | Promise<Response>)[] = [];
 let server: RunningServer;
 let directory: string;
 
-function start() {
+function start(providerKey?: string) {
   return startServer({
     dataDirectory: directory,
+    providerKey,
     host: "127.0.0.1",
     port: 0,
     modelId: "ollama/example",
@@ -101,7 +102,7 @@ function answer(content: string, finish = "stop") {
   );
 }
 
-function tool(args: object) {
+function tool(args: object, name = "rich_reply") {
   return response(
     {
       tool_calls: [
@@ -110,7 +111,7 @@ function tool(args: object) {
           id: randomUUID(),
           type: "function",
           function: {
-            name: "rich_reply",
+            name,
             arguments: JSON.stringify(args),
           },
         },
@@ -120,8 +121,8 @@ function tool(args: object) {
   );
 }
 
-async function send() {
-  const result = await http(new URL(`${chat}/messages`, server.url), {
+async function send(path = chat) {
+  const result = await http(new URL(`${path}/messages`, server.url), {
     method: "POST",
     headers: {
       authorization: `Bearer ${token}`,
@@ -135,9 +136,9 @@ async function send() {
   expect(result.status).toBe(202);
 }
 
-async function snapshot(query = ""): Promise<ConversationSnapshot> {
+async function snapshot(query = "", path = chat): Promise<ConversationSnapshot> {
   return (
-    await http(new URL(chat + query, server.url), {
+    await http(new URL(path + query, server.url), {
       headers: {
         authorization: `Bearer ${token}`,
       },
@@ -145,9 +146,9 @@ async function snapshot(query = ""): Promise<ConversationSnapshot> {
   ).json();
 }
 
-async function completed() {
+async function completed(path = chat) {
   for (let attempt = 0; attempt < 200; attempt++) {
-    const result = await snapshot();
+    const result = await snapshot("", path);
     if (
       !responses.length &&
       result.status === "idle" &&
@@ -158,6 +159,82 @@ async function completed() {
   }
   throw new Error("No completed reply");
 }
+
+test("a private form shares only its save status with the requesting agent, not the value", async () => {
+  const labels = {
+    collection: "Work",
+    name: "Example token",
+  };
+  const value = randomUUID();
+  const key = randomUUID().replaceAll("-", "").repeat(2);
+  const ask = async (path = chat, args: object = labels) => {
+    responses.push(tool(args, "request_secret"), answer("Use the private form."));
+    await send(path);
+    const result = await completed(path);
+    const nerd = await snapshot("?nerd=1&tools=paired", path);
+    expect(JSON.stringify(nerd)).not.toContain(value);
+    expect(JSON.stringify(requests)).not.toContain(value);
+    return result.messages.at(-1);
+  };
+
+  expect(await ask()).not.toHaveProperty("secretRequest");
+  await server.close();
+  server = await start(key);
+  expect(
+    await ask(chat, {
+      ...labels,
+      value: "invalid",
+    }),
+  ).not.toHaveProperty("secretRequest");
+  expect(await ask()).toMatchObject({
+    secretRequest: labels,
+  });
+  const post = (path: string, body: object) =>
+    http(new URL(path, server.url), {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+        "idempotency-key": randomUUID(),
+      },
+      body: JSON.stringify(body),
+    });
+  const form = {
+    ...labels,
+    value,
+    requestedBy: "1",
+  };
+  expect(
+    (
+      await post("/v1/secrets", {
+        ...form,
+        requestedBy: "9999",
+      })
+    ).status,
+  ).toBe(400);
+  const saved = await post("/v1/secrets", form);
+  expect(saved.status).toBe(200);
+  const body = await saved.text();
+  expect(body).not.toContain(value);
+  expect(body).not.toContain("requestedBy");
+  expect((await post("/v1/secrets", form)).status).toBe(409);
+  await server.close();
+  server = await start(key);
+  expect((await snapshot()).messages.at(-1)).toMatchObject({
+    secretRequest: labels,
+  });
+  expect(await ask()).not.toHaveProperty("secretRequest");
+  expect(requests.at(-1)?.messages.at(-1)?.content).toContain("Saved through your form");
+  const other = await (
+    await post("/v1/conversations", {
+      title: "Other",
+    })
+  ).json();
+  expect(await ask(`/v1/conversations/${other.id}`)).toMatchObject({
+    secretRequest: labels,
+  });
+  expect(requests.at(-1)?.messages.at(-1)?.content).not.toContain("Saved through your form");
+});
 
 test("only the completed answer carries durable rich details, including in Nerd Mode", async () => {
   const final = Promise.withResolvers<Response>();

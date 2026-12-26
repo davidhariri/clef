@@ -63,7 +63,7 @@ async function handleRequest(
     return;
   }
 
-  if (await handleSecretRequest(secrets, request, response)) return;
+  if (await handleSecretRequest(secrets, conversations.has, request, response)) return;
 
   sendJson(response, 404, {
     error: "not_found",

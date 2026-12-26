@@ -1,5 +1,10 @@
 import Foundation
 
+struct SecretRequest: Decodable, Equatable, Sendable {
+    let collection: String
+    let name: String
+}
+
 struct SecretMetadata: Decodable, Identifiable, Sendable {
     let id: UUID
     let collection: String
@@ -7,7 +12,7 @@ struct SecretMetadata: Decodable, Identifiable, Sendable {
 }
 
 enum SecretChange: Sendable {
-    case add(collection: String, name: String, value: String)
+    case add(collection: String, name: String, value: String, requestedBy: String? = nil)
     case replace(UUID, value: String)
     case delete(UUID)
 
@@ -20,9 +25,11 @@ enum SecretChange: Sendable {
 
     func apply(to request: inout URLRequest) throws {
         switch self {
-        case .add(let collection, let name, let value):
+        case .add(let collection, let name, let value, let requestedBy):
             request.httpMethod = "POST"
-            request.httpBody = try JSONEncoder().encode(["collection": collection, "name": name, "value": value])
+            var body = ["collection": collection, "name": name, "value": value]
+            body["requestedBy"] = requestedBy
+            request.httpBody = try JSONEncoder().encode(body)
         case .replace(_, let value):
             request.httpMethod = "PUT"
             request.httpBody = try JSONEncoder().encode(["value": value])

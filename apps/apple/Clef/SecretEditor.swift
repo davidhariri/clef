@@ -1,5 +1,25 @@
 import SwiftUI
 
+struct AddRequestedSecret: View {
+    let api: ChatAPI
+    let request: SecretRequest
+    @State private var presenting = false
+    @State private var saved = false
+
+    var body: some View {
+        Button(saved ? "Secret Saved" : "Add Secret", systemImage: saved ? "checkmark" : "lock") {
+            presenting = true
+        }
+        .frame(minHeight: 44)
+        .disabled(saved)
+        .sheet(isPresented: $presenting) {
+            SecretEditor(connection: api.connection, secret: nil, collections: [], requested: (api.id, request)) { _ in
+                saved = true
+            }
+        }
+    }
+}
+
 struct SecretEditor: View {
     private enum Field { case collection, name, value }
     private enum Action { case save, delete }
@@ -7,6 +27,7 @@ struct SecretEditor: View {
     let connection: Connection
     let secret: SecretMetadata?
     let collections: [String]
+    var requested: (agent: String, labels: SecretRequest)? = nil
     let updated: ([SecretMetadata]) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -21,10 +42,10 @@ struct SecretEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                if let secret {
+                if secret != nil || requested != nil {
                     Section {
-                        LabeledContent("Collection", value: secret.collection)
-                        LabeledContent("Name", value: secret.name)
+                        LabeledContent("Collection", value: secret?.collection ?? requested?.labels.collection ?? "")
+                        LabeledContent("Name", value: secret?.name ?? requested?.labels.name ?? "")
                     }
                     .privacySensitive()
                 } else {
@@ -40,9 +61,13 @@ struct SecretEditor: View {
                         .submitLabel(.done)
                         .onSubmit { focus = nil }
                 } footer: {
-                    Text(secret == nil
-                         ? "Clef encrypts the value on your server. You can replace it, but you can’t view it after saving."
-                         : "Saving replaces the value for everyone on this server. You can’t undo this.")
+                    if requested != nil {
+                        Text("Clef encrypts the value on your server. The agent can check that you saved it, but can’t read or use it. Connected devices can see both names.")
+                    } else {
+                        Text(secret == nil
+                             ? "Clef encrypts the value on your server. You can replace it, but you can’t view it after saving."
+                             : "Saving replaces the value for everyone on this server. You can’t undo this.")
+                    }
                 }
 
                 if secret != nil {
@@ -78,7 +103,7 @@ struct SecretEditor: View {
             } message: {
                 Text(failure ?? "")
             }
-            .onAppear { focus = secret == nil ? .collection : .value }
+            .onAppear { focus = secret == nil && requested == nil ? .collection : .value }
             .onDisappear { value = "" }
             .task(id: action) {
                 if let action { await perform(action) }
@@ -119,7 +144,7 @@ struct SecretEditor: View {
 
     private var canSave: Bool {
         if value.allSatisfy(\.isWhitespace) { return false }
-        return secret != nil || (!name.allSatisfy(\.isWhitespace) && !collection.allSatisfy(\.isWhitespace))
+        return secret != nil || requested != nil || (!name.allSatisfy(\.isWhitespace) && !collection.allSatisfy(\.isWhitespace))
     }
 
     private func perform(_ action: Action) async {
@@ -127,6 +152,9 @@ struct SecretEditor: View {
         let change: SecretChange
         if let secret {
             change = action == .delete ? .delete(secret.id) : .replace(secret.id, value: value)
+        } else if let requested {
+            change = .add(collection: requested.labels.collection, name: requested.labels.name,
+                          value: value, requestedBy: requested.agent)
         } else {
             change = .add(collection: collection, name: name, value: value)
         }
@@ -138,7 +166,13 @@ struct SecretEditor: View {
             updated(result)
             dismiss()
         } catch {
-            if !Task.isCancelled { failure = SecretError.message(for: error) }
+            if !Task.isCancelled {
+                if requested != nil, error as? SecretError == .duplicate {
+                    failure = "There’s already a secret with this name. Nothing was replaced. Check Settings → Secrets."
+                } else {
+                    failure = SecretError.message(for: error)
+                }
+            }
         }
     }
 }

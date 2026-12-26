@@ -355,6 +355,10 @@ struct ChatView: View {
                 RoutineReview(api: api, id: id)
             }
 
+            if let request = message.secretRequest, !outgoing, message.state == "complete", let api {
+                AddRequestedSecret(api: api, request: request)
+            }
+
             if showReceipt {
                 let queued = draft.pending.contains { $0.message.displayID == message.displayID && $0.delivery == .queued }
                 Text(message.delivery == "seen" ? "Seen" : "Delivered")

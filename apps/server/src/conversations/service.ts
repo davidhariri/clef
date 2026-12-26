@@ -19,6 +19,7 @@ import {
 import { HttpError } from "../http/index.ts";
 import { type Notifications, notifications } from "../notifications/index.ts";
 import type { Providers } from "../providers/index.ts";
+import type { SecretStore } from "../secrets/index.ts";
 import { openWeb, type WebAccess } from "../web/index.ts";
 import { fileBytes, type fileContent } from "./attachments.ts";
 import { type Catalog, type ConversationSummary, openCatalog } from "./catalog.ts";
@@ -37,6 +38,7 @@ import { type Selection, selectedAgents } from "./mentions.ts";
 import { messageState, receiptExtension } from "./message-state.ts";
 import { messageTarget } from "./message-target.ts";
 import { selectModels, temporaryChatGPTSessionHeaders } from "./model.ts";
+import { reviewTools } from "./review-tools.ts";
 import { richReplies } from "./rich-reply.ts";
 import { routines } from "./routines.ts";
 import {
@@ -88,6 +90,7 @@ export type Conversations = {
 };
 
 export type ConversationOptions = {
+  secretSaved: SecretStore["savedFor"];
   providers: Providers;
   dataDirectory: string;
   modelId: string;
@@ -188,7 +191,7 @@ export async function openConversations(options: ConversationOptions): Promise<C
   });
 
   const schedule = routines(harness, storage, catalog, mutate, coding.preflight, push);
-  registry.install(schedule.extension);
+  registry.install(reviewTools(storage, catalog.has, schedule.statusOf, options.secretSaved));
   harness.resume();
   return createConversations(
     harness,

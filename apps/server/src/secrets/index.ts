@@ -18,7 +18,16 @@ function label(input: unknown) {
   return text;
 }
 
-function secret(body: unknown, id?: string) {
+export function secretLabels(body: unknown) {
+  if (!body || typeof body !== "object" || !("collection" in body) || !("name" in body))
+    throw invalid();
+  return {
+    collection: label(body.collection),
+    name: label(body.name),
+  };
+}
+
+function secret(body: unknown, hasAgent: (id: string) => boolean, id?: string) {
   if (!body || typeof body !== "object" || !("value" in body)) throw invalid();
   const { value } = body;
   if (typeof value !== "string" || !value.trim() || /\p{Cs}/u.test(value)) throw invalid();
@@ -32,15 +41,29 @@ function secret(body: unknown, id?: string) {
       id,
       value,
     };
-  if (id || fields !== 3 || !("collection" in body) || !("name" in body)) throw invalid();
+  if (id || fields !== ("requestedBy" in body ? 4 : 3)) throw invalid();
+  const labels = secretLabels(body);
+  if (!("requestedBy" in body))
+    return {
+      ...labels,
+      value,
+    };
+  const { requestedBy } = body;
+  if (typeof requestedBy !== "string" || !/^[1-9]\d*$/.test(requestedBy) || !hasAgent(requestedBy))
+    throw invalid();
   return {
-    collection: label(body.collection),
-    name: label(body.name),
+    ...labels,
     value,
+    requestedBy,
   };
 }
 
-async function operation(store: SecretStore, request: IncomingMessage, id?: string) {
+async function operation(
+  store: SecretStore["manage"],
+  request: IncomingMessage,
+  hasAgent: (id: string) => boolean,
+  id?: string,
+) {
   if (!id && request.method === "GET") return store();
   if (id && request.method === "DELETE")
     return store({
@@ -50,11 +73,12 @@ async function operation(store: SecretStore, request: IncomingMessage, id?: stri
     throw new HttpError(405, "method_not_allowed", "Method is not allowed");
   }
 
-  return store(secret(await readJson(request, 32_768), id));
+  return store(secret(await readJson(request, 32_768), hasAgent, id));
 }
 
 export async function handleSecretRequest(
   store: SecretStore,
+  hasAgent: (id: string) => boolean,
   request: IncomingMessage,
   response: ServerResponse,
 ) {
@@ -65,7 +89,7 @@ export async function handleSecretRequest(
 
   response.setHeader("cache-control", "no-store");
   sendJson(response, 200, {
-    secrets: await operation(store, request, route[1]),
+    secrets: await operation(store.manage, request, hasAgent, route[1]),
   });
   return true;
 }

@@ -17,7 +17,6 @@ import {
   type RoutineState,
   routineState,
 } from "./routine-state.ts";
-import { routineTools } from "./routine-tools.ts";
 import type { Mutate } from "./service.ts";
 import { userContent } from "./snapshot.ts";
 
@@ -272,7 +271,7 @@ export function routines(
   }
 
   return {
-    extension: routineTools(storage, catalog.has, statusOf),
+    statusOf,
     start: wake,
     cancel,
     async close() {

@@ -1,15 +1,7 @@
 import { randomUUID } from "node:crypto";
-import type { Context } from "@earendil-works/chord";
 import type { Message } from "@earendil-works/pi-ai";
-import {
-  defineExtension,
-  defineTool,
-  GenerationTask,
-  type HookApi,
-  hook,
-  LiveDoc,
-  type Storage,
-} from "@earendil-works/pi-durable";
+import { defineTool, type ToolRegistration } from "@earendil-works/pi-durable";
+import type { DirectInput } from "./review-tools.ts";
 import { routineIdPattern, routineInput } from "./routine-input.ts";
 import { createRoutine, type Routine, type RoutineInput, routineState } from "./routine-state.ts";
 
@@ -29,15 +21,7 @@ export function draftRoutineId(details: unknown) {
   return undefined;
 }
 
-function forModel(message: Message, direct: boolean): Message {
-  if (!direct && message.role === "system" && message.toolsAdded) {
-    return {
-      ...message,
-      toolsAdded: message.toolsAdded.filter(
-        (tool) => tool.name !== draftRoutineName && tool.name !== listRoutineName,
-      ),
-    };
-  }
+export function withoutRoutineScripts(message: Message): Message {
   if (
     message.role !== "assistant" ||
     !message.content.some((part) => part.type === "toolCall" && part.name === draftRoutineName)
@@ -78,26 +62,9 @@ function summary(item: Routine, status: string | undefined) {
 }
 
 export function routineTools(
-  storage: Storage,
-  isAgent: (id: string) => boolean,
+  directInput: DirectInput,
   statusOf: (item: Routine) => Promise<string | undefined>,
-) {
-  async function directInput(api: HookApi, context: Context) {
-    if (!isAgent(String(api.conversationId))) return;
-    const live = await api.snapshot(LiveDoc, api.conversationId, context);
-    const input = live?.run?.inputs[0];
-    if (input === undefined) return;
-
-    const submission = await storage.submission(input, context);
-    if (
-      submission?.status === "placed" &&
-      submission.requestId &&
-      !submission.requestId.includes("\n")
-    )
-      return input;
-    return undefined;
-  }
-
+): ToolRegistration[] {
   const list = defineTool({
     name: listRoutineName,
     description:
@@ -202,21 +169,8 @@ export function routineTools(
     },
   });
 
-  return defineExtension({
-    name: "routines",
-    tools: [
-      list,
-      draft,
-    ],
-    hooks: [
-      hook(GenerationTask, {
-        async beforeRequest({ messages }, api, context) {
-          const direct = await directInput(api, context);
-          return {
-            messages: messages.map((message) => forModel(message, !!direct)),
-          };
-        },
-      }),
-    ],
-  });
+  return [
+    list,
+    draft,
+  ];
 }

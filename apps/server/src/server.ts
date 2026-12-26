@@ -33,7 +33,9 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     mode: 0o700,
   });
   const providers = openProviders(options.dataDirectory, options.providerKey);
+  const secrets = secretStore(options.dataDirectory, options.providerKey);
   const conversations = await openConversations({
+    secretSaved: secrets.savedFor,
     providers,
     dataDirectory: options.dataDirectory,
     modelId: options.modelId ?? defaultModel,
@@ -42,7 +44,6 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     await providers.close();
     throw error;
   });
-  const secrets = secretStore(options.dataDirectory, options.providerKey);
   const app = createApp(access, conversations, providers, secrets);
   const close = () => conversations.close().finally(providers.close);
 

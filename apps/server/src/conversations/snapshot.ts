@@ -19,6 +19,7 @@ import type { Chat } from "./catalog.ts";
 import type { MessageState } from "./message-state.ts";
 import { modelTiming } from "./model-timing.ts";
 import { agentReaction } from "./reactions.ts";
+import { requestSecretName, secretRequest } from "./review-tools.ts";
 import { type RichReply, richReply, richReplyTool } from "./rich-reply.ts";
 import { draftRoutineId, draftRoutineName } from "./routine-tools.ts";
 
@@ -58,6 +59,7 @@ export type ConversationMessage = {
       error?: string;
       rich?: RichReply;
       routineId?: string;
+      secretRequest?: NonNullable<ReturnType<typeof secretRequest>>;
     })
   | {
       role: "thinking";
@@ -132,6 +134,7 @@ function transcript(view: ConversationView, nerd: NerdMode, details: MessageDeta
     cached: 0,
     rich: undefined,
     routineId: undefined,
+    secretRequest: undefined,
     turn: undefined,
     user: undefined,
   };
@@ -160,6 +163,7 @@ function appendEntry(
   if (message.role === "user" && UserEntry.is(entry)) {
     stats.rich = undefined;
     stats.routineId = undefined;
+    stats.secretRequest = undefined;
     stats.turn = message;
     stats.user = isGreeting(message) ? undefined : userRow(entry.id, message, details);
     if (stats.user) messages.push(stats.user);
@@ -182,6 +186,10 @@ function appendResult(
 ) {
   if (message.toolName === richReplyTool.name) {
     stats.rich = message.isError ? undefined : richReply(message.details);
+    return;
+  }
+  if (message.toolName === requestSecretName) {
+    stats.secretRequest = message.isError ? undefined : secretRequest(message.details);
     return;
   }
   if (message.toolName === draftRoutineName) {
@@ -228,6 +236,7 @@ type ChatStats = {
   cached: number;
   rich: RichReply | undefined;
   routineId: string | undefined;
+  secretRequest: ReturnType<typeof secretRequest>;
   turn: UserMessage | undefined;
   user: UserRow | undefined;
 };
@@ -266,7 +275,8 @@ function assistantRow(
 ): ConversationMessage | undefined {
   if (!isChatMessage(message, stats.turn)) return;
 
-  const { rich, routineId } = stats;
+  const { rich, routineId, secretRequest } = stats;
+  stats.secretRequest = undefined;
   stats.rich = undefined;
   stats.routineId = undefined;
   const text = messageText(message);
@@ -292,6 +302,9 @@ function assistantRow(
       text.trim() && {
         ...(rich && {
           rich,
+        }),
+        ...(secretRequest && {
+          secretRequest,
         }),
         ...(routineId && {
           routineId,
@@ -368,6 +381,7 @@ function appendBlocks(
     } else if (
       part.type === "toolCall" &&
       part.name !== richReplyTool.name &&
+      part.name !== requestSecretName &&
       part.name !== draftRoutineName
     ) {
       const call: ConversationMessage = {
