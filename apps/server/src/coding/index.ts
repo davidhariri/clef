@@ -1,7 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import { delimiter, join } from "node:path";
 import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/chord/context";
-import { defineExtension, type EnvTarget } from "@earendil-works/pi-durable";
+import { defineExtension, type EnvTarget, section } from "@earendil-works/pi-durable";
 import {
   createBashTool,
   createEditTool,
@@ -54,8 +54,18 @@ export async function codingEnvironment(directory: string, secrets: SecretStore[
     ...inherited("LC_ALL"),
   };
 
+  const userHome = process.env.CLEF_USER_HOME;
   const extension = defineExtension({
     name: "coding",
+    sections: userHome
+      ? [
+          section(
+            "user_files",
+            () =>
+              `The user's own files, such as Desktop, Documents and Downloads, are in ${userHome}. Your shell's HOME is a separate folder for your tools, so use the full path for the user's files.`,
+          ),
+        ]
+      : [],
     tools: [
       createReadTool(),
       createWriteTool(),

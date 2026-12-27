@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { defineTool } from "@earendil-works/pi-durable";
 import { iconLimit, photoLimit, pictureLimit } from "./download.ts";
 
-const worker = fileURLToPath(new URL("./worker.ts", import.meta.url));
+const worker = fileURLToPath(new URL("./worker", import.meta.url));
 const outputLimits = {
   code: 65_536,
   photo: photoLimit,
@@ -29,6 +29,7 @@ export function runWebTask(
       process.execPath,
       [
         "--no-env-file",
+        "--no-install",
         worker,
       ],
       {

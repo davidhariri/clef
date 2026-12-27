@@ -12,6 +12,7 @@ import {
   type TaskRuntime,
   type Tx,
 } from "@earendil-works/pi-durable";
+import { logWarning } from "../log/index.ts";
 import type { Notifications } from "../notifications/index.ts";
 import { directInput } from "./direct-input.ts";
 import { submitWhenIdle } from "./idle-input.ts";
@@ -96,10 +97,6 @@ function reportNext(outcome: Outcome): Next {
       outcome,
     },
   };
-}
-
-function warn(message: string, error: unknown) {
-  console.warn(message, error instanceof Error ? error.name : typeof error);
 }
 
 export function quoted(value: unknown) {
@@ -301,7 +298,7 @@ export function backgroundRequest<Input extends Job>(
       await work();
     } catch (error) {
       if (runtime.signal.aborted) throw error;
-      warn("Background report failed", error);
+      logWarning("Background report failed", error);
       await finish(id, runtime, context);
     }
   }
@@ -318,7 +315,7 @@ export function backgroundRequest<Input extends Job>(
           await deliver(id, input, runtime, context);
         } catch (error) {
           if (runtime.signal.aborted) throw error;
-          warn("Background request failed", error);
+          logWarning("Background request failed", error);
           await runtime.commit(
             () =>
               reportNext({
@@ -342,7 +339,7 @@ export function backgroundRequest<Input extends Job>(
         await request.cancel(id, input, runtime, context);
         await withdrawNote(runtime.conversationId, id, context);
       } catch (error) {
-        warn("Background stop failed", error);
+        logWarning("Background stop failed", error);
       }
       await runtime.commit(async (tx) => {
         await request.ended?.(tx, runtime.conversationId, id);

@@ -60,7 +60,11 @@ export type ConversationSummary = {
   status: "idle" | "responding";
 };
 
-async function initializeCatalog(harness: Harness, agent: AgentChange, files: InstructionFiles) {
+async function initializeCatalog(
+  harness: Harness,
+  agent: () => AgentChange,
+  files: InstructionFiles,
+) {
   const current = await harness.snapshot(catalog, context);
   if (current) {
     await harness.commit(async (tx) => {
@@ -74,7 +78,7 @@ async function initializeCatalog(harness: Harness, agent: AgentChange, files: In
   }
 
   const root = await harness.root(context, {
-    agent,
+    agent: agent(),
   });
   files.prepare(root.id, "new");
 
@@ -139,7 +143,7 @@ async function changeModel(
 
 export async function openCatalog(
   harness: Harness,
-  agent: AgentChange,
+  agent: () => AgentChange,
   files: InstructionFiles,
   choices: () => Promise<ModelChoice[]>,
   models: Models,
@@ -263,7 +267,7 @@ export async function openCatalog(
         kind: "ownerless",
       },
     });
-    await configure(tx, chat.id, agent);
+    await configure(tx, chat.id, agent());
     await tx.doc(messageState, chat.id);
     files.prepare(chat.id, "new");
 

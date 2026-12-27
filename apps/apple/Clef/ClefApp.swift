@@ -1,6 +1,15 @@
 import SwiftUI
 
 @main
+enum Launch {
+    static func main() {
+        #if os(macOS)
+        if CommandLine.arguments.contains(ServerProcess.argument) { ServerProcess.run() }
+        #endif
+        ClefApp.main()
+    }
+}
+
 struct ClefApp: App {
     @Environment(\.scenePhase) private var phase
     #if os(macOS)
@@ -15,11 +24,19 @@ struct ClefApp: App {
         _server = State(initialValue: server)
         #if os(macOS)
         ReplyWatch(server: server).start()
+        if LocalServer.manages(server.connection) {
+            Task { _ = try? await LocalServer.start() }
+        }
         #endif
     }
 
     var body: some Scene {
-        WindowGroup(id: RootView.window) { RootView(server: server) }
+        WindowGroup(id: RootView.window) {
+            RootView(server: server)
+                #if os(macOS)
+                .buttonBorderShape(.capsule)
+                #endif
+        }
             #if os(macOS)
             .defaultSize(width: 980, height: 680)
             .commands { ClefCommands() }
@@ -29,7 +46,7 @@ struct ClefApp: App {
             }
 
         #if os(macOS)
-        Settings { SettingsWindow(server: server) }
+        Settings { SettingsWindow(server: server).buttonBorderShape(.capsule) }
         #endif
     }
 }

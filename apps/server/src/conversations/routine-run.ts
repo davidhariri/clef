@@ -10,6 +10,7 @@ import {
 } from "@earendil-works/pi-durable";
 import type { Preflight } from "../coding/index.ts";
 import { HttpError } from "../http/index.ts";
+import { logWarning } from "../log/index.ts";
 import type { Notifications } from "../notifications/index.ts";
 import type { Catalog } from "./catalog.ts";
 import { submitWhenIdle } from "./idle-input.ts";
@@ -68,10 +69,6 @@ const waiting: Next = {
     phase: "wait",
   },
 };
-
-function report(message: string, error: unknown) {
-  console.warn(message, error instanceof Error ? error.name : typeof error);
-}
 
 function find(state: RoutineState, { id, agent }: Job) {
   return state.items.find((item) => item.id === id && item.agent === agent);
@@ -286,7 +283,7 @@ export function routineTask(
       await work();
     } catch (error) {
       if (runtime.signal.aborted) throw error;
-      report("Routine run failed", error);
+      logWarning("Routine run failed", error);
       await finish(runtime, input, run, "error", context);
     }
   }
@@ -296,7 +293,7 @@ export function routineTask(
       await claim(runtime, input, context);
     } catch (error) {
       if (runtime.signal.aborted) throw error;
-      report("Routine schedule failed", error);
+      logWarning("Routine schedule failed", error);
       await runtime.commit(
         () => ({
           status: "sleeping",

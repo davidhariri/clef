@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import {
   type CodemodeTool,
   InlineCodemodeSandbox,
   loadQuickJSWasm,
 } from "@earendil-works/pi-codemode";
+import quickjs from "quickjs-wasi/quickjs.wasm" with { type: "file" };
 import {
   download,
   downloadIcon,
@@ -55,7 +57,7 @@ const read: CodemodeTool = {
 
 async function run(code: string) {
   const sandbox = new InlineCodemodeSandbox({
-    wasm: await loadQuickJSWasm(),
+    wasm: await loadQuickJSWasm(fileURLToPath(new URL(quickjs, import.meta.url))),
     tools: [
       search,
       read,

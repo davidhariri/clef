@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { logWarning } from "../log/index.ts";
 
 const maximumBodyBytes = 64 * 1024;
 
@@ -55,6 +56,8 @@ export function sendEmpty(response: ServerResponse, statusCode: number): void {
 }
 
 export function sendError(response: ServerResponse, error: unknown): void {
+  if (!(error instanceof HttpError)) logWarning("Request failed", error);
+
   if (response.headersSent) {
     response.destroy();
     return;

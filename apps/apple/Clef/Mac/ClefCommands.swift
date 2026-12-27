@@ -12,9 +12,14 @@ struct ClefCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button("New Agent…", systemImage: "plus") { editor?.create() }
                 .keyboardShortcut("n")
-                .disabled(editor == nil || chat?.server.paused != false || chat?.server.agents.isEmpty != false)
+                .disabled(editor == nil || chat?.server.readOnly != false || chat?.server.agents.isEmpty != false)
             Button("New Window", systemImage: "macwindow.badge.plus") { openWindow(id: RootView.window) }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
+        }
+
+        CommandGroup(after: .appTermination) {
+            Button("Quit and Stop Agents", systemImage: "power", action: Quit.stoppingAgents)
+                .disabled(!Quit.managesServer)
         }
 
         CommandMenu("Agent") {
@@ -26,7 +31,7 @@ struct ClefCommands: Commands {
                 }
                 Button("Delete…", systemImage: "trash") { editor?.deleting = chat?.agent }
             }
-            .disabled(editor == nil || chat?.agent == nil || chat?.server.paused != false)
+            .disabled(editor == nil || chat?.agent == nil || chat?.server.readOnly != false)
 
             Divider()
 
@@ -37,7 +42,9 @@ struct ClefCommands: Commands {
             .disabled(chat?.activeWork == nil)
         }
 
-        CommandGroup(replacing: .help) {}
+        CommandGroup(replacing: .help) {
+            Button("Save Logs…", systemImage: "doc.text", action: LogReport.save)
+        }
     }
 }
 #endif

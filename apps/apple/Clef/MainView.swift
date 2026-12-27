@@ -10,11 +10,13 @@ struct RootView: View {
             MainView(server: server, connection: connection)
                 .id(connection)
         } else {
+            #if os(macOS)
+            SetupView(connected: server.connect)
+                .toolbar(removing: .title)
+                .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+            #else
             NavigationStack { ConnectionView(connected: server.connect) }
-                .formStyle(.grouped)
-                #if os(macOS)
-                .frame(minWidth: 480, minHeight: 400)
-                #endif
+            #endif
         }
     }
 }
@@ -44,14 +46,14 @@ private struct MainView: View {
 
     var body: some View {
         ZStack {
-            if !server.paused || chat.agentID != nil {
+            if !covered || chat.agentID != nil {
                 columnsView
-                    .opacity(server.paused ? 0 : 1)
-                    .disabled(server.paused)
-                    .accessibilityHidden(server.paused)
+                    .opacity(covered ? 0 : 1)
+                    .disabled(covered)
+                    .accessibilityHidden(covered)
             }
 
-            if server.paused { disconnected }
+            if covered { trouble }
         }
         #if os(macOS)
         .focusedSceneValue(chat)
@@ -90,10 +92,11 @@ private struct MainView: View {
         #endif
     }
 
+    private var covered: Bool { server.paused || server.unreachable && chat.agentID == nil }
     private var nerdMode: Bool { Preferences.shared.nerdMode }
 
     private var stream: ChatSession.Stream {
-        ChatSession.Stream(agent: chat.agentID, active: active, nerdMode: nerdMode)
+        ChatSession.Stream(agent: chat.agentID, active: active, nerdMode: nerdMode, retries: server.retries)
     }
 
     private var columnsView: some View {
@@ -133,20 +136,30 @@ private struct MainView: View {
         #endif
     }
 
-    private var disconnected: some View {
+    private var trouble: some View {
         NavigationStack {
-            ContentUnavailableView {
-                Label("Disconnected", systemImage: "network.slash")
-            } description: {
-                Text(server.error?.errorDescription ?? connection.server.absoluteString)
-            } actions: {
-                Button(server.reconnecting ? "Reconnecting…" : "Reconnect", action: server.reconnect)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(server.reconnecting)
+            Group {
+                if server.paused {
+                    disconnected
+                } else {
+                    UnreachableView(server: server, connection: connection)
+                }
             }
             .toolbar {
                 ToolbarItem(placement: .primaryAction) { settingsButton }
             }
+        }
+    }
+
+    private var disconnected: some View {
+        ContentUnavailableView {
+            Label("Disconnected", systemImage: "network.slash")
+        } description: {
+            Text(server.error?.errorDescription ?? connection.server.absoluteString)
+        } actions: {
+            Button(server.reconnecting ? "Reconnecting…" : "Reconnect", action: server.reconnect)
+                .buttonStyle(.borderedProminent)
+                .disabled(server.reconnecting)
         }
     }
 

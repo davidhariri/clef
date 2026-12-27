@@ -6,6 +6,7 @@ enum KeychainItem: String {
     case lastUsed = "lastConnection"
     case pushIdentity
     case pushHandle
+    case localServer
 
     private var key: [String: Any] {
         [
@@ -15,6 +16,14 @@ enum KeychainItem: String {
             kSecAttrSynchronizable as String: self == .lastUsed,
             kSecUseDataProtectionKeychain as String: true
         ]
+    }
+
+    private var accessibility: CFString {
+        switch self {
+        case .lastUsed: kSecAttrAccessibleWhenUnlocked
+        case .localServer: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        default: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        }
     }
 
     func read() throws -> (data: Data, legacy: Bool)? {
@@ -34,8 +43,7 @@ enum KeychainItem: String {
     func write(_ data: Data) throws {
         var values: [String: Any] = [
             kSecValueData as String: data,
-            kSecAttrAccessible as String: self != .lastUsed
-                ? kSecAttrAccessibleWhenUnlockedThisDeviceOnly : kSecAttrAccessibleWhenUnlocked
+            kSecAttrAccessible as String: accessibility
         ]
         if self == .device {
             values[kSecAttrGeneric as String] = Data("pinned".utf8)

@@ -9,10 +9,13 @@
         "@types/node": "26.6.4",
         "typescript": "6.0.3",
       },
+      "optionalDependencies": {
+        "@oven/bun-darwin-aarch64": "1.5.0",
+      },
     },
     "apps/push-relay": {
       "name": "@clef/push-relay",
-      "version": "0.1.0-alpha.71",
+      "version": "0.1.0-alpha.72",
       "dependencies": {
         "node-app-attest": "2.2.0",
       },
@@ -22,7 +25,7 @@
     },
     "apps/server": {
       "name": "@clef/server",
-      "version": "0.1.0-alpha.71",
+      "version": "0.1.0-alpha.72",
       "dependencies": {
         "@earendil-works/chord": "1.4.0",
         "@earendil-works/pi-ai": "1.12.0",
@@ -33,6 +36,7 @@
         "jose": "6.3.1",
         "linkedom": "0.18.15",
         "pi-web-access": "0.49.0",
+        "quickjs-wasi": "3.6.2",
         "turndown": "7.2.5",
       },
       "devDependencies": {
@@ -133,6 +137,8 @@
     "@mozilla/readability": ["@mozilla/readability@0.6.0", "", {}, "sha512-juG5VWh4qAivzTAeMzvY9xs9HY5rAcr2E4I7tiSSCokRFi7XIZCAu92ZkSTsIj1OPceCifL3cpfteP3pDT9/QQ=="],
 
     "@noble/hashes": ["@noble/hashes@2.5.1", "", {}, "sha512-mhnBGOEFngMqupzVZ3fN0kiDrb5SMM9mXnG3FE4FlUSR+wRlaUr1P5GGvTc7aaiZfW5ZtDwPMILuy7IyNpIE4g=="],
+
+    "@oven/bun-darwin-aarch64": ["@oven/bun-darwin-aarch64@1.5.0", "", { "os": "darwin", "cpu": "arm64" }, "sha512-4TxAYZCfVYcbjWLSCJQHnSHy6MO+XcVeyntguKYiUZfuYsQAVb3M0urLb4e6GkUosL6r3hfbZUwvjKTiG3uNNQ=="],
 
     "@peculiar/utils": ["@peculiar/utils@4.2.0", "", {}, "sha512-lOZ2eXlCrB1fnceaspfy+gSOj2A/zXAZdzhvdnCx+fvbzZ/OA89wD0Mwqr4jViA83K0wAld9cCYDr0qI7EgVaA=="],
 

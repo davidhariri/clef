@@ -10,7 +10,7 @@ struct SettingsWindow: View {
                 Form {
                     if let connection = server.connection {
                         ServerSettings(server: server, connection: connection)
-                        if !server.paused { WebSettings(connection: connection) }
+                        if !server.readOnly { WebSettings(connection: connection) }
                     } else {
                         Text("Connect to a server in the main window.").foregroundStyle(.secondary)
                     }
@@ -50,6 +50,25 @@ private struct ServerSettings: View {
     @State private var changing = false
 
     var body: some View {
+        Group {
+            if LocalServer.manages(connection) {
+                LocalServerControls(server: server)
+                Section {
+                    LabeledContent("Use a different server") {
+                        Button("Change…") { changing = true }
+                    }
+                }
+            } else {
+                remote
+            }
+        }
+        .sheet(isPresented: $changing) {
+            SetupView(current: connection, cancel: { changing = false }, connected: change)
+        }
+    }
+
+    @ViewBuilder
+    private var remote: some View {
         Section {
             LabeledContent("Status", value: server.status)
             LabeledContent("Address") {
@@ -76,20 +95,13 @@ private struct ServerSettings: View {
                 Text("Disconnecting affects only this Mac. Your address and token stay saved.")
             }
         }
-        .sheet(isPresented: $changing) {
-            NavigationStack {
-                ConnectionView(server: connection.server) { next in
-                    changing = false
-                    server.connect(next)
-                }
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") { changing = false }
-                    }
-                }
-            }
-            .sheetSize()
-        }
+    }
+
+    private func change(to next: Connection) {
+        changing = false
+        let leaving = LocalServer.manages(connection) && !LocalServer.manages(next)
+        server.connect(next)
+        if leaving { Task { await LocalServer.stop() } }
     }
 }
 #endif

@@ -1,6 +1,6 @@
 {
   "name": "clef",
-  "version": "0.1.0-alpha.71",
+  "version": "0.1.0-alpha.72",
   "private": true,
   "type": "module",
   "workspaces": [
@@ -13,11 +13,15 @@
   "scripts": {
     "dev": "bun --no-env-file --watch apps/server/src/main.ts",
     "start": "bun --no-env-file apps/server/src/main.ts",
+    "pack": "bun build apps/server/src/main.ts apps/server/src/web/worker.ts --target=bun --external=canvas --splitting --minify --entry-naming=[name].[ext] --outdir",
     "format": "biome check --write .",
     "lint": "biome check .",
     "test": "bun test --pass-with-no-tests",
     "typecheck": "bun run --bun tsc",
     "check": "bun run lint && bun run typecheck && bun run test"
+  },
+  "optionalDependencies": {
+    "@oven/bun-darwin-aarch64": "1.5.0"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.15",

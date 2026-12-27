@@ -6,6 +6,7 @@ import {
   type Message,
   type Provider,
 } from "@earendil-works/pi-ai";
+import { logWarning } from "../log/index.ts";
 
 const diagnostic = "clef.outputRate";
 const minimumDeltaSpanMs = 1;
@@ -79,12 +80,26 @@ async function* timedEvents(events: AsyncIterable<AssistantMessageEvent>, apiKey
       continue;
     }
 
-    yield redactEvent(event, apiKey);
+    yield event.type === "error" ? failure(event, apiKey) : event;
   }
 }
 
-function redactEvent(event: AssistantMessageEvent, apiKey?: string): AssistantMessageEvent {
-  if (event.type !== "error" || !apiKey || !event.error.errorMessage) return event;
+function reportFailure({ provider, model, errorMessage }: AssistantMessage) {
+  const status = errorMessage?.match(/\b[45]\d\d\b/)?.[0] ?? "no HTTP status";
+  logWarning(`Reply failed with ${provider}/${model}: ${status}`);
+}
+
+function failure(
+  event: Extract<
+    AssistantMessageEvent,
+    {
+      type: "error";
+    }
+  >,
+  apiKey?: string,
+) {
+  if (event.reason === "error") reportFailure(event.error);
+  if (!apiKey || !event.error.errorMessage) return event;
 
   return {
     ...event,

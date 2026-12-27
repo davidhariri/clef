@@ -1,22 +1,5 @@
 import { publicPage } from "./download.ts";
-
-type ExaResult = {
-  url: string;
-  title: string;
-  content: string;
-};
-type Exa = {
-  searchWithExa(
-    query: string,
-    options: {
-      numResults: number;
-      includeContent: true;
-      signal: AbortSignal;
-    },
-  ): Promise<{
-    inlineContent?: ExaResult[];
-  }>;
-};
+import type { ExaResult } from "./exa.js";
 
 function result(page: ExaResult) {
   if (
@@ -43,7 +26,7 @@ function result(page: ExaResult) {
 export async function searchPages(query: string, signal: AbortSignal) {
   process.env.PI_CODING_AGENT_DIR = "/dev/null";
   delete process.env.EXA_API_KEY;
-  const exa: Exa = await import(import.meta.resolve("pi-web-access/exa.ts"));
+  const exa = await import("./exa.js");
   const deadline = AbortSignal.any([
     signal,
     AbortSignal.timeout(10_000),

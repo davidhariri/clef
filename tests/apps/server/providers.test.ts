@@ -40,14 +40,18 @@ afterEach(async () => {
   });
 });
 
-async function start(secret: string | undefined = providerKey, additionalModelIds: string[] = []) {
+async function start(
+  secret: string | undefined = providerKey,
+  additionalModelIds: string[] = [],
+  modelId = "ollama/example",
+) {
   await server?.close();
   server = undefined;
   server = await startServer({
     dataDirectory: directory,
     host: "127.0.0.1",
     port: 0,
-    modelId: "ollama/example",
+    modelId,
     additionalModelIds,
     token,
     providerKey: secret,
@@ -371,6 +375,23 @@ async function useModel() {
   ).toBe(202);
   return path;
 }
+
+test("new agents start with a plan model when the default is not in the plan", async () => {
+  await start(providerKey, [], "gpt-4.1-mini");
+  const query = await begin();
+  openAI(query);
+  expect((await finish(query)).status).toBe(200);
+
+  const agent = await (
+    await request("/v1/conversations", "POST", {
+      title: "Garden",
+    })
+  ).json();
+  expect(await (await request(`/v1/conversations/${agent.id}/settings`)).json()).toMatchObject({
+    provider: "openai",
+    model,
+  });
+});
 
 test("the encrypted Pi credential survives restart, rotates and disconnects without fallback", async () => {
   await start();

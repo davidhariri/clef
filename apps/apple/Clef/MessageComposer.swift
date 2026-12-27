@@ -179,6 +179,7 @@ final class MessageDraft {
 struct MessageComposer: View {
     let draft: MessageDraft
     let api: ChatAPI?
+    let waiting: Bool
     let agents: [Conversation]
     let tint: ChatTint
     @Binding var motion: ComposerMotion
@@ -272,7 +273,7 @@ struct MessageComposer: View {
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { editorFrame = $0 }
                 .overlay(alignment: .topLeading) {
                     if draft.text.isEmpty {
-                        Text(draft.reply == nil ? "Message" : "Reply").foregroundStyle(.placeholder)
+                        Text(prompt).foregroundStyle(.placeholder)
                             .transition(.asymmetric(insertion: .opacity, removal: .identity))
                             .allowsHitTesting(false)
                             .accessibilityHidden(true)
@@ -291,6 +292,11 @@ struct MessageComposer: View {
             .disabled(!enabled)
         }
         .padding(.horizontal, composerInset)
+    }
+
+    private var prompt: LocalizedStringKey {
+        if waiting { return "Waiting to reconnect…" }
+        return draft.reply == nil ? "Message" : "Reply"
     }
 
     private var canSend: Bool {

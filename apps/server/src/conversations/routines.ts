@@ -11,6 +11,7 @@ import {
 } from "@earendil-works/pi-durable";
 import type { Preflight } from "../coding/index.ts";
 import { HttpError } from "../http/index.ts";
+import { logWarning } from "../log/index.ts";
 import type { Notifications } from "../notifications/index.ts";
 import type { Catalog } from "./catalog.ts";
 import { type Device, messageState } from "./message-state.ts";
@@ -254,7 +255,7 @@ export function routines(
 
   function retire(tasks: Retired) {
     void Promise.all(tasks.map((id) => harness.abortTask(id, context))).catch(() =>
-      console.warn("Routine cleanup unavailable"),
+      logWarning("Routine cleanup unavailable"),
     );
   }
 
@@ -328,7 +329,7 @@ export function routines(
       await repair();
       harness.resume();
     } catch {
-      console.warn("Routine repair unavailable");
+      logWarning("Routine repair unavailable");
     }
   }
 

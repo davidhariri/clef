@@ -10,7 +10,7 @@ struct Connection: Codable, Hashable, Sendable {
     init(address: String, token: String) throws {
         let address = address.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = URL(string: address, encodingInvalidCharacters: false),
-              url.scheme?.lowercased() == "https", url.host?.isEmpty == false,
+              url.scheme?.lowercased() == "https" || Self.isLoopback(url), url.host?.isEmpty == false,
               url.user == nil, url.password == nil, url.query == nil, url.fragment == nil else {
             throw ChatError.invalidAddress
         }
@@ -20,6 +20,16 @@ struct Connection: Codable, Hashable, Sendable {
         guard !self.token.isEmpty, !self.token.contains(where: \.isNewline) else {
             throw ChatError.unauthorized
         }
+    }
+
+    var isLocal: Bool { Self.isLoopback(server) }
+
+    private static func isLoopback(_ url: URL) -> Bool {
+        #if os(macOS)
+        url.scheme?.lowercased() == "http" && url.host == "127.0.0.1"
+        #else
+        false
+        #endif
     }
 
     static func saved() -> Connection? {
@@ -52,7 +62,7 @@ struct Connection: Codable, Hashable, Sendable {
     }
 
     func remember() async {
-        guard !Task.isCancelled, !Self.paused, (try? Self.read(.lastUsed))?.connection != self else { return }
+        guard !isLocal, !Task.isCancelled, !Self.paused, (try? Self.read(.lastUsed))?.connection != self else { return }
 
         try? KeychainItem.lastUsed.write(JSONEncoder().encode(self))
     }

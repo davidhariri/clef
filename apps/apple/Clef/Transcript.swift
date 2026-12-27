@@ -59,6 +59,13 @@ struct Transcript: View {
         .allowsHitTesting(chat.draft.reply == nil)
         .accessibilityHidden(chat.draft.reply != nil)
         .overlay {
+            if chat.server.unreachable, rows.isEmpty {
+                ContentUnavailableView("Not Loaded Yet", systemImage: "bubble.left.and.bubble.right",
+                                       description: Text("This chat will appear when Clef reconnects."))
+                    .padding(.bottom, bottom)
+            }
+        }
+        .overlay {
             if let reply = chat.draft.reply {
                 ReplyFocus(message: reply, agentName: chat.agentName, tint: chat.tint, draft: chat.draft, api: chat.api) {
                     withAnimation(movement) { chat.draft.reply = nil }

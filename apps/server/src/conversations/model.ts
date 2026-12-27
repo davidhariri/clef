@@ -110,6 +110,19 @@ export function selectModels(
     );
   }
 
+  function startingModel(): ModelRef {
+    const selected = modelRef(choice(selection));
+    if (models.getModel(selected.provider, selected.modelId)) return selected;
+
+    const [first] = models.getModels("openai");
+    return first
+      ? {
+          provider: first.provider,
+          modelId: first.id,
+        }
+      : selected;
+  }
+
   async function choicesWithOptions() {
     const configured = credentials ? local : choices;
     const [options] = await Promise.all([
@@ -134,7 +147,7 @@ export function selectModels(
   return {
     models,
     choices: choicesWithOptions,
-    model: modelRef(choice(selection)),
+    startingModel,
     compaction: {
       modelOverrides: ollama?.modelOverrides ?? {},
     },

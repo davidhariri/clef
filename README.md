@@ -7,6 +7,19 @@ Clef runs your personal agents on your own server. The server runs on a Mac or L
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the system design.
 
+## Run on a Mac without setup
+
+The Mac app includes the server. Open Clef, choose **On this Mac**, then sign in with ChatGPT or pick an Ollama model. You need a Mac with Apple silicon and macOS 26 or later.
+
+> [!WARNING]
+> Your agents can use your files and run commands as you. To keep them in a box, [run the server with Docker](#run-with-docker) instead.
+
+Your agents keep working after you quit Clef, while the Mac is awake. To stop them, right-click Clef in the Dock and choose **Quit and Stop Agents**.
+
+Everything is in `~/.config/clef/`. To run the same server without the app, open **Settings → Server** and copy the server keys, then choose **Quit and Stop Agents**. Start the server with those keys as [shown below](#run-locally). It works the same on a Linux computer if you copy the folder there.
+
+If something goes wrong, choose **Help → Save Logs**. The file has no messages or keys.
+
 ## Run locally
 
 Install [Bun](https://bun.com/docs/installation) 1.5.0. Run these commands from the repository root.
@@ -32,6 +45,8 @@ To offer additional models, set `CLEF_MODELS` to a comma-separated list in the s
 
 Use `bun run dev` to restart the server when source files change.
 
+To copy the server to a computer without this repository, run `bun run pack <folder>`. Copy that folder and start `bun <folder>/main.js`. The packed server runs on macOS and Linux.
+
 ## Run with Docker
 
 ```sh
@@ -50,7 +65,7 @@ The image gives your agents `git`, `gh`, `curl`, Python with `pip`, `jq`, `rg`, 
 
 ## Connect an iPhone, iPad, or Mac
 
-If you have a TestFlight invitation, install the official app. Otherwise, build Clef from `apps/apple/Clef.xcodeproj` in Xcode. For a custom build, select the same signing team for both targets. Choose a unique bundle ID for Clef and append `.previews` to that ID for the Previews extension. To send notifications from a custom build, [configure your own relay](#push-relay-on-railway). Run Clef on iOS 18, iPadOS 18, or macOS 26 or later. In Xcode, choose **My Mac** as the destination to build the Mac app. Use Xcode 27.1 or later for fold-aware layout on iPhone Duo.
+If you have a TestFlight invitation, install the official app. Otherwise, build Clef from `apps/apple/Clef.xcodeproj` in Xcode. For a custom build, select the same signing team for both targets. Choose a unique bundle ID for Clef and append `.previews` to that ID for the Previews extension. To send notifications from a custom build, [configure your own relay](#push-relay-on-railway). Run Clef on iOS 18, iPadOS 18, or macOS 26 or later. In Xcode, choose **My Mac** as the destination to build the Mac app. Run `bun install` first, because the build includes the server. Use Xcode 27.1 or later for fold-aware layout on iPhone Duo.
 
 Use a trusted HTTPS address that your device can reach. For example, with both devices on the same Tailscale network, run `tailscale serve --bg --https=8443 http://127.0.0.1:8787` on the server. Enter the resulting HTTPS address and the server's `CLEF_TOKEN` in Clef.
 

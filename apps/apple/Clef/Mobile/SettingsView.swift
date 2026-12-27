@@ -15,7 +15,7 @@ struct SettingsView: View {
                         NavigationLink("Secrets") { SecretSettings(connection: connection) }
                     }
 
-                    WebSettings(connection: connection)
+                    if !server.unreachable { WebSettings(connection: connection) }
                     NotificationSettings()
                 }
 

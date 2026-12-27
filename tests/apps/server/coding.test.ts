@@ -165,6 +165,43 @@ test("agents can discover, inspect and reuse a workspace script on request with 
   expect(JSON.parse(calls[5] ?? "").tools).toEqual(JSON.parse(calls[0] ?? "").tools);
 });
 
+test("agents learn where the user's files are only when the server is told", async () => {
+  const calls: string[] = [];
+  globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
+    calls.push(await new Request(input, init).text());
+    return response(
+      {
+        content: "Done",
+      },
+      "stop",
+    );
+  }, http);
+  const ask = async () => {
+    await request("/v1/conversations/1/messages", "POST", {
+      text: "Where are my files?",
+    });
+    await completed("/v1/conversations/1");
+    return JSON.parse(calls.at(-1) ?? "").messages[0].content;
+  };
+
+  expect(await ask()).not.toContain("The user's own files");
+  await server.close();
+
+  process.env.CLEF_USER_HOME = "/Users/example";
+  try {
+    server = await startServer({
+      dataDirectory: directory,
+      host: "127.0.0.1",
+      modelId: "ollama/example",
+      port: 0,
+      token,
+    });
+  } finally {
+    delete process.env.CLEF_USER_HOME;
+  }
+  expect(await ask()).toContain("Downloads, are in /Users/example.");
+});
+
 test("agents can edit files and run a shell with Clef-owned Pi configuration", async () => {
   const workspace = join(directory, "agents", "1", "workspace");
   const calls: Record<string, unknown>[] = [];

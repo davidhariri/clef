@@ -46,7 +46,7 @@ struct ChatView: View {
         }
         ToolbarItem(placement: .primaryAction) {
             Button("Agent Settings", systemImage: "info.circle", action: openAgentSettings)
-                .disabled(chat.agent == nil)
+                .disabled(chat.agent == nil || chat.server.unreachable)
         }
     }
 
@@ -60,7 +60,7 @@ struct ChatView: View {
                         Text(verbatim: agent.id).font(.subheadline).foregroundStyle(.secondary).fixedSize()
                     }
                 }
-                if let label = chat.activeWork?.label {
+                if let label = chat.status {
                     Text(label).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
@@ -126,7 +126,7 @@ struct ChatView: View {
                     }
                 }
 
-                if let label = chat.activeWork?.label {
+                if let label = chat.status {
                     Text(label)
                         .font(.caption)
                         .lineLimit(1)
@@ -136,9 +136,9 @@ struct ChatView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(chat.agent == nil)
+        .disabled(chat.agent == nil || chat.server.unreachable)
         .accessibilityLabel("\(chat.agentName)\(chat.agent.map { " #\($0.id)" } ?? ""), agent settings")
-        .accessibilityValue(chat.activeWork?.label ?? "")
+        .accessibilityValue(chat.status ?? "")
         .accessibilityAddTraits(.isHeader)
         .padding(.horizontal, 30)
         .overlay(alignment: .trailing) { activity.frame(width: 22) }
@@ -154,7 +154,7 @@ struct ChatView: View {
         if chat.server.paused {
             Color.clear.frame(height: chat.motion.height)
         } else {
-            MessageComposer(draft: chat.draft, api: chat.api, agents: chat.server.agents.filter { $0.id != chat.agentID },
+            MessageComposer(draft: chat.draft, api: chat.api, waiting: chat.server.unreachable, agents: chat.server.agents.filter { $0.id != chat.agentID },
                             tint: chat.tint, motion: $chat.motion)
                 .id(ObjectIdentifier(chat.draft))
                 .frame(maxWidth: readingWidth, alignment: .leading)

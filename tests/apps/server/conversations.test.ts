@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -1776,8 +1776,9 @@ test("resumed work cannot contact a revoked OpenAI model even if another OpenAI 
     expect(stub.calls).toHaveLength(1);
   }));
 
-test("an OpenAI authentication error cannot return or persist the provider key", () =>
+test("an OpenAI authentication error cannot return, log or persist the provider key", () =>
   withTestKey(async () => {
+    const warnings = spyOn(console, "warn").mockImplementation(() => {});
     globalThis.fetch = mockOllama(
       async () =>
         Response.json(
@@ -1802,6 +1803,11 @@ test("an OpenAI authentication error cannot return or persist the provider key",
     expect(chat.messages[1].state).toBe("error");
     expect(JSON.stringify(chat)).not.toContain(process.env.OPENAI_API_KEY);
     expect(JSON.stringify(await snapshot(id, "?nerd=1"))).not.toContain(process.env.OPENAI_API_KEY);
+    const logged = warnings.mock.calls.flat();
+    warnings.mockRestore();
+    expect(logged).toEqual([
+      expect.stringMatching(/ warn Reply failed with openai\/\S+: 401$/),
+    ]);
     await server.close();
     expect(
       (await readFile(join(directory, "conversations.sqlite"))).includes(

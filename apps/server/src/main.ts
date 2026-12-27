@@ -1,10 +1,12 @@
+import manifest from "../package.json" with { type: "json" };
 import { loadConfig } from "./config.ts";
+import { logInfo } from "./log/index.ts";
 import { startServer } from "./server.ts";
 
 process.umask(0o077);
 const server = await startServer(loadConfig());
 
-process.stdout.write(`Clef server listening at ${server.url.toString()}\n`);
+logInfo(`Clef ${manifest.version} listening at ${server.url.toString()}`);
 
 let closing = false;
 
@@ -19,6 +21,7 @@ for (const signal of [
 
     closing = true;
     await server.close();
+    logInfo("Clef stopped");
     process.exitCode = 0;
   });
 }

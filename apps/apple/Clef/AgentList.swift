@@ -57,7 +57,7 @@ struct AgentList: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("New Agent", systemImage: newAgentIcon, action: editor.create)
-                    .disabled(server.saving || server.agents.isEmpty)
+                    .disabled(server.saving || server.agents.isEmpty || server.readOnly)
             }
         }
         .task(id: refreshID) {
@@ -179,10 +179,12 @@ struct AgentList: View {
 
     private func renameButton(_ agent: Conversation) -> some View {
         Button("Rename…", systemImage: "pencil") { editor.rename(agent) }
+            .disabled(server.readOnly)
     }
 
     private func deleteButton(_ agent: Conversation) -> some View {
         Button("Delete…", systemImage: "trash", role: .destructive) { editor.deleting = agent }
+            .disabled(server.readOnly)
     }
 
     private func load() async {

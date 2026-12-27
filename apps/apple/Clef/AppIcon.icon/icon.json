@@ -1,0 +1,30 @@
+{
+  "fill": {
+    "linear-gradient": [
+      "extended-srgb:1.0000,0.5600,0.2600,1.0",
+      "extended-srgb:0.9300,0.2700,0.2200,1.0"
+    ]
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "image-name": "house.svg",
+          "name": "house",
+          "glass": true
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.35
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}

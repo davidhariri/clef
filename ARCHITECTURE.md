@@ -45,7 +45,7 @@ flowchart LR
 
 There are three running parts:
 
-1. **Clef server** runs on the user's Mac or Linux computer.
+1. **Clef server** runs on the user's Mac or Linux computer. The Mac app includes a copy of it.
 2. **Apple app** connects directly to the user's server.
 3. **Push relay** sends alerts through APNs.
 
@@ -78,7 +78,7 @@ Before Pi prepares an Ollama request, the server prepares the model in the conve
 
 Pi owns compaction. The server supplies the active limit and per-model compaction settings. For Ollama, the reply reserve and background margin are each one eighth of the context, capped at 16,384 and 32,768 tokens. Pi retains one quarter of the context, capped at 20,000 tokens. Cloud models retain Pi's defaults. Pi applies a background summary at a request boundary. It can block a reply if the context reaches the blocking threshold first. Compaction changes no Clef instructions or tool definitions. Nerd Mode displays active compaction and applied summaries.
 
-It supports macOS and Linux. It runs with Bun, either directly as the current user or in a Docker container. It binds to loopback by default. Remote access uses HTTPS through Tailscale Serve or another reverse proxy.
+It supports macOS and Linux. It runs with Bun, either directly as the current user or in a Docker container. On a Mac, the Mac app can also run it. All of these use the same source code and the same data directory format. The server does not depend on the Mac app. It binds to loopback by default. Remote access uses HTTPS through Tailscale Serve or another reverse proxy.
 
 The server owns:
 
@@ -95,7 +95,7 @@ The server does not depend on Clef-operated hosting. The server owner selects lo
 
 ## Apple app
 
-The Apple app is a thin client. It owns no agent loop and no canonical conversation database.
+The Apple app is a thin client. It owns no agent loop and no canonical conversation database. The Mac app can start the included server, but it uses that server only through the public API.
 
 One SwiftUI app target supports iPhone, iPhone Duo, iPad, and Mac. The Mac app is a native macOS app. It is not a Catalyst app. All platforms share the views and the state. The `Mobile` and `Mac` directories contain the parts that only one platform uses.
 
@@ -105,11 +105,11 @@ A separate notification service extension decrypts reply previews. The system pl
 
 Apple does not supply App Attest on a Mac. Thus, the Mac app does not register for push notifications. While it is open, it checks the agent list and shows a local alert for a new reply. It shows no alerts after the user quits the app.
 
-After a successful connection, the app saves a separate copy in iCloud Keychain if available. A new installation can copy this connection to its own Keychain item. A change to the shared copy does not change an existing installation.
+After a successful connection to a remote server, the app saves a separate copy in iCloud Keychain if available. A new installation can copy this connection to its own Keychain item. A change to the shared copy does not change an existing installation.
 
 On iPhone and iPad, open Settings from the agent list and Agent Settings from the conversation title. On a Mac, open Settings from the app menu and Agent Settings from the toolbar. Settings shows the server address and connection status. It masks the saved token. Disconnect stops chat updates on this device and requests removal of its notification subscription. The device stays disconnected after restart. Reconnect checks the saved connection before the app resumes chat updates.
 
-The app lists agents and shows the selected conversation. The agent avatar, outgoing messages, and the send button use the agent color. The app uses system colors for other controls. It keeps the last messages of up to five recent chats in memory. It shows them at once when the user returns, and then replaces them with the server snapshot. It keeps drafts separate for each agent. It sends text and receives snapshots while the app is active. The navigation bar shows the connection status. By default, the transcript shows messages and a three-dot bubble while Clef prepares a reply. It does not show partial text.
+The app lists agents and shows the selected conversation. The agent avatar, outgoing messages, and the send button use the agent color. The app uses system colors for other controls. It keeps the last messages of up to five recent chats in memory. It shows them at once when the user returns, and then replaces them with the server snapshot. It keeps drafts separate for each agent. It sends text and receives snapshots while the app is active. The navigation bar shows the connection status. If the server is unavailable for three seconds, the app becomes read-only until it reconnects. The user can read chats that are in memory and write a draft, but cannot send messages or change agents. By default, the transcript shows messages and a three-dot bubble while Clef prepares a reply. It does not show partial text.
 
 The app keeps a local copy of the Nerd Mode preference in UserDefaults. It sends only explicit user changes to the iCloud key-value store. When the app becomes active, it checks for changes. It also receives updates while it runs. The store does not contain credentials, agent settings, or server permissions.
 
@@ -122,6 +122,31 @@ The final usage row can include `turnLatencyMs`. The server measures the time fr
 The Internet access switch in Settings controls web search, page reading, pictures, link card photos, and site icons for all agents on the server. The app requests notification permission after the first accepted message. Settings shows the permission on this device and links to iOS Settings. Cancellation from the app is planned.
 
 When the app reconnects, it requests a complete server snapshot. It does not try to repair state from a partial local transcript.
+
+### Included server
+
+```mermaid
+flowchart LR
+    app["Clef for Mac"] -->|"Registers"| launchd["macOS launchd"]
+    launchd -->|"Starts and restarts"| server["Clef server"]
+    app <-->|"HTTP on 127.0.0.1"| server
+    server --> data["~/.config/clef"]
+    server --> logs["~/Library/Logs/Clef"]
+```
+
+The app bundle contains the packed server and a pinned Bun runtime. The build signs the runtime. The included server needs a Mac with Apple silicon.
+
+The app registers a launch agent with `SMAppService`. macOS shows it in Login Items & Extensions. The launch agent starts the app executable with `--serve`. This process reads the client token and the provider key from Keychain. Then it replaces itself with the server. The app creates these keys during setup. They stay on the device and do not sync. The settings show a control to copy them, so that the user can move the data directory to a different computer.
+
+Quit closes only the app. The server continues to run. **Quit and Stop Agents** in the app menu and in the Dock menu also stops the server. If the user turns off **Keep agents working when Clef is closed**, Quit stops the server too. The app registers the launch agent again after an app update.
+
+The included server uses the data directory `~/.config/clef`. A server without the app uses the same directory. During setup, the app writes `CLEF_PORT` and `CLEF_MODEL` to `config.env`.
+
+### Logs
+
+The server writes one line with a time for each start, stop, failed request, failed reply, and failed background task. It writes these lines to standard output and standard error. A line contains the error type or the HTTP status. It does not contain messages, keys, or the text of provider errors. Docker and systemd collect this output. The Mac app sends it to `~/Library/Logs/Clef/server.log`, and keeps one previous file.
+
+The Apple app writes connection and server events to the Apple unified log. On a Mac, **Help → Save Logs** puts both logs in one text file.
 
 ## Protocol
 
@@ -332,7 +357,8 @@ Each relay uses one APNs environment and app ID. It reuses an HTTP/2 connection 
 - A push handle expires and permits delivery to one installation. The handle alone cannot create a valid preview.
 - The relay never receives readable chat content.
 - The Apple app never receives the server's local administrator credential.
-- The server rejects remote plaintext HTTP.
+- The server rejects remote plaintext HTTP. The Mac app accepts plaintext HTTP only for `127.0.0.1`.
+- The Mac app does not use App Sandbox, because the included server gives agents the authority of the Mac user. To isolate agents, run the server in Docker.
 - The server always provides local file and Bash tools. It does not pass the server process environment to Bash. This prevents accidental inheritance of the client token and provider keys, but it is not an operating-system sandbox.
 - The server denies Internet tools by default. An authenticated client can read or change the `internet` Boolean at `/v1/permissions`. A session document stores this permission. An upgrade keeps Internet access on only if both previous permissions were on.
 - The model receives the current Internet permission. When Internet access is on, Pi Codemode makes `tools.search` and `tools.read` available. When a client turns access off, the server stops active web tasks and removes the `codemode` tool.

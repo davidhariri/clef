@@ -105,7 +105,7 @@ export type ConversationOptions = {
 };
 
 export async function openConversations(options: ConversationOptions): Promise<Conversations> {
-  const { models, model, choices, prepare, compaction } = selectModels(
+  const { models, startingModel, choices, prepare, compaction } = selectModels(
     options.modelId,
     options.additionalModelIds,
     options.providers,
@@ -144,10 +144,10 @@ export async function openConversations(options: ConversationOptions): Promise<C
     },
     BACKGROUND_CONTEXT,
   );
-  const agent = {
-    model,
+  const agent = () => ({
+    model: startingModel(),
     instructions,
-  };
+  });
   registry.install(privateInputExtension(harness));
   const files = instructionFiles(options.dataDirectory);
   const catalog = await openCatalog(harness, agent, files, choices, models).catch(
@@ -181,7 +181,7 @@ export async function openConversations(options: ConversationOptions): Promise<C
       await conversation.configure(
         {
           instructions,
-          model: current.model ?? model,
+          model: current.model ?? startingModel(),
         },
         BACKGROUND_CONTEXT,
       );

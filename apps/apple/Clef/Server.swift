@@ -12,6 +12,7 @@ final class Server {
     private(set) var reachable = false
     private(set) var error: ChatError?
     private(set) var saving = false
+    private(set) var retries = 0
     private var loadID: UUID?
     private var reached = false
     @ObservationIgnored private let chats = NSHashTable<ChatSession>.weakObjects()
@@ -20,6 +21,8 @@ final class Server {
         self.connection = connection
     }
 
+    var readOnly: Bool { paused || unreachable }
+    var unreachable: Bool { !paused && error == .unavailable }
     var loading: Bool { loadID != nil && agents.isEmpty }
 
     var status: String {
@@ -83,7 +86,16 @@ final class Server {
         }
     }
 
+    func retry() {
+        retries += 1
+    }
+
     func report(_ error: ChatError?, reachable: Bool) {
+        if let error, error != self.error {
+            Log.connection.error("Connection failed: \(error.localizedDescription, privacy: .public)")
+        } else if reachable, !self.reachable {
+            Log.connection.notice("Connected")
+        }
         self.error = error
         self.reachable = reachable
         if reachable { reached = true }

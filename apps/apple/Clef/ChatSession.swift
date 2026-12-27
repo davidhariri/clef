@@ -6,6 +6,7 @@ final class ChatSession {
         let agent: String?
         let active: Bool
         let nerdMode: Bool
+        let retries: Int
     }
 
     struct BackgroundWork {
@@ -51,6 +52,7 @@ final class ChatSession {
     var agent: Conversation? { server.agent(agentID) }
     var agentName: String { agent?.name ?? "Clef" }
     var tint: ChatTint { agent?.tint ?? .blue }
+    var status: String? { server.unreachable ? "Can’t reach server" : activeWork?.label }
     var activeWork: BackgroundWork? { api == nil ? nil : backgroundWork }
 
     var lastMessageID: String? {
@@ -107,7 +109,8 @@ final class ChatSession {
         api = nil
         guard stream.active else { return }
 
-        server.report(nil, reachable: false)
+        server.report(server.unreachable ? .unavailable : nil, reachable: false)
+        var lost = ContinuousClock.now
         var missing = agentID == nil
         var delay = 1
 
@@ -124,6 +127,7 @@ final class ChatSession {
                           Preferences.shared.nerdMode == stream.nerdMode else { return }
 
                     delay = 1
+                    lost = .now
                     receive(snapshot, from: client)
                 }
             } catch ChatError.missingChat {
@@ -135,7 +139,9 @@ final class ChatSession {
 
                 api = nil
                 missing = agentID == nil
-                server.report(error as? ChatError ?? .unavailable, reachable: false)
+                let failure = error as? ChatError ?? .unavailable
+                let brief = failure == .unavailable && !server.unreachable && lost.duration(to: .now) < .seconds(3)
+                server.report(brief ? nil : failure, reachable: false)
                 try? await Task.sleep(for: .seconds(delay))
                 delay = min(delay * 2, 15)
             }

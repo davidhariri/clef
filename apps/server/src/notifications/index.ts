@@ -4,6 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { Harness, Submission, SubmissionId } from "@earendil-works/pi-durable";
 import { HttpError, readJson, sendEmpty } from "../http/index.ts";
+import { logWarning } from "../log/index.ts";
 import { encryptedPreview, type ReadPreview } from "./preview.ts";
 
 const relay = "https://push-relay-production-23060c6a.up.railway.app/v1/notifications";
@@ -133,7 +134,7 @@ export function notifications(
   }
 
   function report() {
-    if (!closed) console.warn("Reply notification unavailable");
+    if (!closed) logWarning("Reply notification unavailable");
   }
 
   function watchDelivery(submission: Submission, source: string | SubmissionId) {
