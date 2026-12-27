@@ -12,6 +12,18 @@ struct AgentReference: Decodable, Equatable, Sendable {
     }
 }
 
+struct AgentExchangeBubble: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .font(.subheadline)
+            .foregroundStyle(.primary)
+            .background {
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.45), lineWidth: 1)
+            }
+    }
+}
+
 struct ContactedAgent: View {
     let reference: AgentReference
     let agent: Conversation?
@@ -72,7 +84,8 @@ struct IncomingAgentMessage: View {
             Text(AttributedString.reply(text))
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
-                .background { shape.strokeBorder(Color(.separator), lineWidth: 1) }
+                .frame(minHeight: minimumReplyHeight)
+                .modifier(AgentExchangeBubble())
                 .contentShape(.contextMenuPreview, shape)
                 .contextMenu {
                     Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = text }

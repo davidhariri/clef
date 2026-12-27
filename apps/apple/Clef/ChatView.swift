@@ -790,7 +790,7 @@ struct MessageBody: View {
     }
 
     private func bubble(_ content: AttributedString, outgoing: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        let text = VStack(alignment: .leading, spacing: 4) {
             if !message.text.isEmpty {
                 Text(content)
             }
@@ -802,8 +802,16 @@ struct MessageBody: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .frame(minHeight: outgoing ? nil : minimumReplyHeight)
-        .foregroundStyle(outgoing ? tint.foreground : .primary)
-        .background(outgoing ? tint.color : Color(.systemGray6), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+
+        return Group {
+            if message.agent != nil {
+                text.modifier(AgentExchangeBubble())
+            } else {
+                text
+                    .foregroundStyle(outgoing ? tint.foreground : .primary)
+                    .background(outgoing ? tint.color : Color(.systemGray6), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            }
+        }
         .modifier(BubbleDestination(message: message, tint: tint, origin: origin))
         .accessibilityElement(children: .combine)
         .accessibilityLabel(outgoing ? "You" : agentName)
