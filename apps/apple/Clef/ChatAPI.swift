@@ -36,6 +36,7 @@ struct Snapshot: Decodable, Equatable, Sendable {
         var rich: RichReply? = nil
         var routineId: UUID? = nil
         var secretRequest: SecretRequest? = nil
+        var connection: ConnectionOffer? = nil
         var error: String? = nil
         var agent: AgentReference? = nil
         var setting: String? = nil
@@ -45,6 +46,7 @@ struct Snapshot: Decodable, Equatable, Sendable {
         var isChat: Bool { role == "user" || role == "assistant" }
         var isRoutine: Bool { role == "routine" }
         var isSetting: Bool { role == "setting" }
+        var isConnectionChange: Bool { isSetting && ["connect", "disconnect", "rename"].contains(setting) }
         var isIncoming: Bool { isChat || role == "fromAgent" }
         var isAlwaysShown: Bool { isIncoming || isRoutine || isSetting || role == "toAgent" }
 
@@ -263,6 +265,48 @@ struct ChatAPI: Sendable, Identifiable {
         }
 
         return try JSONDecoder().decode(List.self, from: data).secrets
+    }
+
+    static func connections(_ connection: Connection) async throws -> [AgentConnection] {
+        struct List: Decodable { let connections: [AgentConnection] }
+
+        let data = try await connectionData(connection, path: "v1/connections")
+        return try JSONDecoder().decode(List.self, from: data).connections
+    }
+
+    @discardableResult
+    static func changeConnection(_ connection: Connection, _ change: ConnectionChange) async throws -> AgentConnection? {
+        let data = try await connectionData(connection, path: change.path, change: change)
+        if case .remove = change { return nil }
+        return try JSONDecoder().decode(AgentConnection.self, from: data)
+    }
+
+    static func connectionIcon(_ connection: Connection, id: UUID) async throws -> CGImage? {
+        let path = "v1/connections/\(id.uuidString.lowercased())/icon"
+        let (data, response) = try await session.data(for: request(connection, path: path))
+        if [404, 502].contains((response as? HTTPURLResponse)?.statusCode) { return nil }
+        try check(response, expected: 200)
+        return try? await AttachmentProcessor.shared.icon(data)
+    }
+
+    private static func connectionData(
+        _ connection: Connection, path: String, change: ConnectionChange? = nil
+    ) async throws -> Data {
+        struct Failure: Decodable { let error: ConnectionError }
+
+        var request = request(connection, path: path)
+        request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
+        if let change {
+            request.timeoutInterval = 60
+            try change.apply(to: &request)
+        }
+
+        let (data, response) = try await session.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode
+        if status != 200, let failure = try? JSONDecoder().decode(Failure.self, from: data) { throw failure.error }
+        if status == 404 || status == 405 { throw ConnectionError.unsupported }
+        try check(response, expected: 200)
+        return data
     }
 
     static func openAIProvider(_ connection: Connection, disconnect: Bool = false) async throws -> OpenAIProvider {

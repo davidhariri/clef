@@ -1,0 +1,332 @@
+import { randomUUID } from "node:crypto";
+import { type CallToolResult, McpHttpError } from "@earendil-works/pi-mcp";
+import { HttpError } from "../http/index.ts";
+import type { SecretStore } from "../secrets/index.ts";
+import { connectionClients, needsSignIn } from "./client.ts";
+import { searchDirectory, siteIn, usualAddresses } from "./directory.ts";
+import type { ConnectionOffer } from "./input.ts";
+import { connectionSignIn } from "./sign-in.ts";
+import { type ConnectionStatus, connectionStore, type SavedConnection } from "./store.ts";
+
+export type Endpoint = {
+  url: string;
+  headers?: Record<string, string>;
+};
+
+export type ConnectionOptions = {
+  directory: string;
+  secrets: Pick<SecretStore, "forCommand" | "vault">;
+  internet: () => AbortSignal;
+};
+
+const askTimeout = 6000;
+
+const unsaved = {
+  headers: {},
+  addedBy: undefined,
+  status: "ready",
+  canSignIn: false,
+  signedIn: false,
+} satisfies Partial<SavedConnection>;
+
+function serviceMessage(body: string) {
+  try {
+    const message: unknown = JSON.parse(body).error.message;
+    return typeof message === "string" ? message : undefined;
+  } catch {
+    return;
+  }
+}
+
+function unreachable(error: unknown) {
+  const reason = error instanceof Error ? error.message.slice(0, 200) : "";
+  return new HttpError(
+    502,
+    "connection_failed",
+    `Could not connect. Check that this is the address of a remote MCP server. ${reason}`.trim(),
+  );
+}
+
+export function openConnections({ directory, secrets, internet }: ConnectionOptions) {
+  const store = connectionStore(directory, secrets.vault);
+  const signIn = connectionSignIn(store);
+  const clients = connectionClients(signIn, ({ headers }) => resolveHeaders(headers));
+
+  function resolveHeaders(headers: Record<string, string>) {
+    return Object.fromEntries(
+      Object.entries(headers).map(([name, template]) => {
+        const values = secrets.forCommand(template);
+        const value = template.replace(/\$\{?(\w+)\}?/g, (_, variable: string) => {
+          const secret = values[variable];
+          if (secret === undefined)
+            throw new HttpError(400, "missing_secret", `There is no saved secret ${variable}`);
+          return secret.trim();
+        });
+        return [
+          name,
+          value,
+        ];
+      }),
+    );
+  }
+
+  function required(id: string) {
+    const connection = store.find(id);
+    if (!connection)
+      throw new HttpError(404, "connection_not_found", "Reload the connections and try again");
+    return connection;
+  }
+
+  function named(name = "") {
+    const connections = store.list();
+    const connection = connections.find((item) => item.name.toLowerCase() === name.toLowerCase());
+    if (connection) return connection;
+    throw new HttpError(
+      404,
+      "connection_not_found",
+      connections.length
+        ? `No connection has that name. Connected: ${connections.map((item) => item.name).join(", ")}`
+        : "Nothing is connected yet",
+    );
+  }
+
+  function saved(offer: ConnectionOffer): ConnectionOffer {
+    const connections = store.list();
+    const host = new URL(offer.url).host;
+    const match =
+      connections.find(({ name }) => name.toLowerCase() === offer.name.toLowerCase()) ??
+      (offer.signIn && connections.find(({ url }) => new URL(url).host === host));
+    return match
+      ? {
+          ...offer,
+          name: match.name,
+          url: match.url,
+        }
+      : offer;
+  }
+
+  async function ask(url: string) {
+    const connection: SavedConnection = {
+      ...unsaved,
+      id: randomUUID(),
+      name: url,
+      url,
+    };
+    try {
+      await Promise.race([
+        clients.probe(connection),
+        Bun.sleep(askTimeout).then(() => {
+          throw new Error("No answer");
+        }),
+      ]);
+      return {
+        url,
+        works: true,
+      };
+    } catch (error) {
+      if (needsSignIn(error))
+        return {
+          url,
+          works: true,
+          needsSignIn: true,
+        };
+      const says = error instanceof McpHttpError && serviceMessage(error.body);
+      return says
+        ? {
+            url,
+            says: says.slice(0, 300),
+          }
+        : undefined;
+    }
+  }
+
+  async function check(connection: SavedConnection): Promise<{
+    status: ConnectionStatus;
+    canSignIn: boolean;
+  }> {
+    internet();
+    const usesKey = Object.keys(connection.headers).length > 0;
+    let status: ConnectionStatus = "ready";
+    try {
+      await clients.probe(connection);
+    } catch (error) {
+      if (error instanceof HttpError) throw error;
+      if (!needsSignIn(error)) throw unreachable(error);
+      status = "signIn";
+    }
+
+    const canSignIn = !usesKey && (await signIn.supported(connection));
+    if (status === "signIn" && !canSignIn)
+      throw new HttpError(
+        502,
+        "key_required",
+        usesKey
+          ? "The service did not accept this key"
+          : "This service needs a key. Save it as a secret and pass a header that names its variable.",
+      );
+    return {
+      status,
+      canSignIn,
+    };
+  }
+
+  async function used<T>(connection: SavedConnection, work: () => Promise<T>): Promise<T> {
+    try {
+      const result = await work();
+      if (connection.status !== "ready") store.setStatus(connection.id, "ready");
+      return result;
+    } catch (error) {
+      if (!needsSignIn(error)) throw error;
+
+      store.setStatus(connection.id, connection.canSignIn ? "signIn" : "error");
+      throw new HttpError(
+        401,
+        "sign_in_required",
+        connection.canSignIn
+          ? `${connection.name} needs the user to sign in. Offer connection in send_message with its name and url and signIn true.`
+          : `${connection.name} no longer accepts its key.`,
+      );
+    }
+  }
+
+  function at(url: string) {
+    return store.list().find((connection) => connection.url === url);
+  }
+
+  return {
+    list: store.list,
+    required,
+    named,
+    saved,
+    async add({ url, headers = {} }: Endpoint, name: string, addedBy?: string) {
+      const existing = at(url);
+      if (existing) return existing;
+
+      store.checkName(name);
+      const connection: SavedConnection = {
+        ...unsaved,
+        id: randomUUID(),
+        name,
+        url,
+        headers,
+        addedBy,
+      };
+      store.add({
+        ...connection,
+        ...(await check(connection)),
+      });
+      return required(connection.id);
+    },
+    async change(id: string, name: string | undefined, endpoint?: Endpoint) {
+      const connection = required(id);
+      if (name !== undefined) store.checkName(name, id);
+      if (endpoint) {
+        const { url, headers = {} } = endpoint;
+        if (at(url) && url !== connection.url)
+          throw new HttpError(409, "duplicate_connection", "This address is already connected");
+        const next = {
+          url,
+          headers,
+        };
+        const checked = await check({
+          ...connection,
+          ...next,
+          id: randomUUID(),
+        });
+        clients.drop(id);
+        signIn.forget(id);
+        store.setEndpoint(id, {
+          ...next,
+          ...checked,
+        });
+      }
+      if (name !== undefined) store.rename(id, name);
+      return required(id);
+    },
+    remove(id: string) {
+      required(id);
+      clients.drop(id);
+      signIn.forget(id);
+      store.remove(id);
+    },
+    async startSignIn(id: string) {
+      const connection = required(id);
+      internet();
+      await clients.probe(connection).catch(() => undefined);
+      const url = await signIn.start(connection);
+      if (!url) {
+        clients.drop(id);
+        store.setStatus(id, "ready");
+      }
+      return url;
+    },
+    async finishSignIn(id: string, callback: string) {
+      const connection = required(id);
+      internet();
+      await signIn.finish(connection, callback);
+      clients.drop(id);
+      try {
+        await clients.probe(connection);
+        store.setStatus(id, "ready");
+      } catch (error) {
+        store.setStatus(id, needsSignIn(error) ? "signIn" : "error");
+      }
+      return required(id);
+    },
+    async signOut(id: string) {
+      const connection = required(id);
+      clients.drop(id);
+      signIn.forget(id);
+      store.clearCredentials(id);
+      const { status } = await check(connection).catch(() => ({
+        status: "signIn" as const,
+      }));
+      store.setStatus(id, status);
+      return required(id);
+    },
+    async search(query: string) {
+      const permission = internet();
+      const site = siteIn(query);
+      const word = site?.replace(/^(?:www|mcp)\./, "").split(".")[0];
+      const [listed, answers] = await Promise.all([
+        searchDirectory(word ?? query, permission).catch(() => undefined),
+        Promise.all((site ? usualAddresses(site) : []).map(ask)),
+      ]);
+      return {
+        ownSite: answers.flatMap((answer) => answer ?? []),
+        directory: listed,
+      };
+    },
+    describe(connection: SavedConnection) {
+      internet();
+      return used(connection, () => clients.describe(connection));
+    },
+    call(
+      connection: SavedConnection,
+      tool: string,
+      input: Record<string, unknown>,
+      signal?: AbortSignal,
+    ): Promise<CallToolResult> {
+      const allowed = internet();
+      return used(connection, () =>
+        clients.call(
+          connection,
+          tool,
+          input,
+          signal
+            ? AbortSignal.any([
+                allowed,
+                signal,
+              ])
+            : allowed,
+        ),
+      );
+    },
+    close() {
+      clients.close();
+      store.close();
+    },
+  };
+}
+
+export type ConnectionManager = ReturnType<typeof openConnections>;

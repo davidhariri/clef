@@ -792,6 +792,8 @@ test("a greeting starts a timed turn and blocks unsolicited tool calls even with
     "bash",
     "update_settings",
     "codemode",
+    "use_connection",
+    "manage_connections",
     "helper",
     "list_agents",
     "message_agent",

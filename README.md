@@ -91,7 +91,7 @@ Swipe right on a message to reply. Tap a quote to go back to the original. Press
 
 While working, an agent can send updates, links or a private form, or ask a question with choices. The typing dots stay below the latest update. You can answer while the agent works on other steps. If you send a choice by itself, Clef quotes the question so the agent knows which one you answered. Only the final reply triggers a push notification.
 
-Agents can show a picture or a moving GIF from the web when Internet access is on. The server downloads it once and keeps it with the chat. Tap it to open it full screen, share the original, or visit the site it came from.
+Agents can show a picture or a moving GIF from the web when Internet access is on. The server downloads it once and keeps it with the chat. Tap it to open it full screen, share the original, or visit the site it came from. Touch and hold any picture, or right-click it on a Mac, to copy, save, or share it.
 
 Links in an answer are underlined. To see them all, tap the row of site icons at the bottom of the message.
 
@@ -155,6 +155,16 @@ With an OpenAI API key and an OpenAI chat model configured, add `gpt-image-2.6-f
 Set `CLEF_PROVIDER_KEY` as described above. In **Settings → Secrets**, enter a collection name, secret name, and value. An agent can offer a private form when a task calls for a secret, or you can ask for one. Tap **Add** on the card under its message and enter the value in the private form, never in chat. This form cannot replace an existing value. The requesting agent can check whether you saved that entry through its form. Connected devices can list names, replace values, and delete entries, but cannot see values. Keep the originals in a password manager.
 
 Agents can use every saved secret in their commands and check scripts. The variable is the collection and the name in capitals: `GitHub` and `Token` become `$GITHUB_TOKEN`. A command gets only the secrets it names, and Clef replaces their values with `[secret]` in its output. This prevents accidents, not misuse: a command can still save, change, or send a value it receives. Save only keys that you trust your agents with, and prefer keys with limited access. If two secrets have the same variable, neither is available until you delete one. You can save it again under another name.
+
+### Connections
+
+Ask an agent to connect a service, such as “Connect Linear”. It finds the address, connects, and uses the service at once. An agent can also suggest a service. Nothing connects until you tap the button on its card. If the service needs an account, sign in on the service’s own page. Your agents never see your password.
+
+All agents share the connections. **Settings → Connections** lists them. You can add, rename, sign out of, or remove a connection there, or ask an agent to do it. Agents change connections only when you ask directly.
+
+Connections need Internet access. Signing in needs `CLEF_PROVIDER_KEY`, as described above. For a service that uses a key, save the key in **Settings → Secrets** first. Clef works with remote MCP servers. It does not start MCP servers that run as local programs.
+
+Agents must show you the item and the total, and wait for your yes, before they buy anything. Clef also holds back the first call to a tool whose name looks like a purchase. A service can give such a tool an unclear name, so connect only services that you trust.
 
 ### Custom instructions
 
@@ -251,4 +261,5 @@ Every request requires `Authorization: Bearer <token>`. Check the server with `G
 17. When settings include `imageModel`, `POST /v1/conversations/:id/images` accepts a UUID `Idempotency-Key`, `prompt`, `model` equal to that ID, and `confirmCost: true`. The response is one JPEG.
 18. To load a saved link card’s photo, show the host from `imageUrl` and wait for a tap. Send `POST /v1/conversations/:id/messages/:entryId/photos/:index` with that host in `X-Clef-Photo-Host`, the zero-based link index, and no body. Internet access must be on.
 19. When a message includes `picture`, get its bytes from `GET /v1/conversations/:id/messages/:entryId/picture`. The `picture` object has the media `type`, `width`, `height`, and `source` address. This works when Internet access is off. For a site that the message links to, get its icon from `GET /v1/conversations/:id/messages/:entryId/icons/:host`. The response is PNG or ICO. This needs Internet access.
-20. In a snapshot, a `setting` row shows a change that the agent made to itself. `setting` is `color`, `thinking`, `remember`, or `forget`, and `text` is the new value.
+20. In a snapshot, a `setting` row shows a change that the agent made to itself. `setting` is `color`, `thinking`, `remember`, or `forget`, and `text` is the new value. For a change to a connection, `setting` is `connect`, `disconnect`, or `rename`.
+21. `GET /v1/connections` lists connections without credentials. `POST` accepts `name` and `url`. To let an agent carry on after a tap on its card, include `agent` (its ID). Use `PATCH /v1/connections/:uuid` with `name` or `url`, and `DELETE` to remove it. To sign in, send `POST` to `…/:uuid/sign-in`, open `signInUrl` in a browser session that catches the `clef` scheme, and send the result as `callback` with `PUT`. Use `DELETE` on the same path to sign out. `GET …/:uuid/icon` returns the site icon.

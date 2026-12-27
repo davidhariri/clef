@@ -36,7 +36,13 @@ struct MessageActions: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.layoutDirection) private var direction
     @State private var reacting = false
-    @State private var failed = false
+    @State private var failure: Failure?
+    @State private var sharing: [URL]?
+
+    private struct Failure {
+        let title: String
+        var detail = ""
+    }
 
     private var outgoing: Bool { message.role == "user" }
     private var canReact: Bool { api != nil && !pending && !reacting }
@@ -55,6 +61,11 @@ struct MessageActions: ViewModifier {
             .accessibilityActions {
                 if !pending { Button("Reply", action: reply) }
                 if !message.text.isEmpty { Button("Copy", action: copy) }
+                if !pictures.isEmpty {
+                    Button(copyPictures, action: copyImages)
+                    Button(savePictures, action: saveImages)
+                    Button("Share…", action: shareImages)
+                }
                 if canReact {
                     ForEach(Reactions.quick, id: \.self) { emoji in
                         Button(Reactions.label(emoji, selected: message.reaction)) {
@@ -87,8 +98,15 @@ struct MessageActions: ViewModifier {
             #if os(iOS)
             .modifier(SwipeToReply(shift: outgoing && message.reaction != nil ? -targetSize : 0, enabled: !pending, reply: reply))
             #endif
-            .alert("Couldn’t update reaction", isPresented: $failed) {
+            .background {
+                if let sharing { ShareSheet(files: sharing) { self.sharing = nil }.accessibilityHidden(true) }
+            }
+            .alert(failure?.title ?? "", isPresented: Binding(
+                get: { failure != nil }, set: { if !$0 { failure = nil } }
+            )) {
                 Button("OK", role: .cancel) {}
+            } message: {
+                Text(failure?.detail ?? "")
             }
     }
 
@@ -136,10 +154,55 @@ struct MessageActions: ViewModifier {
 
         if !pending { Button("Reply", systemImage: "arrowshape.turn.up.left", action: reply) }
         if !message.text.isEmpty { Button("Copy", systemImage: "doc.on.doc", action: copy) }
+        if !pictures.isEmpty {
+            Button(copyPictures, systemImage: message.text.isEmpty ? "doc.on.doc" : "photo.on.rectangle", action: copyImages)
+            Button(savePictures, systemImage: "square.and.arrow.down", action: saveImages)
+            Button("Share…", systemImage: "square.and.arrow.up", action: shareImages)
+        }
     }
 
     private func copy() {
         Clipboard.copy(message.text)
+    }
+
+    private var pictures: [SharedPicture] {
+        MessagePictures(message: message, draft: draft, api: api).items
+    }
+
+    private var pictureNoun: String { pictures.count == 1 ? "Image" : "\(pictures.count) Images" }
+
+    private var copyPictures: String { message.text.isEmpty ? "Copy" : "Copy \(pictureNoun)" }
+
+    private var savePictures: String {
+        #if os(macOS)
+        "Save \(pictureNoun)…"
+        #else
+        "Save \(pictureNoun)"
+        #endif
+    }
+
+    private func copyImages() {
+        export("Couldn’t copy") { try await PictureExport.copy($0) }
+    }
+
+    private func saveImages() {
+        export("Couldn’t save") { try await PictureExport.save($0) }
+    }
+
+    private func shareImages() {
+        export("Couldn’t share") { sharing = try await PictureExport.files($0) }
+    }
+
+    private func export(_ title: String, action: @escaping @MainActor ([SharedPicture]) async throws -> Void) {
+        let pictures = pictures
+        Task {
+            do {
+                try await action(pictures)
+            } catch {
+                failure = Failure(title: title, detail: error is PictureError
+                                  ? error.localizedDescription : "Check your connection, then try again.")
+            }
+        }
     }
 
     private func reply() {
@@ -157,7 +220,7 @@ struct MessageActions: ViewModifier {
                 UISelectionFeedbackGenerator().selectionChanged()
                 #endif
             } catch {
-                failed = true
+                failure = Failure(title: "Couldn’t update reaction")
             }
         }
     }

@@ -151,10 +151,23 @@ function accessCatalog(path: string, key: Buffer, change?: Change) {
 
 export function secretStore(directory: string, providerKey?: string) {
   const path = join(directory, "secrets.sqlite");
-  const key =
-    providerKey && /^[a-f0-9]{64}$/i.test(providerKey)
-      ? Buffer.from(hkdfSync("sha256", Buffer.from(providerKey, "hex"), "", "clef.secrets.v1", 32))
+  const key = derivedKey("clef.secrets.v1");
+
+  function derivedKey(purpose: string) {
+    return providerKey && /^[a-f0-9]{64}$/i.test(providerKey)
+      ? Buffer.from(hkdfSync("sha256", Buffer.from(providerKey, "hex"), "", purpose, 32))
       : undefined;
+  }
+
+  function vault(purpose: string) {
+    const vaultKey = derivedKey(purpose);
+    return (
+      vaultKey && {
+        seal: (domain: string, text: string) => seal(vaultKey, domain, text),
+        open: (domain: string, data: Uint8Array) => unseal(vaultKey, domain, data),
+      }
+    );
+  }
 
   function entries(change?: Change) {
     if (!key) {
@@ -204,6 +217,7 @@ export function secretStore(directory: string, providerKey?: string) {
     savedFor: key ? savedFor : undefined,
     available: key ? available : undefined,
     forCommand,
+    vault,
     manage(change?: Change) {
       return entries(change).map(({ id, collection, name }) => ({
         id,

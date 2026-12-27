@@ -28,6 +28,13 @@ const messages: object[] = [
   question,
 ];
 const choices: object[] = [];
+const service = {
+  name: "Tasks",
+  url: "https://mcp.tasks.example/mcp",
+};
+const connections: object[] = [];
+const added: object[] = [];
+const pixel = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");
 const requests: (string | null)[] = [];
 const failure = Promise.withResolvers<void>();
 let responding = true;
@@ -64,6 +71,30 @@ const server = Bun.serve({
           "Content-Type": "text/event-stream",
         },
       });
+    }
+    if (path === "/v1/conversations/1/messages/10/picture")
+      return new Response(pixel, {
+        headers: {
+          "Content-Type": "image/gif",
+        },
+      });
+    if (path === "/v1/connections") {
+      if (request.method === "GET")
+        return Response.json({
+          connections,
+        });
+      added.push(await request.json());
+      const connection = {
+        ...service,
+        id: "11111111-1111-4111-8111-111111111111",
+        site: "tasks.example",
+        status: "ready",
+        canSignIn: false,
+        signedIn: false,
+        usesKey: false,
+      };
+      connections.push(connection);
+      return Response.json(connection);
     }
     if (request.method === "POST" && path === "/v1/conversations/1/messages") {
       const { text, replyTo } = await request.json();
@@ -283,6 +314,71 @@ async function checkUpdates(device: string) {
     await $`xcrun simctl io ${device} screenshot ${join(process.env.SCREENSHOTS, "form.png")}`;
 }
 
+async function checkConnection(device: string) {
+  const update = {
+    role: "assistant",
+    state: "complete",
+  };
+  messages.splice(
+    0,
+    messages.length,
+    {
+      ...update,
+      id: "9",
+      text: "I can look in your tasks.",
+      connection: {
+        ...service,
+        site: "tasks.example",
+        reason: "See what is late",
+      },
+    },
+    {
+      ...update,
+      id: "10",
+      text: "",
+      picture: {
+        type: "image/gif",
+        width: 400,
+        height: 400,
+        source: "https://pictures.example/one.gif",
+      },
+    },
+  );
+  responding = false;
+  publish();
+  await waitFor(device, "Connect Tasks");
+  await Bun.sleep(600);
+  const card = (await inspect(device))("Connect Tasks").frame;
+  assert.deepEqual(added, []);
+  await $`axe tap --udid ${device} --label 'Connect Tasks'`;
+  await waitFor(device, "Connected Tasks");
+  await Bun.sleep(600);
+  assert.deepEqual((await inspect(device))("Connected Tasks").frame, card);
+  assert.deepEqual(added, [
+    {
+      ...service,
+      agent: "1",
+      signIn: false,
+    },
+  ]);
+
+  await $`axe tap --udid ${device} --label 'Picture from pictures.example' --hold 0.8 --wait-timeout 5`;
+  await waitFor(device, "Share…");
+  const menu = await inspect(device);
+  const order = [
+    "Reply",
+    "Copy",
+    "Save Image",
+    "Share…",
+  ].map((label) => menu(label).frame.y);
+  assert.deepEqual(
+    order,
+    order.toSorted((a, b) => a - b),
+  );
+  await $`axe tap --udid ${device} --label 'Share…'`;
+  await waitFor(device, "Save Image");
+}
+
 async function check(device: string) {
   await $`axe tap --udid ${device} --label 'Test is typing' --wait-timeout 15`;
   messages.push(answer);
@@ -372,6 +468,8 @@ try {
   await $`xcrun simctl launch ${device} app.clef.ReactionProbe ${connection}`;
   await check(device);
   await checkUpdates(device);
+  await $`axe tap --udid ${device} --label Cancel --wait-timeout 5 --post-delay 0.9`;
+  await checkConnection(device);
 } finally {
   failure.resolve();
   server.stop(true);

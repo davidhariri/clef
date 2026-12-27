@@ -5,8 +5,8 @@
   --page: light-dark(#ffffff, #000000);
   --panel: light-dark(#f4f5f8, #151517);
   --line: light-dark(#d9dade, #333338);
-  --tint: #0561d4;
-  --link: light-dark(#0561d4, #5ea5ff);
+  --tint: #007893;
+  --link: light-dark(#007893, #4cc3dc);
 }
 
 * {
@@ -174,7 +174,7 @@ a:focus-visible {
   background: var(--panel);
   border-radius: 28px;
   display: grid;
-  grid-template-columns: 1fr minmax(120px, 0.8fr) 1.7fr;
+  grid-template-columns: 0.8fr 380px 1.3fr;
   margin-top: 48px;
   padding: 48px;
 }
@@ -200,21 +200,24 @@ a:focus-visible {
 }
 
 .road {
-  color: var(--link);
-  font-size: 15px;
-  font-weight: 600;
-  padding-bottom: 8px;
-  position: relative;
-  text-align: center;
-  transform: translateY(-50%);
+  align-items: center;
+  display: flex;
+  gap: 24px;
+  justify-content: center;
 }
 
+.road::before,
 .road::after {
-  border-bottom: 2px dashed currentcolor;
-  bottom: 0;
+  border-top: 2px dashed var(--soft);
   content: "";
-  inset-inline: 12px;
-  position: absolute;
+  flex: 1;
+  min-width: 16px;
+}
+
+.road img {
+  height: 48px;
+  max-width: none;
+  width: auto;
 }
 
 .inside {
@@ -346,6 +349,26 @@ footer nav {
   margin-top: 12px;
 }
 
+@media (max-width: 940px) {
+  .path {
+    grid-template-columns: 1fr;
+  }
+
+  .road {
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .road::before,
+  .road::after {
+    border-left: 2px dashed var(--soft);
+    border-top: 0;
+    flex: none;
+    height: 28px;
+    min-width: 0;
+  }
+}
+
 @media (max-width: 760px) {
   .hero {
     padding-top: 48px;
@@ -372,20 +395,7 @@ footer nav {
   }
 
   .path {
-    grid-template-columns: 1fr;
     padding: 24px;
-  }
-
-  .road {
-    border-left: 2px dashed currentcolor;
-    justify-self: center;
-    margin: 8px 0;
-    padding: 14px 0 14px 14px;
-    transform: none;
-  }
-
-  .road::after {
-    display: none;
   }
 
   .pair,

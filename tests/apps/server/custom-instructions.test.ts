@@ -622,6 +622,8 @@ test("each model request uses the latest user guidance without exposing it in ch
     "bash",
     "update_settings",
     "codemode",
+    "use_connection",
+    "manage_connections",
     "helper",
     "list_agents",
     "message_agent",

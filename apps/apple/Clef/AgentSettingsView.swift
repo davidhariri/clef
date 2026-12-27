@@ -85,9 +85,9 @@ struct AgentSettingsView: View {
 
     private func color(_ draft: Binding<AgentSettings>) -> Binding<Color> {
         Binding {
-            (draft.wrappedValue.tint ?? .blue).color
+            (draft.wrappedValue.tint ?? .standard).color
         } set: { color in
-            var tint = draft.wrappedValue.tint ?? .blue
+            var tint = draft.wrappedValue.tint ?? .standard
             tint.color = color
             draft.wrappedValue.tint = tint
         }

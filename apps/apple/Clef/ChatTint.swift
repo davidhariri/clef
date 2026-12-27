@@ -3,7 +3,7 @@ import SwiftUI
 struct ChatTint: RawRepresentable, Decodable, Equatable, Sendable {
     var rawValue: Int
 
-    static let blue = ChatTint(rawValue: 0x0561D4)
+    static let standard = ChatTint(rawValue: 0x007893)
 
     var color: Color {
         get {
@@ -43,7 +43,7 @@ struct AgentAvatar: View {
     let size: CGFloat
 
     var body: some View {
-        let tint = agent.tint ?? .blue
+        let tint = agent.tint ?? .standard
 
         Text(verbatim: agent.name.prefix(1).uppercased())
             .font(.system(size: size * 0.48, weight: .semibold))

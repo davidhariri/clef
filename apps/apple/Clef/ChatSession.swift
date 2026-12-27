@@ -51,7 +51,7 @@ final class ChatSession {
 
     var agent: Conversation? { server.agent(agentID) }
     var agentName: String { agent?.name ?? "Clef" }
-    var tint: ChatTint { agent?.tint ?? .blue }
+    var tint: ChatTint { agent?.tint ?? .standard }
     var status: String? { server.unreachable ? "Can’t reach server" : activeWork?.label }
     var activeWork: BackgroundWork? { api == nil ? nil : backgroundWork }
 
@@ -201,8 +201,8 @@ final class ChatSession {
         let last = snapshot.messages.last(where: \.isIncoming)
         let opening = arriving && last?.isFinalReply == true ? last?.id : nil
         withAnimation(still ? nil : .messageMovement) {
+            if messages.isEmpty { historyCount = max(0, snapshot.messages.count - 3) }
             if api == nil {
-                historyCount = max(0, snapshot.messages.count - 3)
                 api = client
                 server.report(nil, reachable: true)
             }
@@ -214,9 +214,6 @@ final class ChatSession {
             responding = snapshot.status == "responding"
         } completion: { [self] in
             if let opening, openingReply == opening { openingReply = nil }
-            guard messages.count - historyCount > 12, motion.departures.isEmpty,
-                  messages.count == snapshot.messages.count, agentID == client.id else { return }
-            historyCount = messages.count - 3
         }
     }
 }

@@ -19,6 +19,9 @@ struct SettingsWindow: View {
             Tab("Providers", systemImage: "sparkles") {
                 connected { ProviderSettings(connection: $0) }
             }
+            Tab("Connections", systemImage: "powerplug") {
+                connected { ConnectionSettings(server: server, connection: $0) }
+            }
             Tab("Secrets", systemImage: "key") {
                 connected { SecretSettings(connection: $0) }
             }

@@ -28,6 +28,7 @@ private struct MainView: View {
     @State private var columns = NavigationSplitViewVisibility.all
     @State private var compactColumn = NavigationSplitViewColumn.detail
     @State private var editor = AgentEditor()
+    @State private var showingConnections = false
     @Environment(\.scenePhase) private var phase
     #if os(macOS)
     @Environment(\.openSettings) private var openSettings
@@ -61,6 +62,7 @@ private struct MainView: View {
         #else
         .sheet(isPresented: $showingSettings) { SettingsView(server: server) }
         #endif
+        .sheet(isPresented: $showingConnections) { ConnectionsSheet(server: server, connection: connection) }
         .sheet(item: $editor.configuring) { agent in
             AgentSettingsView(api: ChatAPI(connection: connection, id: agent.id), agentName: agent.name) { tint in
                 server.update(agent.id, tint: tint)
@@ -112,7 +114,7 @@ private struct MainView: View {
                 .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 400)
                 #endif
         } detail: {
-            ChatView(chat: chat, openSettings: showSettings) { editor.configuring = chat.agent }
+            ChatView(chat: chat, openSettings: showSettings, openConnections: { showingConnections = true }) { editor.configuring = chat.agent }
                 #if os(macOS)
                 .frame(minWidth: 400, minHeight: 480)
                 #endif

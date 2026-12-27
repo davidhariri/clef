@@ -120,7 +120,7 @@ The server measures the time from the first nonempty output to the end of each m
 
 The final usage row can include `turnLatencyMs`. The server measures the time from the placement of the user message in the chat to the end of the final model call. This includes tool execution. It excludes time in the input queue and delivery to the device.
 
-The Internet access switch in Settings controls web search, page reading, pictures, link card photos, and site icons for all agents on the server. The app requests notification permission after the first accepted message. Settings shows the permission on this device and links to iOS Settings. Cancellation from the app is planned.
+The Internet access switch in Settings controls web search, page reading, pictures, link card photos, site icons, and connections for all agents on the server. The app requests notification permission after the first accepted message. Settings shows the permission on this device and links to iOS Settings. Cancellation from the app is planned.
 
 When the app reconnects, it requests a complete server snapshot. It does not try to repair state from a partial local transcript.
 
@@ -168,6 +168,14 @@ GET    /v1/secrets
 POST   /v1/secrets
 PUT    /v1/secrets/:uuid
 DELETE /v1/secrets/:uuid
+GET    /v1/connections
+POST   /v1/connections
+PATCH  /v1/connections/:uuid
+DELETE /v1/connections/:uuid
+POST   /v1/connections/:uuid/sign-in
+PUT    /v1/connections/:uuid/sign-in
+DELETE /v1/connections/:uuid/sign-in
+GET    /v1/connections/:uuid/icon
 GET    /v1/conversations/:id/routines
 POST   /v1/conversations/:id/routines
 PATCH  /v1/conversations/:id/routines/:uuid
@@ -268,6 +276,27 @@ A message with choices or a form ends the turn, unless the agent sets `final` to
 
 An agent can send one web picture with `send_message`. The server downloads the picture before it sends the message. The web worker accepts a JPEG, PNG, GIF, or WebP file of up to 8 MiB and 40 million pixels from a public HTTPS address. It checks each redirect. It reads the size and the format from the file, not from the response headers. If the download fails, the server does not send the message and gives the reason to the agent. The server keeps pictures in `pictures.sqlite`, not in model context. It keeps up to 1 GiB and deletes the oldest pictures first. When the user deletes an agent, the server deletes its pictures. A saved picture does not need Internet access.
 
+All agents on the server share up to 50 connections to remote MCP servers. The server keeps them in `connections.sqlite`. `manage_connections` searches, adds, suggests, changes and removes connections. `use_connection` finds and calls the tools of a connection. These two tools do not change when a connection changes. The server puts the connection names at the end of the instructions, so a change keeps the prompt prefix before them. A search asks the usual addresses of the service and the public MCP registry. The agent prefers an address on the domain of the service.
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant App
+    participant Server
+    participant Service
+    Server->>App: Card with a suggested connection
+    User->>App: Tap Sign In
+    App->>Server: Add the connection and start sign-in
+    Server-->>App: Sign-in page of the service
+    App->>Service: Open the page in a system browser session
+    Service-->>App: Result through the static return page
+    App->>Server: Send the result
+    Server->>Service: Exchange the result for tokens
+    Server->>Server: Seal the tokens and tell the agent to continue
+```
+
+An agent can change connections only in a turn that a direct message from the user starts. A suggestion does not connect. The user must tap the card. The server then starts a hidden turn, so the agent continues the task. The return page is static. It passes the result to the app and keeps nothing.
+
 The user can request a photo from a link card. The app sends the displayed host in `X-Clef-Photo-Host`. The server checks it against the saved message and link index. The web worker requests only that public HTTPS JPEG. It rejects redirects. The server limits the response to 1 MiB and 1,600 pixels on each axis. The app keeps the photo in memory. Turning off Internet access stops active downloads.
 
 The app shows the links of a completed answer in one row at the bottom of the bubble. The row has the icons of up to three sites. The app requests each icon from the server without a tap. It never contacts the site. The server accepts only a host that the saved message links to. The web worker reads the home page of that host to find an icon, then tries `/favicon.ico`. It checks each redirect and makes no more than six requests. It limits an icon to 256 KiB. It changes each icon to a PNG file of up to 96 pixels, but keeps an ICO file as it is. The server downloads two icons at a time, separate from the agent web tasks. It keeps up to 200 icons in memory. Icons need Internet access. If an icon is not available, the app shows the first letter of the site.
@@ -356,6 +385,9 @@ Each relay uses one APNs environment and app ID. It reuses an HTTP/2 connection 
 
 - The client token grants access to one Clef server and is revocable. It also grants agents the ability to act with the server operating-system user's permissions.
 - Clef derives a separate key for secret collections from `CLEF_PROVIDER_KEY` with HKDF-SHA256. It encrypts values and the catalog in `secrets.sqlite` with AES-256-GCM. Each write uses a new nonce. Connected devices can replace or delete entries. No API returns a stored value. The `list_secrets` tool gives an agent the collection, name, and shell variable of each secret. A Bash command or a check script receives a value only if its text contains the variable. Clef decrypts the value for that command, puts it in the environment of the command, and replaces it with `[secret]` in the output. Clef does not write the full output of such a command to a file. All agents can use all secrets, because all agents have the authority of the server user. The replacement prevents accidental disclosure. It is not a security boundary: a command can store, change, or send a value. With storage configured, an agent can offer a private form during a direct conversation. The user does not have to ask for the form. The form in `send_message` accepts only a collection and a name. The app shows a private form below the message. It sends the value to the secrets API, not to the conversation. The encrypted catalog records the requesting agent. Only that agent can check the save status for those labels.
+- Clef uses a separate key, derived from `CLEF_PROVIDER_KEY`, to encrypt the OAuth credentials of connections in `connections.sqlite`. No API returns them. A header can contain only the variable name of a saved secret, not its value. The server puts the value in the request to that service only. If a connection gets a different address, the server deletes its OAuth credentials.
+- A connection needs HTTPS, except for a service on the same computer. The server does not follow redirects from a connected service. It limits each message to 4 MB. All connections stop when Internet access is off. Text from a service is untrusted data.
+- The instructions tell an agent to get a clear yes from the user before it spends money. The server also refuses the first call to a tool whose name indicates a payment. It accepts the same call with the same arguments only after a new direct message from the user. The server does not judge the text of that message. A payment tool with an unclear name can avoid this check, so it is not a security boundary.
 - Clef encrypts each saved provider session with AES-256-GCM and a new random nonce for each write. The server gets the separate encryption key from the process environment. Do not store the key with the database.
 - A push handle expires and permits delivery to one installation. The handle alone cannot create a valid preview.
 - The relay never receives readable chat content.

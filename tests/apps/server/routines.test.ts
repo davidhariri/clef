@@ -839,7 +839,7 @@ test("a check script gets the saved secret it names and its output hides the val
   expect(saved.status).toBe(200);
 
   const key = await create(
-    'test -n "$MAIL_TOKEN" && echo "size $(printf %s "$MAIL_TOKEN" | wc -c) value $MAIL_TOKEN" || exit 2',
+    `test -n "$MAIL_TOKEN" && echo "size $(printf %s "$MAIL_TOKEN" | wc -c | tr -d ' ') value $MAIL_TOKEN" || exit 2`,
   );
   await enable(key);
   expect((await request(`${path}/${key}/test`, "POST")).ok).toBe(true);

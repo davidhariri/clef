@@ -263,6 +263,7 @@ test("a helper works in the agent's folder with its tools and sees only its mess
     "codemode",
     "edit",
     "read",
+    "use_connection",
     "write",
   ]);
   expect(children[2].messages.slice(0, children[1].messages.length)).toEqual(children[1].messages);

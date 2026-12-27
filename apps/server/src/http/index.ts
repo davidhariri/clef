@@ -50,6 +50,15 @@ export function sendJson(response: ServerResponse, statusCode: number, value: un
   response.end(JSON.stringify(value));
 }
 
+export function sendIcon(response: ServerResponse, bytes: Buffer): void {
+  response.writeHead(200, {
+    "content-type": bytes[0] === 0 ? "image/x-icon" : "image/png",
+    "content-length": bytes.length,
+    "x-content-type-options": "nosniff",
+  });
+  response.end(bytes);
+}
+
 export function sendEmpty(response: ServerResponse, statusCode: number): void {
   response.writeHead(statusCode);
   response.end();

@@ -65,10 +65,60 @@ function transcript() {
   add("compaction", "Compacting history in the background…", {
     state: "streaming",
   });
-  return `data: ${JSON.stringify({
-    ...agent,
-    messages,
-  })}\n\n`;
+  return messages;
+}
+
+function serve(write: (send: (messages: object[]) => void) => Promise<void>) {
+  return Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    idleTimeout: 60,
+    fetch(request) {
+      if (new URL(request.url).pathname === "/v1/conversations")
+        return Response.json({
+          conversations: [
+            agent,
+          ],
+        });
+      const events = new ReadableStream({
+        async start(controller) {
+          await write((messages) => {
+            if (request.signal.aborted) return;
+            const data = JSON.stringify({
+              ...agent,
+              messages,
+            });
+            controller.enqueue(new TextEncoder().encode(`data: ${data}\n\n`));
+          });
+        },
+      });
+      return new Response(events, {
+        headers: {
+          "Content-Type": "text/event-stream",
+        },
+      });
+    },
+  });
+}
+
+function newChat() {
+  const text = "The route follows the river, then turns through a quiet forest. ";
+  const replies = [
+    text.repeat(34),
+    text.repeat(21),
+  ];
+
+  return Array.from(
+    {
+      length: 13,
+    },
+    (_, i) => ({
+      id: String(i + 1),
+      role: i % 2 ? "user" : "assistant",
+      state: "complete",
+      text: i % 2 ? `Question ${i}?` : (replies[i / 2 - 1] ?? `Answer ${i}.`),
+    }),
+  );
 }
 
 async function build(app: string) {
@@ -122,6 +172,46 @@ async function record(device: string, file: string, gesture: () => Promise<void>
   }
 }
 
+async function launch(device: string, url: URL, ...options: string[]) {
+  const connection = JSON.stringify({
+    server: url,
+    token: "fixture",
+  });
+  await $`xcrun simctl launch --terminate-running-process ${device} app.clef.ScrollProbe ${connection} ${options}`;
+}
+
+async function checkVisible(device: string, file: string) {
+  await $`xcrun simctl io ${device} screenshot --display=1 ${file}`.quiet();
+  const pixels = new Uint8Array(
+    await $`ffmpeg -v error -i ${file} -vf scale=233:339,format=gray,crop=166:220:14:50 -f rawvideo -`.arrayBuffer(),
+  );
+  assert(pixels.filter((value) => value < 180).length > 100, `Blank transcript in ${file}`);
+}
+
+async function checkNewChat(device: string, folder: string) {
+  const messages = newChat();
+  const growing = serve(async (send) => {
+    for (let count = 1; count <= messages.length; count++) {
+      send(messages.slice(0, count));
+      await Bun.sleep(450);
+    }
+  });
+
+  try {
+    await launch(device, growing.url);
+    await Bun.sleep(messages.length * 450 + 3000);
+    await checkVisible(device, `${folder}/new-chat.png`);
+
+    await $`xcrun simctl launch ${device} com.apple.Preferences`;
+    await Bun.sleep(1500);
+    await $`xcrun simctl launch ${device} app.clef.ScrollProbe`;
+    await Bun.sleep(messages.length * 450 + 1500);
+    await checkVisible(device, `${folder}/returned.png`);
+  } finally {
+    growing.stop(true);
+  }
+}
+
 async function positions(file: string) {
   const frames =
     await $`ffmpeg -v error -i ${file} -vf scale=233:339,format=rgb24,crop=166:260:14:30 -fps_mode passthrough -f rawvideo -`.arrayBuffer();
@@ -139,7 +229,7 @@ async function positions(file: string) {
       }
 
       const bubble = row + 98 * 3;
-      if (pixels[bubble] < 70 && pixels[bubble + 2] > 155) bottom = (y + 30) * 2;
+      if (pixels[bubble] < 70 && pixels[bubble + 2] > 120) bottom = (y + 30) * 2;
     }
     assert(ink > 100, `Blank transcript at frame ${results.length}`);
     results.push(bottom);
@@ -198,31 +288,7 @@ async function check(device: string, folder: string) {
 
 const folder = mkdtempSync(join(tmpdir(), "scroll-"));
 const app = `${folder}/ScrollProbe.app`;
-const snapshot = transcript();
-
-const server = Bun.serve({
-  hostname: "127.0.0.1",
-  port: 0,
-  idleTimeout: 60,
-  fetch(request) {
-    if (new URL(request.url).pathname === "/v1/conversations")
-      return Response.json({
-        conversations: [
-          agent,
-        ],
-      });
-    const events = new ReadableStream({
-      start(controller) {
-        controller.enqueue(new TextEncoder().encode(snapshot));
-      },
-    });
-    return new Response(events, {
-      headers: {
-        "Content-Type": "text/event-stream",
-      },
-    });
-  },
-});
+const server = serve(async (send) => send(transcript()));
 
 let device = "";
 
@@ -235,11 +301,8 @@ try {
   await $`xcrun simctl bootstatus ${device}`.quiet();
   await $`xcrun simctl install ${device} ${app}`;
 
-  const connection = JSON.stringify({
-    server: server.url,
-    token: "fixture",
-  });
-  await $`xcrun simctl launch ${device} app.clef.ScrollProbe ${connection} -nerdMode YES`;
+  await checkNewChat(device, folder);
+  await launch(device, server.url, "-nerdMode", "YES");
   await Bun.sleep(3500);
   await check(device, folder);
   await $`xcrun simctl io ${device} screenshot --display=1 ${folder}/compaction.png`;

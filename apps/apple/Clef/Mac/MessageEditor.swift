@@ -99,7 +99,7 @@ struct MessageField: NSViewRepresentable {
             textStorage.setAttributes([.font: bodyFont, .foregroundColor: NSColor.textColor],
                                       range: NSRange(location: 0, length: textStorage.length))
             for mention in mentions where mention.range.upperBound <= textStorage.length {
-                let tint = field.agents.first { $0.id == mention.id }?.tint ?? .blue
+                let tint = field.agents.first { $0.id == mention.id }?.tint ?? .standard
                 let color = NSColor(name: nil) {
                     NSColor(tint.readable(dark: $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua))
                 }

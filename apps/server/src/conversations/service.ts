@@ -13,6 +13,14 @@ import {
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { codingEnvironment } from "../coding/index.ts";
 import {
+  type ConnectionRequests,
+  connectionSite,
+  type DirectRequest,
+  manageConnections,
+  openConnections,
+  useConnections,
+} from "../connections/index.ts";
+import {
   type CustomInstructions,
   type InstructionFiles,
   installCustomInstructions,
@@ -26,6 +34,7 @@ import { openWeb, type WebAccess, webExtension } from "../web/index.ts";
 import { agentMessaging } from "./agent-messages.ts";
 import { fileBytes, type fileContent } from "./attachments.ts";
 import { type Catalog, type ConversationSummary, openCatalog } from "./catalog.ts";
+import { resumeConnected } from "./connected.ts";
 import { directInput } from "./direct-input.ts";
 import { helperOwner } from "./helper-state.ts";
 import { installHelpers } from "./helpers.ts";
@@ -71,6 +80,7 @@ export type Conversations = {
   routines: ReturnType<typeof routines>;
   customInstructions: CustomInstructions;
   web: WebAccess;
+  connections: ConnectionRequests;
   push: Notifications;
   close(): Promise<void>;
   create(key: string, title: string): Promise<ConversationSummary | undefined>;
@@ -97,7 +107,7 @@ export type Conversations = {
 };
 
 export type ConversationOptions = {
-  secrets: Pick<SecretStore, "available" | "forCommand" | "savedFor">;
+  secrets: Pick<SecretStore, "available" | "forCommand" | "savedFor" | "vault">;
   providers: Providers;
   dataDirectory: string;
   modelId: string;
@@ -169,6 +179,18 @@ export async function openConversations(options: ConversationOptions): Promise<C
 
   const web = await openWeb(harness, registry);
   registry.install(receiptExtension(harness, storage));
+  const connections = openConnections({
+    directory: options.dataDirectory,
+    secrets: options.secrets,
+    internet: web.permission,
+  });
+  const directRequest: DirectRequest = async (api, context) =>
+    catalog.has(String(api.conversationId))
+      ? directInput(api, storage, api.conversationId, context)
+      : undefined;
+  const connectionUse = useConnections(connections, directRequest);
+  registry.install(connectionUse);
+  registry.install(manageConnections(connections, directRequest));
 
   for (const chat of catalog.chats()) {
     const conversation = await catalog.get(String(chat.id));
@@ -207,12 +229,15 @@ export async function openConversations(options: ConversationOptions): Promise<C
   const helpers = installHelpers(harness, registry, storage, push, [
     coding.extension,
     webExtension,
+    connectionUse,
   ]);
   registry.install(agentMessaging(harness, registry, storage, catalog, mutate, push));
 
   const schedule = routines(harness, storage, registry, catalog, mutate, coding.preflight, push);
   const pictures = openPictures(options.dataDirectory, web.picture);
-  registry.install(reviewTools(storage, catalog.has, schedule, options.secrets, pictures.save));
+  registry.install(
+    reviewTools(storage, catalog.has, schedule, options.secrets, pictures.save, connections.saved),
+  );
   await schedule.start();
   await helpers.recover(catalog.chats().map(({ id }) => id as ConversationId));
   harness.resume();
@@ -222,6 +247,12 @@ export async function openConversations(options: ConversationOptions): Promise<C
     catalog,
     files,
     web,
+    {
+      ...connections,
+      agentName: (id) => catalog.find(id)?.title,
+      resume: resumeConnected(harness, catalog, push),
+      icon: web.icon,
+    },
     push,
     schedule,
     generateImage,
@@ -270,6 +301,7 @@ function createConversations(
   catalog: Catalog,
   files: InstructionFiles,
   web: WebAccess,
+  connections: ConnectionRequests,
   push: Notifications,
   schedule: Conversations["routines"],
   generateImage: Conversations["generateImage"],
@@ -363,6 +395,7 @@ function createConversations(
       },
     },
     web,
+    connections,
     push,
     generateImage,
     async close() {
@@ -372,6 +405,7 @@ function createConversations(
       catalog.state.dispose();
       await harness.close(BACKGROUND_CONTEXT);
       pictures.close();
+      connections.close();
     },
     async create(key, title) {
       const chat = await catalog.create(key, title);
@@ -455,9 +489,10 @@ function createConversations(
 
       const record = await storage.entry(conversation.id, entry as EntryId, BACKGROUND_CONTEXT);
       const message = record?.entry.model?.[0];
-      const text =
-        message?.role === "assistant" ? messageText(message) : sentMessage(message)?.text;
-      if (!text || !catalog.has(id) || !linksTo(text, host)) return;
+      const sent = sentMessage(message);
+      const text = message?.role === "assistant" ? messageText(message) : sent?.text;
+      const offered = sent?.connection && connectionSite(sent.connection.url) === host;
+      if (!catalog.has(id) || !(offered || (text && linksTo(text, host)))) return;
 
       const bytes = await web.icon(host);
       return {

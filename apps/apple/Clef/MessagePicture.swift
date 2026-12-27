@@ -109,15 +109,7 @@ struct MessagePicture: View {
 
     private func load() async throws -> MessageAttachment {
         if let file { return file }
-        if let cached = draft.attachments.cached(message, index: 0) {
-            file = cached
-            return cached
-        }
-        guard let api else { throw ChatError.unavailable }
-
-        let result = try await api.picture(entry: message.id, info: picture)
-        try Task.checkCancellation()
-        draft.attachments.cache(result, message: message, index: 0)
+        let result = try await MessagePictures(message: message, draft: draft, api: api).load(0)
         file = result
         return result
     }

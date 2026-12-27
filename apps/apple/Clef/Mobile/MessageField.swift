@@ -77,7 +77,7 @@ struct MessageField: UIViewRepresentable {
             textColor = .label
             textStorage.beginEditing()
             for mention in mentions where mention.range.upperBound <= textStorage.length {
-                let tint = field.agents.first { $0.id == mention.id }?.tint ?? .blue
+                let tint = field.agents.first { $0.id == mention.id }?.tint ?? .standard
                 let color = UIColor { UIColor(tint.readable(dark: $0.userInterfaceStyle == .dark)) }
                 textStorage.style(mention, size: bodyFont.pointSize, color: color)
             }

@@ -16,6 +16,8 @@ export const reportKey = "clef:helper-report\n";
 
 export const agentMessageKey = "clef:agent-message\n";
 
+export const connectedKey = "clef:connected\n";
+
 export const agentAnswerKey = "clef:agent-answer\n";
 
 export const helperToolName = "helper";

@@ -5,6 +5,7 @@ import Observation
 final class Server {
     private(set) var connection: Connection?
     private(set) var agents: [Conversation] = []
+    private(set) var connections: [AgentConnection]?
     private(set) var paused = Connection.paused {
         didSet { UserDefaults.standard.set(paused, forKey: Connection.pauseKey) }
     }
@@ -47,6 +48,7 @@ final class Server {
             stopDeliveries()
             if !paused { ReplyNotifications.shared.disconnect(connection) }
             agents = []
+            connections = nil
             loadID = nil
             reached = false
             reachable = false
@@ -126,6 +128,18 @@ final class Server {
         let agents = try await ChatAPI.conversations(connection)
         guard !Task.isCancelled, loadID == id else { return }
         receive(agents)
+    }
+
+    func loadConnections() async throws {
+        guard let connection else { return }
+
+        let connections = try await ChatAPI.connections(connection)
+        guard connection == self.connection, connections != self.connections else { return }
+        self.connections = connections
+    }
+
+    func refreshConnections() async {
+        try? await loadConnections()
     }
 
     func create(_ title: String) async throws -> Conversation? {

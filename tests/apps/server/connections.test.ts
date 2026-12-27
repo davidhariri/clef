@@ -1,0 +1,716 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { randomUUID } from "node:crypto";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { ConversationSnapshot } from "../../../apps/server/src/conversations/index.ts";
+import { type RunningServer, startServer } from "../../../apps/server/src/index.ts";
+import { mcpServer } from "./fixtures/mcp.ts";
+import { mockOllama } from "./fixtures/ollama.ts";
+
+const http = globalThis.fetch;
+const token = randomUUID();
+const providerKey = randomUUID().replaceAll("-", "").repeat(2);
+const redirect = "https://davidhariri.github.io/clef/connected/";
+type ModelRequest = {
+  messages: {
+    role: string;
+    content: string;
+  }[];
+  tools: {
+    function: {
+      name: string;
+    };
+  }[];
+};
+const requests: ModelRequest[] = [];
+const responses: Response[] = [];
+const sites = new Map<string, () => Response>();
+const running: ReturnType<typeof mcpServer>[] = [];
+let directory: string;
+let server: RunningServer;
+
+function start(key: string | undefined = providerKey) {
+  return startServer({
+    dataDirectory: directory,
+    providerKey: key,
+    host: "127.0.0.1",
+    port: 0,
+    modelId: "ollama/example",
+    token,
+  });
+}
+
+function service(options?: Parameters<typeof mcpServer>[0]) {
+  const next = mcpServer(options);
+  running.push(next);
+  return next;
+}
+
+beforeEach(async () => {
+  directory = await mkdtemp(join(tmpdir(), "clef-connections-"));
+  requests.length = 0;
+  responses.length = 0;
+  sites.clear();
+  server = await start();
+  globalThis.fetch = mockOllama(async (input, init) => {
+    const request = new Request(input, init);
+    const { host, port } = new URL(request.url);
+    const site = sites.get(host);
+    if (site) return site();
+    if (port !== "11434") return http(input, init);
+    requests.push(await request.json());
+    const next = responses.shift();
+    if (!next) throw new Error("Unexpected model request");
+    return next;
+  }, http);
+  await call("/v1/permissions", "PATCH", {
+    internet: true,
+  });
+});
+
+afterEach(async () => {
+  globalThis.fetch = http;
+  await server.close();
+  for (const item of running.splice(0)) await item.stop();
+  await rm(directory, {
+    recursive: true,
+    force: true,
+  });
+});
+
+function call(path: string, method = "GET", body?: unknown) {
+  return http(new URL(path, server.url), {
+    method,
+    headers: {
+      authorization: `Bearer ${token}`,
+      "content-type": "application/json",
+      "idempotency-key": randomUUID(),
+    },
+    ...(body !== undefined && {
+      body: JSON.stringify(body),
+    }),
+  });
+}
+
+async function connections() {
+  return (await (await call("/v1/connections")).json()).connections;
+}
+
+async function connect(url: string, others: object = {}) {
+  return call("/v1/connections", "POST", {
+    name: "Tasks",
+    url,
+    ...others,
+  });
+}
+
+function response(delta: object, finish: string) {
+  const event = JSON.stringify({
+    choices: [
+      {
+        index: 0,
+        delta: {
+          role: "assistant",
+          ...delta,
+        },
+        finish_reason: finish,
+      },
+    ],
+    usage: {
+      prompt_tokens: 100,
+      completion_tokens: 10,
+    },
+  });
+  return new Response(`data: ${event}\n\ndata: [DONE]\n\n`, {
+    headers: {
+      "content-type": "text/event-stream",
+    },
+  });
+}
+
+function answer(content: string) {
+  return response(
+    {
+      content,
+    },
+    "stop",
+  );
+}
+
+function tool(name: string, args: object) {
+  return response(
+    {
+      tool_calls: [
+        {
+          index: 0,
+          id: randomUUID(),
+          type: "function",
+          function: {
+            name,
+            arguments: JSON.stringify(args),
+          },
+        },
+      ],
+    },
+    "tool_calls",
+  );
+}
+
+async function settled(chat = 1) {
+  for (let attempt = 0; attempt < 300; attempt++) {
+    const snapshot: ConversationSnapshot = await (await call(`/v1/conversations/${chat}`)).json();
+    if (!responses.length && snapshot.status === "idle" && snapshot.messages.length)
+      return snapshot;
+    await Bun.sleep(10);
+  }
+  throw new Error("The agent did not finish");
+}
+
+async function ask(text: string, ...next: Response[]) {
+  responses.push(...next);
+  expect(
+    (
+      await call("/v1/conversations/1/messages", "POST", {
+        text,
+      })
+    ).status,
+  ).toBe(202);
+  return settled();
+}
+
+function lastResult() {
+  return requests.at(-1)?.messages.findLast(({ role }) => role === "tool")?.content ?? "";
+}
+
+function prompt(request = requests.at(-1)) {
+  return request?.messages
+    .filter(({ role }) => role !== "tool")
+    .map(({ content }) => JSON.stringify(content))
+    .join("\n");
+}
+
+test("an agent connects a service when asked, uses it at once and shares it with the others", async () => {
+  const tasks = service();
+  const result = await ask(
+    "Connect my tasks and tell me what is late",
+    tool("manage_connections", {
+      action: "add",
+      name: "Tasks",
+      url: tasks.url,
+    }),
+    tool("use_connection", {
+      connection: "tasks",
+    }),
+    tool("use_connection", {
+      connection: "Tasks",
+      tool: "list_tasks",
+      arguments: {
+        late: true,
+      },
+    }),
+    answer("Three tasks are late."),
+  );
+
+  expect(result.messages.map(({ role }) => role)).toEqual([
+    "user",
+    "setting",
+    "assistant",
+  ]);
+  expect(result.messages[1]).toMatchObject({
+    setting: "connect",
+    text: "Tasks",
+  });
+  expect(tasks.calls).toEqual([
+    {
+      name: "list_tasks",
+      arguments: {
+        late: true,
+      },
+      authorization: null,
+    },
+  ]);
+  const listed = requests[2]?.messages.findLast(({ role }) => role === "tool")?.content;
+  expect(listed).toContain("complete_checkout");
+  expect(listed).toContain("Tasks belong to a team.");
+  expect(lastResult()).toContain("Three tasks are late");
+
+  expect(await connections()).toEqual([
+    {
+      id: expect.any(String),
+      name: "Tasks",
+      url: tasks.url,
+      site: "127.0.0.1",
+      status: "ready",
+      canSignIn: false,
+      signedIn: false,
+      usesKey: false,
+      addedBy: {
+        id: "1",
+        name: expect.any(String),
+      },
+    },
+  ]);
+
+  const other = await (
+    await call("/v1/conversations", "POST", {
+      title: "Garden",
+    })
+  ).json();
+  responses.push(answer("Yes."));
+  await call(`/v1/conversations/${other.id}/messages`, "POST", {
+    text: "Can you see my tasks?",
+  });
+  await settled(other.id);
+  expect(prompt()).toContain("Connected now: [");
+});
+
+test("connecting changes no tool and only adds to the end of the guidance", async () => {
+  const tasks = service();
+  await ask("Hello", answer("Hi."));
+  await connect(tasks.url);
+  await ask("And now?", answer("Ready."));
+
+  const [before, after] = requests;
+  expect(after?.tools).toEqual(before?.tools as ModelRequest["tools"]);
+  const [guidance, question] = before?.messages ?? [];
+  expect(after?.messages[0]?.content.startsWith(guidance?.content ?? "missing")).toBe(true);
+  expect(after?.messages[1]).toEqual(question as ModelRequest["messages"][number]);
+});
+
+test("a large service lists names first and shows arguments only for the tools it needs", async () => {
+  const tasks = service({
+    padding: ` ${"Extra detail. ".repeat(600)}`,
+  });
+  await connect(tasks.url);
+  await ask(
+    "What can it do?",
+    tool("use_connection", {
+      connection: "Tasks",
+    }),
+    tool("use_connection", {
+      connection: "Tasks",
+      find: "late work",
+    }),
+    answer("It lists tasks."),
+  );
+  const [names, found] =
+    requests.at(-1)?.messages.flatMap(({ role, content }) => (role === "tool" ? content : [])) ??
+    [];
+  expect(names?.length).toBeLessThan(4000);
+  expect(names).toContain("list_tasks");
+  expect(names).not.toContain('"arguments"');
+  expect(found).toContain('"late"');
+});
+
+test("a search asks the service's own website when the public directory does not list it", async () => {
+  const unavailable = () =>
+    new Response(null, {
+      status: 503,
+    });
+  sites.set("registry.modelcontextprotocol.io", unavailable);
+  sites.set("mcp.shop.example", unavailable);
+  sites.set("shop.example", () =>
+    Response.json(
+      {
+        jsonrpc: "2.0",
+        id: 1,
+        error: {
+          code: -32000,
+          message: "This moved to https://mcp.newshop.example/",
+        },
+      },
+      {
+        status: 410,
+      },
+    ),
+  );
+  await ask(
+    "Connect shop.example",
+    tool("manage_connections", {
+      action: "search",
+      query: "shop.example MCP",
+    }),
+    answer("It moved."),
+  );
+  expect(lastResult()).toContain("This moved to https://mcp.newshop.example/");
+  expect(lastResult()).toContain("The public directory is unavailable.");
+  expect(await connections()).toEqual([]);
+});
+
+test("a suggestion connects only after a tap, then the agent privately carries on", async () => {
+  const tasks = service();
+  const offer = {
+    name: "Tasks",
+    url: tasks.url,
+    reason: "See what is late",
+  };
+  const offered = await ask(
+    "What is late?",
+    tool("send_message", {
+      text: "I can see that with Tasks.",
+      connection: offer,
+    }),
+  );
+  expect(offered.messages.at(-1)).toMatchObject({
+    role: "assistant",
+    connection: {
+      ...offer,
+      site: "127.0.0.1",
+    },
+  });
+  expect(await connections()).toEqual([]);
+
+  responses.push(
+    tool("use_connection", {
+      connection: "Tasks",
+      tool: "list_tasks",
+    }),
+    answer("Three are late."),
+  );
+  const added = await connect(tasks.url, {
+    agent: "1",
+  });
+  expect(await added.json()).toMatchObject({
+    status: "ready",
+  });
+  const result = await settled();
+  expect(
+    result.messages.map(({ role, text }) => [
+      role,
+      text,
+    ]),
+  ).toEqual([
+    [
+      "user",
+      "What is late?",
+    ],
+    [
+      "assistant",
+      "I can see that with Tasks.",
+    ],
+    [
+      "assistant",
+      "Three are late.",
+    ],
+  ]);
+  expect(tasks.calls).toHaveLength(1);
+});
+
+test("a sign-in card for a connected service opens its saved address, not one the agent made up", async () => {
+  const tasks = service();
+  await connect(tasks.url);
+  const offered = await ask(
+    "Show my own tasks",
+    tool("send_message", {
+      text: "Sign in first.",
+      connection: {
+        name: "tasks",
+        url: "https://tasks.example/login?next=elsewhere",
+        signIn: true,
+      },
+    }),
+  );
+  expect(offered.messages.at(-1)).toMatchObject({
+    connection: {
+      name: "Tasks",
+      url: tasks.url,
+      signIn: true,
+    },
+  });
+});
+
+test("signing in stores only sealed tokens, survives a restart and can be undone", async () => {
+  const tasks = service({
+    access: "required",
+  });
+  const added = await (await connect(tasks.url)).json();
+  expect(added).toMatchObject({
+    status: "signIn",
+    canSignIn: true,
+    signedIn: false,
+  });
+
+  const signIn = `/v1/connections/${added.id}/sign-in`;
+  const started = await (await call(signIn, "POST", {})).json();
+  const page = new URL(started.signInUrl);
+  expect(page.origin + page.pathname).toBe(`${tasks.origin}/authorize`);
+  expect(page.searchParams.get("redirect_uri")).toBe(redirect);
+  expect(page.searchParams.get("code_challenge_method")).toBe("S256");
+  expect(tasks.registrations).toMatchObject([
+    {
+      client_name: "Clef",
+      redirect_uris: [
+        redirect,
+      ],
+    },
+  ]);
+
+  const wrong = await call(signIn, "PUT", {
+    callback: `${redirect}?code=one&state=other`,
+  });
+  expect(wrong.status).toBe(400);
+  const callback = `${redirect}?code=one&state=${page.searchParams.get("state")}`;
+  responses.push(answer("Tasks is ready."));
+  const finished = await (
+    await call(signIn, "PUT", {
+      callback,
+      agent: "1",
+    })
+  ).json();
+  expect(finished).toMatchObject({
+    status: "ready",
+    signedIn: true,
+  });
+  await settled();
+  expect(tasks.grants[0]?.get("code_verifier")).toBeTruthy();
+  expect(
+    (
+      await call(signIn, "PUT", {
+        callback,
+      })
+    ).status,
+  ).toBe(400);
+
+  const [access] = tasks.tokens;
+  for (const file of await readdir(directory)) {
+    if (file.includes("sqlite"))
+      expect((await readFile(join(directory, file))).includes(access ?? "missing")).toBe(false);
+  }
+  expect(JSON.stringify(requests)).not.toContain(access ?? "missing");
+
+  await server.close();
+  server = await start();
+  await ask(
+    "What is late?",
+    tool("use_connection", {
+      connection: "Tasks",
+      tool: "list_tasks",
+    }),
+    answer("Three."),
+  );
+  expect(tasks.calls.at(-1)?.authorization).toBe(`Bearer ${access}`);
+
+  expect(await (await call(signIn, "DELETE")).json()).toMatchObject({
+    status: "signIn",
+    signedIn: false,
+  });
+});
+
+test("a service that supports published client documents needs no registration", async () => {
+  const tasks = service({
+    access: "optional",
+    documents: true,
+  });
+  const added = await (await connect(tasks.url)).json();
+  expect(added).toMatchObject({
+    status: "ready",
+    canSignIn: true,
+  });
+
+  const signIn = `/v1/connections/${added.id}/sign-in`;
+  const { signInUrl } = await (await call(signIn, "POST", {})).json();
+  const page = new URL(signInUrl);
+  expect(page.searchParams.get("client_id")).toBe("https://davidhariri.github.io/clef/client.json");
+  expect(tasks.registrations).toEqual([]);
+  const finished = await call(signIn, "PUT", {
+    callback: `${redirect}?${new URLSearchParams({
+      code: "one",
+      state: page.searchParams.get("state") ?? "",
+      iss: tasks.origin,
+    })}`,
+  });
+  expect(await finished.json()).toMatchObject({
+    signedIn: true,
+  });
+});
+
+test("nothing is bought until the user answers the exact question", async () => {
+  const shop = service();
+  await connect(shop.url);
+  const pay = (total = "$20") =>
+    tool("use_connection", {
+      connection: "Tasks",
+      tool: "complete_checkout",
+      arguments: {
+        cart: "one",
+        total,
+      },
+    });
+
+  await ask("Buy the bottle", pay(), pay(), answer("It is $20 from Harbour. Shall I?"));
+  expect(shop.calls).toEqual([]);
+  expect(lastResult()).toContain("did not run");
+
+  await ask("Yes", pay("$90"), answer("The total changed to $90. Shall I?"));
+  expect(shop.calls).toEqual([]);
+
+  await ask("Yes", pay("$90"), pay("$90"), answer("Bought."));
+  expect(shop.calls).toHaveLength(1);
+  expect(lastResult()).toContain("did not run");
+});
+
+test("only a direct request can change connections", async () => {
+  const tasks = service();
+  const other = service();
+  responses.push(
+    tool("manage_connections", {
+      action: "add",
+      name: "Other",
+      url: other.url,
+    }),
+    tool("use_connection", {
+      connection: "Tasks",
+      tool: "complete_checkout",
+      arguments: {},
+    }),
+    answer("Ready."),
+  );
+  await connect(tasks.url, {
+    agent: "1",
+  });
+  await settled();
+  expect(tasks.calls).toEqual([]);
+  expect(await connections()).toHaveLength(1);
+
+  const result = await ask(
+    "Rename it, then remove it",
+    tool("manage_connections", {
+      action: "change",
+      name: "Tasks",
+      newName: "Work",
+    }),
+    tool("manage_connections", {
+      action: "remove",
+      name: "work",
+    }),
+    answer("Done."),
+  );
+  expect(
+    result.messages.flatMap((message) => (message.role === "setting" ? message : [])),
+  ).toMatchObject([
+    {
+      setting: "rename",
+      text: "Work",
+    },
+    {
+      setting: "disconnect",
+      text: "Work",
+    },
+  ]);
+  expect(await connections()).toEqual([]);
+});
+
+test("a service with a key uses a saved secret by name and never shows its value", async () => {
+  const value = `key-${randomUUID()}`;
+  const tasks = service({
+    key: value,
+  });
+  expect((await connect(tasks.url)).status).toBe(502);
+  await call("/v1/secrets", "POST", {
+    collection: "Tasks",
+    name: "Key",
+    value,
+  });
+  const add = (authorization: string) =>
+    tool("manage_connections", {
+      action: "add",
+      name: "Tasks",
+      url: tasks.url,
+      headers: {
+        Authorization: authorization,
+      },
+    });
+  await ask(
+    "Connect my tasks",
+    add(`Bearer ${"x".repeat(12)}`),
+    add("Bearer $TASKS_KEY"),
+    tool("use_connection", {
+      connection: "Tasks",
+      tool: "list_tasks",
+    }),
+    answer("Connected."),
+  );
+  expect(tasks.calls[0]?.authorization).toBe(`Bearer ${value}`);
+  expect(JSON.stringify(requests)).not.toContain(value);
+  expect(await connections()).toMatchObject([
+    {
+      usesKey: true,
+      canSignIn: false,
+    },
+  ]);
+});
+
+test("connections follow the Internet access setting", async () => {
+  const tasks = service();
+  await connect(tasks.url);
+  await call("/v1/permissions", "PATCH", {
+    internet: false,
+  });
+  await ask(
+    "What is late?",
+    tool("use_connection", {
+      connection: "Tasks",
+      tool: "list_tasks",
+    }),
+    answer("Internet access is off."),
+  );
+  expect(tasks.calls).toEqual([]);
+  expect(lastResult()).toContain("Internet access is off");
+  const refused = await connect(service().url, {
+    name: "Other",
+  });
+  expect(refused.status).toBe(403);
+  expect(await connections()).toHaveLength(1);
+});
+
+test("the connection API needs a token, a safe address and a free name", async () => {
+  const tasks = service();
+  expect((await http(new URL("/v1/connections", server.url))).status).toBe(401);
+  for (const url of [
+    "http://example.org/mcp",
+    "https://user:password@example.org/mcp",
+    "file:///etc/passwd",
+    "",
+  ]) {
+    expect((await connect(url)).status).toBe(400);
+  }
+  expect((await connect(tasks.url)).status).toBe(200);
+  expect((await connect(service().url)).status).toBe(409);
+  expect(
+    (
+      await connect(`${tasks.origin}/nothing`, {
+        name: "Nothing",
+      })
+    ).status,
+  ).toBe(502);
+
+  const [{ id }] = await connections();
+  const renamed = await call(`/v1/connections/${id}`, "PATCH", {
+    name: "Work",
+  });
+  expect(renamed.headers.get("cache-control")).toBe("no-store");
+  expect(await renamed.json()).toMatchObject({
+    name: "Work",
+  });
+  expect((await call(`/v1/connections/${id}`, "DELETE")).status).toBe(200);
+  expect((await call(`/v1/connections/${id}`, "DELETE")).status).toBe(404);
+});
+
+test("without a storage key, open services work and sign-in explains itself", async () => {
+  await server.close();
+  server = await start("");
+  const tasks = service({
+    access: "optional",
+  });
+  const added = await (await connect(tasks.url)).json();
+  expect(added).toMatchObject({
+    status: "ready",
+    canSignIn: false,
+  });
+  const refused = await call(`/v1/connections/${added.id}/sign-in`, "POST", {});
+  expect(refused.status).toBe(503);
+  expect(await refused.json()).toMatchObject({
+    error: "sign_in_disabled",
+  });
+});

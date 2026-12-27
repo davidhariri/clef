@@ -70,6 +70,15 @@ export async function openWeb(harness: Harness, registry: Registry) {
     get: () => ({
       internet: enabled,
     }),
+    permission() {
+      if (!enabled)
+        throw new HttpError(
+          403,
+          "internet_disabled",
+          "Internet access is off. The user can turn it on in Clef → Settings → Internet access.",
+        );
+      return active.signal;
+    },
     async photo(source: () => Promise<string>, signal: AbortSignal) {
       const denied = new HttpError(403, "internet_disabled", "Internet access is off");
       if (!enabled) throw denied;

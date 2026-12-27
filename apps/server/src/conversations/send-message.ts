@@ -1,5 +1,10 @@
 import type { Message } from "@earendil-works/pi-ai";
 import { defineTool, LiveDoc } from "@earendil-works/pi-durable";
+import {
+  type ConnectionManager,
+  type ConnectionOffer,
+  connectionOffer,
+} from "../connections/index.ts";
 import { type SecretStore, secretLabels } from "../secrets/index.ts";
 import type { FetchPicture, Picture } from "./pictures.ts";
 import type { DirectInput } from "./review-tools.ts";
@@ -23,6 +28,7 @@ const fields = new Set([
   "options",
   "links",
   "secret",
+  "connection",
   "final",
 ]);
 
@@ -36,6 +42,7 @@ type Outgoing = RichReply & {
   text: string;
   image?: string;
   secret?: SecretRequest;
+  connection?: ConnectionOffer;
   final?: boolean;
 };
 
@@ -59,15 +66,20 @@ function attachments(value: object): Omit<Outgoing, "text" | "image" | "final"> 
   };
   const cards = Object.keys(rich).length ? richReply(rich) : {};
   if (!cards) return;
-  if (!("secret" in value)) return cards;
 
-  const secret = secretRequest(value.secret);
-  return (
-    secret && {
-      ...cards,
+  const secret = "secret" in value ? secretRequest(value.secret) : undefined;
+  const connection = "connection" in value ? connectionOffer(value.connection) : undefined;
+  if ("secret" in value && !secret) return;
+  if ("connection" in value && !connection) return;
+  return {
+    ...cards,
+    ...(secret && {
       secret,
-    }
-  );
+    }),
+    ...(connection && {
+      connection,
+    }),
+  };
 }
 
 function outgoing(value: unknown): Outgoing | undefined {
@@ -95,8 +107,8 @@ function outgoing(value: unknown): Outgoing | undefined {
   };
 }
 
-function endsTurn({ text, final, options, secret }: Outgoing) {
-  return final ?? !!(!text || options || secret);
+function endsTurn({ text, final, options, secret, connection }: Outgoing) {
+  return final ?? !!(!text || options || secret || connection);
 }
 
 export function sentMessage(message: Message | undefined): Sent | undefined {
@@ -138,7 +150,13 @@ export function sendMessageTool(
   directInput: DirectInput,
   saved: SecretStore["savedFor"],
   fetchPicture: FetchPicture,
+  savedConnection: ConnectionManager["saved"],
 ) {
+  const savedOffer = (connection: ConnectionOffer | undefined) =>
+    connection && {
+      connection: savedConnection(connection),
+    };
+
   return defineTool({
     name: sendMessageName,
     description: [
@@ -150,7 +168,8 @@ export function sendMessageTool(
             "Add secret to proactively offer the private Add Secret form when a task calls for a secret, or to check a prior save through your form. It takes public labels only. Once saved, list_secrets gives the variable that commands can use. Never ask for the value in chat.",
           ]
         : []),
-      "A message with options, secret or just an image ends your turn, so call no other tool with it. Set final to false to keep working after it. Other messages do not end your turn unless you set final to true. For a plain answer, just reply.",
+      "Add connection to show a card for a remote MCP server with its name, url and a short reason, such as See your open tasks. The user taps Connect or Sign In on it, and you are told when it is done. Set signIn when it is connected and the task needs the user's own account. The card opens the sign-in page, so never write a sign-in link yourself.",
+      "A message with options, secret, connection or just an image ends your turn, so call no other tool with it. Set final to false to keep working after it. Other messages do not end your turn unless you set final to true. For a plain answer, just reply.",
     ].join(" "),
     parameters: {
       type: "object",
@@ -176,6 +195,22 @@ export function sendMessageTool(
             additionalProperties: false,
           },
         }),
+        connection: {
+          type: "object",
+          properties: {
+            name: textSchema(40),
+            url: textSchema(urlLength),
+            reason: textSchema(80),
+            signIn: {
+              type: "boolean",
+            },
+          },
+          required: [
+            "name",
+            "url",
+          ],
+          additionalProperties: false,
+        },
         final: {
           type: "boolean",
         },
@@ -188,7 +223,7 @@ export function sendMessageTool(
       const message = outgoing(value);
       if (!message || (message.secret && !saved))
         throw new Error(
-          "Use brief text, or a direct public HTTPS image address. Use distinct, short options, or public HTTPS links with titles and descriptions. For a secret, use just a collection and name, never a value.",
+          "Use brief text, or a direct public HTTPS image address. Use distinct, short options, or public HTTPS links with titles and descriptions. For a secret, use just a collection and name, never a value. For a connection, use its name, HTTPS address and a brief reason.",
         );
       return {
         ...message,
@@ -199,11 +234,11 @@ export function sendMessageTool(
       const live = await api.snapshot(LiveDoc, api.conversationId, context);
       const ends = final === true && live?.tools?.length === 1;
       const direct = await directInput(api, context);
-      if (!direct && (!ends || message.secret))
+      if (!direct && (!ends || message.secret || message.connection))
         throw new Error("Updates and forms are only for direct requests. Send one final message.");
 
       const agent = String(api.conversationId);
-      const { secret } = message;
+      const { secret, connection } = message;
       if (secret && saved?.(agent, secret.collection, secret.name))
         return {
           output: [
@@ -229,6 +264,7 @@ export function sendMessageTool(
         ],
         details: {
           ...message,
+          ...savedOffer(connection),
           ...(picture && {
             picture,
           }),

@@ -12,7 +12,7 @@ struct LinkRow: View {
             HStack(spacing: 8) {
                 HStack(spacing: -size * 0.3) {
                     ForEach(links.sites.prefix(3)) { page in
-                        SiteIcon(page: page, entry: links.entry, size: size, api: api)
+                        SiteIcon(host: page.host, name: page.site, size: size, source: api.map { .message($0, entry: links.entry) })
                             .background(Circle().fill(ring).padding(-2))
                     }
                 }
@@ -72,7 +72,7 @@ struct LinkSheet: View {
 
     private func row(_ page: MessageLinks.Page) -> some View {
         HStack(spacing: 12) {
-            SiteIcon(page: page, entry: links.entry, size: size, api: api)
+            SiteIcon(host: page.host, name: page.site, size: size, source: api.map { .message($0, entry: links.entry) })
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: page.title)
                     .fontWeight(.medium)

@@ -4,6 +4,7 @@ struct Transcript: View {
     let chat: ChatSession
     let bottom: CGFloat
     let openAgentSettings: () -> Void
+    let openConnections: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .body) private var readingWidth = transcriptWidth
 
@@ -89,7 +90,12 @@ struct Transcript: View {
                 } else if message.isRoutine {
                     RoutineLabel(name: message.text)
                 } else if message.isSetting {
-                    SettingChange(message: message) { openAgentSettings() }
+                    SettingChange(message: message) {
+                        message.isConnectionChange ? openConnections() : openAgentSettings()
+                    }
+                    .task {
+                        if message.isConnectionChange, chat.api != nil { await chat.server.refreshConnections() }
+                    }
                 } else if let sent = message.agent {
                     let agent = chat.server.agent(sent.id)
                     let reference = currentName(sent)
@@ -135,6 +141,11 @@ struct Transcript: View {
 
             if let request = message.secretRequest, !outgoing, message.state == "complete" {
                 AddRequestedSecret(api: chat.api, request: request)
+                    .padding(.trailing, bubbleGutter)
+            }
+
+            if let offer = message.connection, !outgoing, message.state == "complete" {
+                ConnectionCard(offer: offer, entry: message.id, api: chat.api, server: chat.server)
                     .padding(.trailing, bubbleGutter)
             }
 

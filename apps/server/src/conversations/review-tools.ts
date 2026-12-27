@@ -7,6 +7,7 @@ import {
   type Storage,
   type SubmissionId,
 } from "@earendil-works/pi-durable";
+import type { ConnectionManager } from "../connections/index.ts";
 import type { SecretStore } from "../secrets/index.ts";
 import { directInput } from "./direct-input.ts";
 import { listSecretsTool } from "./list-secrets.ts";
@@ -23,6 +24,7 @@ export function reviewTools(
   manager: RoutineManager,
   { savedFor, available }: Pick<SecretStore, "available" | "savedFor">,
   fetchPicture: FetchPicture,
+  savedConnection: ConnectionManager["saved"],
 ) {
   const direct: DirectInput = async (api, context) =>
     isAgent(String(api.conversationId))
@@ -31,7 +33,7 @@ export function reviewTools(
 
   const tools = [
     ...routineTools(direct, manager),
-    sendMessageTool(direct, savedFor, fetchPicture),
+    sendMessageTool(direct, savedFor, fetchPicture, savedConnection),
     ...(available
       ? [
           listSecretsTool(available),

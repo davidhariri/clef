@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { Access } from "./access/index.ts";
+import { handleConnectionRequest } from "./connections/index.ts";
 import { type Conversations, handleConversationRequest } from "./conversations/index.ts";
 import { handleCustomInstructionsRequest } from "./custom-instructions/index.ts";
 import { sendError, sendJson } from "./http/index.ts";
@@ -62,6 +63,8 @@ async function handleRequest(
   if (await handleConversationRequest(conversations, request, response)) {
     return;
   }
+
+  if (await handleConnectionRequest(conversations.connections, request, response)) return;
 
   if (await handleSecretRequest(secrets, conversations.has, request, response)) return;
 

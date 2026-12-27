@@ -75,19 +75,12 @@ struct TranscriptAttachments: View {
     }
 
     private func tile(index: Int) -> some View {
-        let info = items[index]
-        let pending = draft.pending.first { $0.key.uuidString == message.requestId }?.input.attachments
+        let files = MessagePictures(message: message, draft: draft, api: api)
 
-        return AttachmentTile(info: info, pending: false, connected: api != nil, compact: items.count > 1) {
-            let file = pending?.dropFirst(index).first ?? draft.attachments.cached(message, index: index)
-            return file?.info == info ? file : nil
+        return AttachmentTile(info: items[index], pending: false, connected: api != nil, compact: items.count > 1) {
+            files.local(index)
         } load: {
-            guard let api, pending == nil else { throw ChatError.unavailable }
-
-            let result = try await api.attachment(entry: message.id, index: index, info: info)
-            try Task.checkCancellation()
-            draft.attachments.cache(result, message: message, index: index)
-            return result
+            try await files.load(index)
         }
     }
 }

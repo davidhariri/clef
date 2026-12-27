@@ -11,7 +11,8 @@ struct AddRequestedSecret: View {
             symbol: "lock",
             title: request.name,
             detail: request.collection,
-            action: saved ? "Saved" : "Add",
+            action: "Add",
+            outcome: "Saved",
             label: saved ? "Secret Saved" : "Add Secret",
             finished: saved
         ) { presenting = api }

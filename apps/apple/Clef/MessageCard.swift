@@ -31,27 +31,39 @@ struct MessageCardTile: View {
     }
 }
 
-struct MessageActionCard: View {
-    let symbol: String
+extension MessageActionCard where Icon == MessageCardTile {
+    init(symbol: String, title: String, detail: String, action: String, outcome: String? = nil, label: String,
+         finished: Bool = false, perform: @escaping () -> Void) {
+        self.init(icon: MessageCardTile(content: Text(Image(systemName: symbol))), title: title, detail: detail,
+                  action: action, outcome: outcome, label: label, finished: finished, perform: perform)
+    }
+}
+
+struct MessageActionCard<Icon: View>: View {
+    let icon: Icon
     let title: String
     let detail: String
     let action: String
+    var outcome: String?
     let label: String
     var finished = false
+    var working = false
+    var checking = false
     let perform: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
+    @ScaledMetric(relativeTo: .footnote) private var detailWidth: CGFloat = 110
 
     var body: some View {
         Button(action: perform) {
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 10) {
+                HStack(spacing: 18) {
                     description
-                    Spacer(minLength: 8)
-                    status
+                    status(.trailing)
                 }
 
                 VStack(alignment: .leading, spacing: 10) {
                     description
-                    status
+                    status(.leading)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -68,34 +80,45 @@ struct MessageActionCard: View {
 
     private var description: some View {
         HStack(spacing: 10) {
-            MessageCardTile(content: Text(Image(systemName: symbol)))
+            icon
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: title).font(.subheadline.weight(.semibold))
                 Text(verbatim: detail)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(idealWidth: detailWidth, maxWidth: .infinity, alignment: .leading)
             }
             .multilineTextAlignment(.leading)
         }
     }
 
-    @ViewBuilder
-    private var status: some View {
-        if finished {
-            Label(action, systemImage: "checkmark")
-                .font(.subheadline)
+    private func status(_ edge: HorizontalAlignment) -> some View {
+        ZStack(alignment: Alignment(horizontal: edge, vertical: .center)) {
+            if let outcome {
+                HStack(spacing: 5) {
+                    Image(systemName: "checkmark").font(.footnote.weight(.semibold))
+                    Text(outcome).font(.subheadline)
+                }
                 .foregroundStyle(.secondary)
-                .padding(.vertical, 7)
-        } else {
+                .opacity(finished ? 1 : 0)
+            }
+
             Text(action)
+                .opacity(working ? 0 : 1)
+                .overlay {
+                    if working { ProgressView().controlSize(.small).environment(\.colorScheme, colorScheme == .dark ? .light : .dark) }
+                }
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Color.surface)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 7)
                 .background(Color.primary, in: Capsule())
+                .opacity(finished ? 0 : 1)
         }
+        .opacity(checking ? 0 : 1)
     }
 }
 
