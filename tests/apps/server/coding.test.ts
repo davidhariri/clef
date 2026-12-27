@@ -187,7 +187,7 @@ test("agents can edit files and run a shell with Clef-owned Pi configuration", a
     }),
     tool("bash", {
       command:
-        "printf '\\nfrom shell\\n' >> note.txt; printf '%s\\n%s\\n%s\\n' \"$PWD\" \"$HOME\" \"$PI_CODING_AGENT_DIR\" > environment.txt; if [ -n \"$CLEF_SERVER_TEST_SECRET\" ]; then printf 'leaked\\n'; else printf 'unset\\n'; fi >> environment.txt",
+        "printf '\\nfrom shell\\n' >> note.txt; printf '%s\\n%s\\n%s\\n' \"$PWD\" \"$HOME\" \"$PI_CODING_AGENT_DIR\" > environment.txt; if [ -n \"$CLEF_SERVER_TEST_SECRET\" ]; then printf 'leaked\\n'; else printf 'unset\\n'; fi >> environment.txt; printf '%s\\n' \"$PATH\" | grep -c home/.local/bin >> environment.txt",
     }),
     response(
       {
@@ -217,6 +217,7 @@ test("agents can edit files and run a shell with Clef-owned Pi configuration", a
     join(directory, "home"),
     join(directory, "pi"),
     "unset",
+    "1",
   ]);
   expect(calls).toHaveLength(5);
   expect(JSON.stringify(calls[3])).toContain("from edit");

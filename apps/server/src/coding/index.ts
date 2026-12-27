@@ -1,5 +1,5 @@
 import { mkdir } from "node:fs/promises";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/chord/context";
 import { defineExtension, type EnvTarget } from "@earendil-works/pi-durable";
 import {
@@ -42,7 +42,11 @@ export async function codingEnvironment(directory: string, secrets: SecretStore[
 
   const shell = {
     HOME: home,
-    PATH: process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin",
+    PATH: [
+      process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin",
+      join(home, ".local", "bin"),
+      join(home, ".bun", "bin"),
+    ].join(delimiter),
     PI_CODING_AGENT_DIR: config,
     PI_CODING_AGENT_SESSION_DIR: sessions,
     TMPDIR: temporary,

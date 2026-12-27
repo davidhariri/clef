@@ -46,7 +46,7 @@ docker run --rm \
 
 For Ollama, replace `-e OPENAI_API_KEY` with `-e CLEF_MODEL=ollama/llama3.2` and use your installed model name. The container must be able to reach Ollama at `host.docker.internal:11434`.
 
-The image includes `git` and `curl` for your agents. To give them more tools, build your own image from it.
+The image gives your agents `git`, `gh`, `curl`, Python with `pip`, `jq`, `rg`, `pdftotext`, `file`, `zip`, and `unzip`. Packages that they install with `pip` or `bun` go in the data volume, so they survive updates. To add system tools, build your own image from this one.
 
 ## Connect an iPhone or iPad
 

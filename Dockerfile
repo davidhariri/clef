@@ -5,7 +5,10 @@ ENV CLEF_HOME=/data
 ENV CLEF_HOST=0.0.0.0
 ENV CLEF_OLLAMA_HOST=host.docker.internal
 
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git && rm -rf /var/lib/apt/lists/*
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ca-certificates curl file gh git jq poppler-utils python3 python3-pip python3-venv ripgrep unzip zip \
+  && rm -rf /var/lib/apt/lists/* \
+  && printf '[global]\nbreak-system-packages = true\n' > /etc/pip.conf
 
 WORKDIR /app
 
