@@ -213,12 +213,19 @@ struct RoutineReview: View {
     let api: ChatAPI
     let id: UUID
     @State private var reviewing = false
+    @State private var name: String?
 
     var body: some View {
-        Button { reviewing = true } label: {
-            Label("View Routine", systemImage: "calendar.badge.clock")
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
+        MessageActionCard(
+            symbol: "calendar.badge.clock",
+            title: "Routine",
+            detail: name ?? "Schedule and details",
+            action: "View",
+            label: "View Routine"
+        ) { reviewing = true }
+        .task(id: reviewing) {
+            guard !reviewing, let items = try? await api.routines(), !Task.isCancelled else { return }
+            name = items.first { $0.id == id }?.title
         }
         .sheet(isPresented: $reviewing) {
             NavigationStack {

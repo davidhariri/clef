@@ -18,6 +18,7 @@ const conversationPath =
   /^\/v1\/conversations\/([1-9]\d*)(?:\/(messages|consultations|greeting|stop|events|settings|images))?$/;
 const attachmentPath =
   /^\/v1\/conversations\/([1-9]\d*)\/messages\/([1-9]\d*)\/attachments\/([0-3])$/;
+const picturePath = /^\/v1\/conversations\/([1-9]\d*)\/messages\/([1-9]\d*)\/picture$/;
 const photoPath = /^\/v1\/conversations\/([1-9]\d*)\/messages\/([1-9]\d*)\/photos\/([0-4])$/;
 const maximumUploadBytes = 6 * 1024 * 1024;
 const reactionPath = /^\/v1\/conversations\/([1-9]\d*)\/messages\/([^/]+)\/reaction$/;
@@ -67,20 +68,19 @@ export async function handleConversationRequest(
 
   const file = attachmentPath.exec(path);
   if (file?.[1] && file[2] && file[3]) {
-    if (request.method !== "GET")
-      throw new HttpError(405, "method_not_allowed", "Method is not allowed");
+    const [, id, entry, index] = file;
+    await sendFile(
+      () => conversations.attachment(id, Number(entry), Number(index)),
+      request,
+      response,
+    );
+    return true;
+  }
 
-    const result = await conversations.attachment(file[1], Number(file[2]), Number(file[3]));
-    if (!result) throw new HttpError(404, "not_found", "Attachment was not found");
-
-    response.writeHead(200, {
-      "cache-control": "private, no-store",
-      "content-type": result.type,
-      "content-length": result.bytes.length,
-      "content-disposition": "attachment",
-      "x-content-type-options": "nosniff",
-    });
-    response.end(result.bytes);
+  const picture = picturePath.exec(path);
+  if (picture?.[1] && picture[2]) {
+    const [, id, entry] = picture;
+    await sendFile(() => conversations.picture(id, Number(entry)), request, response);
     return true;
   }
 
@@ -111,6 +111,27 @@ export async function handleConversationRequest(
     response,
   );
   return true;
+}
+
+async function sendFile(
+  find: () => ReturnType<Conversations["attachment"]>,
+  request: IncomingMessage,
+  response: ServerResponse,
+) {
+  if (request.method !== "GET")
+    throw new HttpError(405, "method_not_allowed", "Method is not allowed");
+
+  const result = await find();
+  if (!result) throw new HttpError(404, "not_found", "Attachment was not found");
+
+  response.writeHead(200, {
+    "cache-control": "private, no-store",
+    "content-type": result.type,
+    "content-length": result.bytes.length,
+    "content-disposition": "attachment",
+    "x-content-type-options": "nosniff",
+  });
+  response.end(result.bytes);
 }
 
 async function handleCollection(

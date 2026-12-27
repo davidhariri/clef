@@ -190,7 +190,7 @@ private struct AttachmentTile: View {
     }
 }
 
-private struct AttachmentPress: ButtonStyle {
+struct AttachmentPress: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.brightness(configuration.isPressed ? -0.06 : 0)
     }

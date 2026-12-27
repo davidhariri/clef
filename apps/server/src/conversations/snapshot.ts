@@ -20,6 +20,7 @@ import { type Attachment, fileList } from "./attachments.ts";
 import type { Chat } from "./catalog.ts";
 import type { HelperProgress, MessageState } from "./message-state.ts";
 import { modelTiming } from "./model-timing.ts";
+import type { Picture } from "./pictures.ts";
 import { agentReaction } from "./reactions.ts";
 import { type RichReply, richReply } from "./rich-reply.ts";
 import { linkedRoutineId, linksRoutine } from "./routine-tools.ts";
@@ -67,6 +68,7 @@ export type ConversationMessage = {
       role: "assistant";
       error?: string;
       interim?: true;
+      picture?: Omit<Picture, "id">;
       rich?: RichReply;
       routineId?: string;
       secretRequest?: SecretRequest;
@@ -242,7 +244,7 @@ function appendInput(
 
 function sentRow(
   id: string,
-  { text, options, links, secret, final }: NonNullable<ReturnType<typeof sentMessage>>,
+  { text, picture, options, links, secret, final }: NonNullable<ReturnType<typeof sentMessage>>,
   reaction: string | null | undefined,
 ): ConversationMessage {
   return {
@@ -253,6 +255,14 @@ function sentRow(
       interim: true,
     }),
     text,
+    ...(picture && {
+      picture: {
+        type: picture.type,
+        width: picture.width,
+        height: picture.height,
+        source: picture.source,
+      },
+    }),
     ...((options || links) && {
       rich: {
         ...(options && {

@@ -380,7 +380,7 @@ struct ChatView: View {
             }
             .frame(maxWidth: readingWidth, alignment: .leading)
             .frame(maxWidth: .infinity)
-            .padding(.horizontal)
+            .padding(.horizontal, transcriptMargin)
             .padding(.vertical, 8)
             .padding(.bottom, bottom)
         }
@@ -410,7 +410,7 @@ struct ChatView: View {
             case .message(let message, _):
                 if message.isChat {
                     chatRow(message, showReceipt: message.displayID == receipt?.displayID)
-                        .transition(message.id == openingReply ? .replyExpansion : .identity)
+                        .transition(message.id == openingReply ? .replyExpansion(toEdge: message.rich?.links.isEmpty == false) : .identity)
                 } else if message.isRoutine {
                     RoutineLabel(name: message.text)
                 } else {
@@ -435,16 +435,17 @@ struct ChatView: View {
                    api: api, highlighted: message.displayID == highlighted, origin: composerMotion.departures[message.displayID])
 
             if let rich = message.rich, message.role == "assistant", message.state == "complete" {
-                RichReplyView(reply: rich, draft: draft, message: message, api: api)
-                    .padding(.trailing, bubbleGutter)
+                RichReplyView(reply: rich, draft: draft, message: message, tint: current?.tint ?? .blue, api: api)
             }
 
             if let id = message.routineId, !outgoing, message.state == "complete", let api {
                 RoutineReview(api: api, id: id)
+                    .padding(.trailing, bubbleGutter)
             }
 
             if let request = message.secretRequest, !outgoing, message.state == "complete", let api {
                 AddRequestedSecret(api: api, request: request)
+                    .padding(.trailing, bubbleGutter)
             }
 
             if showReceipt {
@@ -744,6 +745,10 @@ struct MessageBody: View {
 
             if !message.text.isEmpty || message.state == "error" {
                 bubble(content, outgoing: outgoing)
+            }
+
+            if let picture = message.picture {
+                MessagePicture(message: message, picture: picture, draft: draft, api: api)
             }
         }
     }

@@ -4,6 +4,7 @@ struct RichReplyView: View {
     let reply: RichReply
     let draft: MessageDraft
     let message: Snapshot.Message
+    let tint: ChatTint
     let api: ChatAPI?
 
     var body: some View {
@@ -13,7 +14,8 @@ struct RichReplyView: View {
             }
 
             if !reply.options.isEmpty {
-                ReplyOptions(options: reply.options, draft: draft, question: message.interim == true ? message.id : nil)
+                ReplyOptions(options: reply.options, draft: draft, question: message.interim == true ? message.id : nil, tint: tint)
+                    .padding(.trailing, bubbleGutter)
             }
         }
     }
@@ -23,8 +25,9 @@ private struct ReplyOptions: View {
     let options: [String]
     let draft: MessageDraft
     let question: String?
+    let tint: ChatTint
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ScaledMetric(relativeTo: .footnote) private var iconSize = 18
     @State private var selection: Selection?
 
     private struct Selection {
@@ -38,20 +41,20 @@ private struct ReplyOptions: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ForEach(options, id: \.self) { option in
-                if option != options.first { Divider().padding(.leading, 14) }
-                choice(option, selected: selection?.option == option)
+            ForEach(Array(zip(["A", "B", "C", "D"], options)), id: \.1) { letter, option in
+                choice(option, letter: letter, selected: selection?.option == option)
             }
         }
+        .padding(6)
         .disabled(draft.composing)
         .frame(maxWidth: 380)
-        .background(Color(.systemGray6), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .modifier(MessageCard())
         .onChange(of: selection == nil ? nil : draft.text) { _, text in
             if let text, selection?.text != text { selection = nil }
         }
     }
 
-    private func choice(_ option: String, selected: Bool) -> some View {
+    private func choice(_ option: String, letter: String, selected: Bool) -> some View {
         Button {
             let current = selection?.text == draft.text ? selection : nil
             let original = current?.original ?? draft.text
@@ -62,23 +65,37 @@ private struct ReplyOptions: View {
             }
         } label: {
             HStack(spacing: 10) {
+                MessageCardTile(
+                    content: selected && differentiateWithoutColor ? Text(Image(systemName: "checkmark")) : Text(verbatim: letter),
+                    fill: selected ? tint.color : Color(.tertiarySystemFill),
+                    foreground: selected ? tint.foreground : .secondary
+                )
                 Text(verbatim: option)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                Image(systemName: selected ? "checkmark" : "arrow.down.left")
-                    .font(.footnote.weight(.semibold))
-                    .frame(width: iconSize, height: iconSize)
-                    .contentTransition(.opacity)
-                    .accessibilityHidden(true)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            .padding(8)
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
+        .buttonStyle(ChoiceButtonStyle())
+        .accessibilityLabel(option)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityHint(selected ? "Remove from message" : "Add to message without sending")
+    }
+}
+
+private struct ChoiceButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(enabled ? 1 : 0.5)
+            .background(
+                Color(.tertiarySystemFill).opacity(configuration.isPressed ? 1 : 0),
+                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+            )
     }
 }
 
@@ -86,6 +103,7 @@ private struct ReplyLinks: View {
     let links: [RichReply.Link]
     let entry: String
     let api: ChatAPI?
+    @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -99,14 +117,10 @@ private struct ReplyLinks: View {
                         }
                         destination(link)
                     }
-                    .background(Color(.systemGray6))
-                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .modifier(MessageCard())
                     .containerRelativeFrame(.horizontal) { width, _ in
-                        if links.count == 1 || width < 560 {
-                            return max(180, min(380, links.count == 1 ? width : width * 0.84))
-                        }
-                        let peek: CGFloat = links.count > 2 ? 48 : 0
-                        return min(380, (width - 8 - peek) / 2)
+                        if links.count == 1 { return min(380, width - bubbleGutter) }
+                        return min(textSize.isAccessibilitySize ? 380 : 260, width * 0.84)
                     }
                 }
             }
@@ -116,36 +130,37 @@ private struct ReplyLinks: View {
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         .scrollTargetBehavior(.viewAligned)
+        .contentMargins(.horizontal, transcriptMargin, for: .scrollContent)
+        .padding(.horizontal, -transcriptMargin)
     }
 
     private func destination(_ link: RichReply.Link) -> some View {
         Button {
             openURL(link.url)
         } label: {
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: link.title)
-                    .font(.headline)
+                    .font(.subheadline.weight(.semibold))
                 Text(verbatim: link.description)
-                    .font(.subheadline)
+                    .font(.footnote)
                     .foregroundStyle(.secondary)
                 Spacer(minLength: 8)
                 HStack {
                     Text(verbatim: link.host.replacingOccurrences(of: ".", with: ".\u{200B}"))
-                        .font(.footnote.weight(.medium))
                         .accessibilityLabel(link.host)
                     Spacer(minLength: 0)
                     Image(systemName: "arrow.up.right")
-                        .font(.footnote.weight(.semibold))
                         .accessibilityHidden(true)
                 }
-                .foregroundStyle(.tint)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
             }
             .multilineTextAlignment(.leading)
             .padding(14)
-            .frame(maxHeight: .infinity, alignment: .topLeading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(MessageCardButtonStyle())
         .accessibilityRemoveTraits(.isButton)
         .accessibilityAddTraits(.isLink)
         .accessibilityHint("Open in browser")
@@ -171,7 +186,7 @@ private struct ReplyPhoto: View {
             }
             .frame(maxWidth: .infinity)
             .fixedSize(horizontal: false, vertical: true)
-            .background(Color(.tertiarySystemFill))
+            .background { Rectangle().fill(Color(.tertiarySystemFill)) }
             .overlay {
                 if let photo, let thumbnail = photo.thumbnail {
                     if presenting {

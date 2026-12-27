@@ -11,7 +11,7 @@ final class DraftAttachments {
     private let previews = NSCache<NSString, MessageAttachment>()
 
     init() {
-        previews.totalCostLimit = 12 * 1024 * 1024
+        previews.totalCostLimit = 32 * 1024 * 1024
         previews.countLimit = 32
     }
 
@@ -19,7 +19,7 @@ final class DraftAttachments {
     var remaining: Int { AttachmentInfo.maxCount - files.count }
 
     func cache(_ file: MessageAttachment, message: Snapshot.Message, index: Int) {
-        let cost = file.data.count + (file.thumbnail == nil ? 0 : 384 * 384 * 4)
+        let cost = file.data.count + (file.thumbnail.map { Int($0.size.width * $0.size.height) * 4 } ?? 0)
         previews.setObject(file, forKey: "\(message.displayID):\(index)" as NSString, cost: cost)
     }
 

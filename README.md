@@ -18,7 +18,7 @@ OPENAI_API_KEY=replace-with-an-openai-api-key \
 bun start
 ```
 
-The server listens on `127.0.0.1:8787` by default. On Linux and macOS, it keeps `config.env`, `conversations.sqlite`, and `notifications.sqlite` together in `~/.config/clef/`. If `XDG_CONFIG_HOME` is an absolute path, Clef uses `$XDG_CONFIG_HOME/clef/` instead. Set `CLEF_HOME` to override the entire directory. Docker uses `/data`.
+The server listens on `127.0.0.1:8787` by default. On Linux and macOS, it keeps `config.env`, `conversations.sqlite`, `notifications.sqlite`, and `pictures.sqlite` together in `~/.config/clef/`. If `XDG_CONFIG_HOME` is an absolute path, Clef uses `$XDG_CONFIG_HOME/clef/` instead. Set `CLEF_HOME` to override the entire directory. Docker uses `/data`.
 
 On first start, Clef creates `config.env` with default settings. Edit `CLEF_HOST`, `CLEF_PORT`, `CLEF_MODEL`, or `CLEF_MODELS` in this file and restart the server. Environment variables take priority. Supply `CLEF_TOKEN`, `OPENAI_API_KEY`, and `CLEF_PROVIDER_KEY` only through the process environment.
 
@@ -71,6 +71,8 @@ Messages appear as soon as you send them. You can send more while the agent work
 Swipe right on a message to reply. Tap a quote to go back to the original. Press and hold a message to react or copy text. Tap the smiley for more emoji. Tap a reaction to remove it, or hold it to change it. Tap a photo to open it full screen. Pinch or double-tap to zoom. Swipe down to return to the message.
 
 While working, an agent can send updates, links or a private form, or ask a question with choices. The typing dots stay below the latest update. You can answer while the agent works on other steps. If you send a choice by itself, Clef quotes the question so the agent knows which one you answered. Only the final reply triggers a push notification.
+
+Agents can show a picture or a moving GIF from the web when Internet access is on. The server downloads it once and keeps it with the chat. Tap it to open it full screen, share the original, or visit the site it came from.
 
 Some messages include choices or a row of links. A choice adds text to your draft without sending it. Tap another to switch, or tap the same one again to undo. Swipe across links to compare sources. For a card with **Load photo**, check the host before you tap. The server needs Internet access. It downloads the photo only on request and does not follow redirects.
 
@@ -127,7 +129,7 @@ With an OpenAI API key and an OpenAI chat model configured, add `gpt-image-2.6-f
 
 ### Secrets
 
-Set `CLEF_PROVIDER_KEY` as described above. In **Settings → Secrets**, enter a collection name, secret name, and value. An agent can offer a private form when a task calls for a secret, or you can ask for one. Tap **Add Secret** under its message and enter the value in the private form, never in chat. This form cannot replace an existing value. The requesting agent can check whether you saved that entry through its form. Connected devices can list names, replace values, and delete entries. This is encrypted storage only. Neither clients nor agents can retrieve saved values through Clef. Keep the originals in a password manager.
+Set `CLEF_PROVIDER_KEY` as described above. In **Settings → Secrets**, enter a collection name, secret name, and value. An agent can offer a private form when a task calls for a secret, or you can ask for one. Tap **Add** on the card under its message and enter the value in the private form, never in chat. This form cannot replace an existing value. The requesting agent can check whether you saved that entry through its form. Connected devices can list names, replace values, and delete entries. This is encrypted storage only. Neither clients nor agents can retrieve saved values through Clef. Keep the originals in a password manager.
 
 ### Custom instructions
 
@@ -139,7 +141,7 @@ You can also send a separate message such as `Remember: Use metric units.`, `Set
 
 ### Routines
 
-Ask for what you want, such as “Give me a morning brief every day at 7:30.” The agent sets it up and turns it on. You can also ask it to list, change, pause, resume, test or delete routines. Tap **View Routine** under the reply to see the schedule and recent runs. In chat, each run shows a small label with the routine’s name.
+Ask for what you want, such as “Give me a morning brief every day at 7:30.” The agent sets it up and turns it on. You can also ask it to list, change, pause, resume, test or delete routines. Tap **View** on the card under the reply to see the schedule and recent runs. In chat, each run shows a small label with the routine’s name.
 
 You can also use **Agent Settings → Routines → New Routine**. Routines you add there start paused. Daily routines follow the clock in the saved time zone, even if you travel. Interval routines first run one interval after you enable them. Runs use the agent’s current model and tools and may incur charges. If the agent is busy, the run waits its turn. After downtime, only one missed run starts per routine.
 
@@ -221,3 +223,4 @@ Every request requires `Authorization: Bearer <token>`. Check the server with `G
 16. `GET /v1/secrets` returns metadata. `POST` accepts `collection`, `name`, and `value`. Only for a private form, include `requestedBy` (the requesting agent ID) to share save status. Use `PUT /v1/secrets/:uuid` with only `value` to replace it. Use the new ID for further changes. Use `DELETE` to remove it.
 17. When settings include `imageModel`, `POST /v1/conversations/:id/images` accepts a UUID `Idempotency-Key`, `prompt`, `model` equal to that ID, and `confirmCost: true`. The response is one JPEG.
 18. To load a saved link card’s photo, show the host from `imageUrl` and wait for a tap. Send `POST /v1/conversations/:id/messages/:entryId/photos/:index` with that host in `X-Clef-Photo-Host`, the zero-based link index, and no body. Internet access must be on.
+19. When a message includes `picture`, get its bytes from `GET /v1/conversations/:id/messages/:entryId/picture`. The `picture` object has the media `type`, `width`, `height`, and `source` address. This works when Internet access is off.

@@ -4,10 +4,12 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import type { ConversationSnapshot } from "../../../apps/server/src/conversations/index.ts";
 import { type RunningServer, startServer } from "../../../apps/server/src/index.ts";
 import { jpeg } from "./fixtures/jpeg.ts";
 import { mockOllama } from "./fixtures/ollama.ts";
+import { pictures } from "./fixtures/pictures.ts";
 
 const http = globalThis.fetch;
 const token = randomUUID();
@@ -627,6 +629,141 @@ test("revoking Internet access stops all in-flight photo workers", async () => {
     for (const response of await Promise.all(pending)) expect(response.status).toBe(403);
     expect((await load(path)).status).toBe(403);
     expect(worker).toHaveBeenCalledTimes(3);
+  } finally {
+    worker.mockRestore();
+  }
+});
+
+function read(path: string, authorization = `Bearer ${token}`) {
+  return http(new URL(path, server.url), {
+    headers: {
+      authorization,
+    },
+  });
+}
+
+test("an agent can show just a web picture, which stays in the chat without the web", async () => {
+  const worker = offlineWorker();
+  try {
+    await permission(true);
+    for (const [name, type] of Object.entries({
+      jpeg: "image/jpeg",
+      png: "image/png",
+      webp: "image/webp",
+      moved: "image/gif",
+    })) {
+      const source = `https://${host}/${name}?size=large`;
+      responses.push(
+        tool({
+          image: source,
+        }),
+      );
+      await send(chat, "Show me the river");
+      const { messages } = await completed();
+      const row = messages.at(-1);
+      expect(row).toMatchObject({
+        text: "",
+        picture: {
+          type,
+          source,
+          width: name === "jpeg" ? 1 : 3,
+          height: name === "jpeg" ? 1 : 2,
+        },
+      });
+
+      const result = await read(`${chat}/messages/${row?.id}/picture`);
+      expect(result.status).toBe(200);
+      expect(result.headers.get("content-type")).toBe(type);
+      expect(result.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(result.headers.get("cache-control")).toContain("no-store");
+      expect(Buffer.from(await result.arrayBuffer()).toString("base64")).toBe(
+        pictures[name] ?? pictures.gif,
+      );
+    }
+    expect(worker).toHaveBeenCalledTimes(4);
+
+    await permission(false);
+    await server.close();
+    server = await start();
+    const { messages } = await snapshot();
+    const path = `${chat}/messages/${messages.at(-1)?.id}/picture`;
+    expect((await read(path)).status).toBe(200);
+    expect(worker).toHaveBeenCalledTimes(4);
+    expect((await read(path, "Bearer other")).status).toBe(401);
+    expect((await load(path)).status).toBe(405);
+    expect((await read(`${chat}/messages/${messages[0]?.id}/picture`)).status).toBe(404);
+    expect((await read(path.replace(chat, "/v1/conversations/2"))).status).toBe(404);
+    expect(JSON.stringify(requests)).not.toContain(pictures.png);
+
+    const { conversations } = await (await read("/v1/conversations")).json();
+    expect(conversations[0].lastMessage).toBe("Sent a picture");
+
+    const removed = await http(new URL(chat, server.url), {
+      method: "DELETE",
+      headers: {
+        authorization: `Bearer ${token}`,
+      },
+    });
+    expect(removed.status).toBe(200);
+    expect((await read(path)).status).toBe(404);
+    const store = new DatabaseSync(join(directory, "pictures.sqlite"));
+    expect(store.prepare("SELECT count(*) AS count FROM pictures").get()).toEqual({
+      count: 0,
+    });
+    store.close();
+  } finally {
+    worker.mockRestore();
+  }
+});
+
+test("a picture that cannot load is never sent, and the agent learns why", async () => {
+  const worker = offlineWorker();
+  try {
+    const refused = async (path: string, reason: string, from = host) => {
+      responses.push(
+        tool({
+          text: "Here it is",
+          image: `https://${from}/${path}`,
+        }),
+        answer("I could not load it"),
+      );
+      await send();
+      expect(JSON.stringify(await completed())).not.toContain("Here it is");
+      expect(requests.at(-1)?.messages.at(-1)?.content).toContain(reason);
+    };
+
+    await refused("gif", "Internet access is off");
+    expect(worker).not.toHaveBeenCalled();
+
+    await permission(true);
+    await refused("gif", "public addresses", "private.example.com");
+    await refused("moved-private", "public addresses");
+    await refused("huge", "Too large");
+    await refused("page", "Not a JPEG, PNG, GIF or WebP");
+    await refused("missing", "HTTP 404");
+    await refused("gif", "public HTTPS image address", "localhost");
+  } finally {
+    worker.mockRestore();
+  }
+});
+
+test("turning off Internet access stops a picture that is still loading", async () => {
+  const worker = offlineWorker();
+  try {
+    await permission(true);
+    responses.push(
+      tool({
+        image: `https://${host}/slow`,
+      }),
+      answer("Internet access was turned off"),
+    );
+    await send();
+    for (let i = 0; i < 100 && !worker.mock.calls.length; i++) await Bun.sleep(10);
+    expect(worker).toHaveBeenCalledTimes(1);
+    await permission(false);
+    const { messages } = await completed();
+    expect(messages.at(-1)?.text).toBe("Internet access was turned off");
+    expect(JSON.stringify(messages)).not.toContain("picture");
   } finally {
     worker.mockRestore();
   }

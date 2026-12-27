@@ -13,7 +13,7 @@ export type RichReply = {
 const optionLength = 60;
 const titleLength = 80;
 const descriptionLength = 160;
-const urlLength = 2048;
+export const urlLength = 2048;
 const maxOptions = 4;
 const maxLinks = 5;
 
@@ -27,7 +27,7 @@ function label(value: unknown, limit: number): value is string {
   );
 }
 
-function publicLink(value: unknown): value is string {
+export function publicLink(value: unknown): value is string {
   if (
     typeof value !== "string" ||
     value.length > urlLength ||

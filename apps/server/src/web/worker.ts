@@ -4,7 +4,7 @@ import {
   InlineCodemodeSandbox,
   loadQuickJSWasm,
 } from "@earendil-works/pi-codemode";
-import { download, downloadPhoto, searchRequest } from "./download.ts";
+import { download, downloadPhoto, downloadPicture, searchRequest } from "./download.ts";
 import { searchPages } from "./search.ts";
 
 const maximumOutput = 12_000;
@@ -37,7 +37,7 @@ const read: CodemodeTool = {
   name: "read",
   async execute(args, { signal }) {
     const page = argument(args, "url", 2048);
-    const { text, type, url } = await download(new URL(page), 2_000_000, signal);
+    const { text, type, url } = await download(page, 2_000_000, signal);
     if (type === "text/html" || type === "application/xhtml+xml") {
       const { article } = await import("./article.ts");
       return article(text, url).slice(0, maximumOutput);
@@ -89,6 +89,15 @@ if (typeof input.photo === "string") {
     process.stdout.write(await downloadPhoto(input.photo));
   } catch {
     process.exitCode = 1;
+  }
+} else if (typeof input.picture === "string") {
+  try {
+    const { bytes, ...info } = await downloadPicture(input.picture);
+    process.stdout.write(`${JSON.stringify(info)}\n`);
+    process.stdout.write(bytes);
+  } catch (error) {
+    process.exitCode = 1;
+    process.stdout.write(error instanceof Error ? error.message : "Picture unavailable");
   }
 } else {
   const result = await run(input.code);

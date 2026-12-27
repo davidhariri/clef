@@ -76,6 +76,7 @@ struct QuotedMessage: View {
 
     private var snippet: String {
         if original.text.isEmpty, let files = original.attachments { return files.map(\.name).joined(separator: ", ") }
+        if original.text.isEmpty, original.picture != nil { return "Picture" }
         let text = String(original.text.prefix(240))
         return original.role == "user" ? text : String(AttributedString.reply(text).characters)
     }

@@ -2,6 +2,7 @@ import SwiftUI
 
 let minimumReplyHeight: CGFloat = 40
 let bubbleGutter: CGFloat = 48
+let transcriptMargin: CGFloat = 16
 private let typingWidth: CGFloat = 57
 
 struct ComposerMotion {
@@ -46,15 +47,19 @@ extension Animation {
 }
 
 extension AnyTransition {
-    static var replyExpansion: AnyTransition {
+    static func replyExpansion(toEdge: Bool) -> AnyTransition {
         .asymmetric(
-            insertion: .modifier(active: ReplyExpansion(progress: 0), identity: ReplyExpansion(progress: 1)),
+            insertion: .modifier(
+                active: ReplyExpansion(toEdge: toEdge, progress: 0),
+                identity: ReplyExpansion(toEdge: toEdge, progress: 1)
+            ),
             removal: .identity
         )
     }
 }
 
 private struct ReplyExpansion: ViewModifier, Animatable {
+    let toEdge: Bool
     var progress: CGFloat
 
     nonisolated var animatableData: CGFloat {
@@ -75,19 +80,20 @@ private struct ReplyExpansion: ViewModifier, Animatable {
                             .opacity(1 - progress * 2)
                     }
                 }
-                .background(Color(.systemGray6))
-                .clipShape(OpeningPill(progress: progress))
+                .background(Color(.systemGray6).opacity(min(1, (1 - progress) * 2)))
+                .clipShape(OpeningPill(trailing: toEdge ? transcriptMargin : -bubbleGutter, progress: progress))
         }
     }
 }
 
 private struct OpeningPill: Shape {
+    let trailing: CGFloat
     var progress: CGFloat
 
     var layoutDirectionBehavior: LayoutDirectionBehavior { .mirrors }
 
     func path(in rect: CGRect) -> Path {
-        let width = typingWidth + (rect.width - bubbleGutter - typingWidth) * progress * (2 - progress)
+        let width = typingWidth + (rect.width + trailing - typingWidth) * progress * (2 - progress)
         let height = minimumReplyHeight + (rect.height - minimumReplyHeight) * progress
         return RoundedRectangle(cornerRadius: 20, style: .continuous).path(in: CGRect(x: 0, y: 0, width: width, height: height))
     }

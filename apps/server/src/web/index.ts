@@ -87,6 +87,32 @@ export async function openWeb(harness: Harness, registry: Registry) {
         throw new HttpError(502, "photo_unavailable", "Photo unavailable");
       }
     },
+    async picture(url: string, signal: AbortSignal) {
+      if (!enabled) {
+        throw new Error(
+          "Internet access is off. The user can turn it on in Clef → Settings → Internet access.",
+        );
+      }
+
+      const output = await runWebTask(
+        "picture",
+        url,
+        AbortSignal.any([
+          active.signal,
+          signal,
+        ]),
+      );
+      const end = output.indexOf("\n");
+      const info: {
+        type: string;
+        width: number;
+        height: number;
+      } = JSON.parse(output.toString("utf8", 0, end));
+      return {
+        ...info,
+        bytes: output.subarray(end + 1),
+      };
+    },
     async set(internet: boolean) {
       await harness.commit(async (tx) => {
         const draft = await tx.doc(permissions);

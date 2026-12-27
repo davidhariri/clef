@@ -70,6 +70,12 @@ test("reads the selected article locally and resolves links against the final pa
   expect(text).not.toContain("hidden script");
 });
 
+test("shows the model a picture address even when a page has no article", () => {
+  expect(web('return await tools.read({url:"https://news.example.com/gallery"})')).toBe(
+    "Title: Otter\nURL: https://news.example.com/gallery\nPicture: https://news.example.com/otter.gif?size=large",
+  );
+});
+
 test("rejects non-public destinations before connecting, including on redirects", () => {
   for (const url of [
     "https://127.0.0.1",
@@ -93,7 +99,7 @@ test("bounds redirects, response size and output and reports unsuccessful reads"
   const read = (path: string) =>
     web(`return await tools.read({url:"https://news.example.com/${path}"})`);
   expect(read("repeat")).toContain("Request limit reached");
-  expect(read("large")).toContain("Page too large");
+  expect(read("large")).toContain("Too large");
   expect(read("long")).toHaveLength(12_000);
   expect(read("missing")).toContain("HTTP 404");
   expect(read("block")).toContain("Page blocked");

@@ -8,16 +8,26 @@ const markdown = new TurndownService({
   codeBlockStyle: "fenced",
 });
 
-function photoHint(head: ParentNode, url: string) {
-  const candidates = head.querySelectorAll('meta[property="og:image"], meta[name="twitter:image"]');
-  for (const element of Array.from(candidates).slice(0, 8)) {
-    const path = element.getAttribute("content");
-    if (!path || path.length > 2048 || /[?#\s\\]/.test(path) || !/\.jpe?g$/i.test(path)) continue;
-    try {
-      return `\nPhoto: ${publicPage(new URL(path, url).href).href}`;
-    } catch {}
+function publicPicture(path: string | null, url: string) {
+  if (!path || path.length > 2048 || /[\s\\]/.test(path)) return [];
+  try {
+    return [
+      publicPage(new URL(path, url).href).href,
+    ];
+  } catch {
+    return [];
   }
-  return "";
+}
+
+function photoHint(head: ParentNode, url: string) {
+  const candidates = Array.from(
+    head.querySelectorAll('meta[property="og:image"], meta[name="twitter:image"]'),
+  )
+    .slice(0, 8)
+    .flatMap((element) => publicPicture(element.getAttribute("content"), url));
+  const photo = candidates.find((picture) => /^[^?]+\.jpe?g$/i.test(picture));
+  if (photo) return `\nPhoto: ${photo}`;
+  return candidates[0] ? `\nPicture: ${candidates[0]}` : "";
 }
 
 export function article(html: string, url: string) {
@@ -50,6 +60,7 @@ export function article(html: string, url: string) {
   });
   const result = reader.parse();
   if (!result?.content || !result.textContent?.trim()) {
+    if (photo) return `Title: ${document.title}\nURL: ${url}${photo}`;
     throw new Error("No readable article. Try another source.");
   }
 

@@ -1,6 +1,7 @@
 import dns from "node:dns/promises";
 import { jpeg } from "./jpeg.ts";
 import { mockOllama } from "./ollama.ts";
+import { pictures } from "./pictures.ts";
 
 const address = "93.184.216.34";
 Object.assign(dns, {
@@ -99,6 +100,28 @@ function search(query: string) {
   });
 }
 
+async function webPicture(path: string, headers: Headers) {
+  if (!headers.get("accept")?.startsWith("image/")) return;
+  if (headers.has("authorization") || headers.has("cookie") || headers.has("referer"))
+    throw new Error("Unexpected credentials");
+
+  const picture = pictures[path.slice(1)];
+  if (picture) return new Response(Buffer.from(picture, "base64"));
+  switch (path) {
+    case "/moved":
+      return Response.redirect("https://news.example.com/gif");
+    case "/moved-private":
+      return Response.redirect("https://private.example.com/gif");
+    case "/huge":
+      return new Response(Buffer.alloc(8 * 1024 * 1024 + 1));
+    case "/page":
+      return new Response("<html><body>Not a picture</body></html>");
+    case "/slow":
+      await Bun.sleep(5000);
+      return new Response(Buffer.from(pictures.gif ?? "", "base64"));
+  }
+}
+
 const html = `<html><head><title>Weekly news</title>
 <meta property="og:image" content="https://internal.local/photo.jpg">
 <meta property="og:image" content="https://news.example.com/photo.jpg?key=private">
@@ -107,6 +130,56 @@ const html = `<html><head><title>Weekly news</title>
 <body><nav>Site navigation</nav><article><h1>Weekly news</h1>
 <p>The river reopened on Monday after a week of rain. <strong>Details</strong> are available in the <a href="./report">full report</a>.</p>
 <script>throw new Error("hidden script")</script></article></body></html>`;
+
+function webPage(path: string) {
+  switch (path) {
+    case "/gallery":
+      return new Response(
+        `<html><head><title>Otter</title><meta property="og:image" content="/otter.gif?size=large"></head><body></body></html>`,
+        {
+          headers: {
+            "content-type": "text/html",
+          },
+        },
+      );
+    case "/start":
+      return Response.redirect("https://news.example.com/weekly/index");
+    case "/private":
+      return Response.redirect("https://private.example.com/");
+    case "/repeat":
+      return Response.redirect("https://news.example.com/repeat");
+    case "/insecure":
+      return Response.redirect("http://news.example.com/");
+    case "/large":
+    case "/long":
+      return new Response("x".repeat(path === "/large" ? 2_000_001 : 100_000), {
+        headers: {
+          "content-type": "text/plain",
+        },
+      });
+    case "/missing":
+      return new Response("Not found", {
+        status: 404,
+      });
+    case "/block":
+      return new Response(
+        "<html><head><title>Just a moment...</title></head><body>Please wait</body></html>",
+        {
+          headers: {
+            "content-type": "text/html",
+          },
+        },
+      );
+    case "/weekly/index":
+      return new Response(html, {
+        headers: {
+          "content-type": "text/html; charset=UTF-8",
+        },
+      });
+    default:
+      throw new Error("Unexpected page");
+  }
+}
 
 globalThis.fetch = mockOllama(
   async (
@@ -174,44 +247,9 @@ globalThis.fetch = mockOllama(
       }
     }
 
-    switch (input.pathname) {
-      case "/start":
-        return Response.redirect("https://news.example.com/weekly/index");
-      case "/private":
-        return Response.redirect("https://private.example.com/");
-      case "/repeat":
-        return Response.redirect("https://news.example.com/repeat");
-      case "/insecure":
-        return Response.redirect("http://news.example.com/");
-      case "/large":
-      case "/long":
-        return new Response("x".repeat(input.pathname === "/large" ? 2_000_001 : 100_000), {
-          headers: {
-            "content-type": "text/plain",
-          },
-        });
-      case "/missing":
-        return new Response("Not found", {
-          status: 404,
-        });
-      case "/block":
-        return new Response(
-          "<html><head><title>Just a moment...</title></head><body>Please wait</body></html>",
-          {
-            headers: {
-              "content-type": "text/html",
-            },
-          },
-        );
-      case "/weekly/index":
-        return new Response(html, {
-          headers: {
-            "content-type": "text/html; charset=UTF-8",
-          },
-        });
-      default:
-        throw new Error("Unexpected page");
-    }
+    return (
+      (await webPicture(input.pathname, new Headers(options.headers))) ?? webPage(input.pathname)
+    );
   },
   globalThis.fetch,
 );

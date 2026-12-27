@@ -20,7 +20,7 @@ import { type ModelChoice, modelOptions, modelRef } from "./model.ts";
 import { imageModel } from "./openai-images.ts";
 import { agentReaction } from "./reactions.ts";
 import { routineState } from "./routine-state.ts";
-import { sentMessage } from "./send-message.ts";
+import { sentMessage, sentText } from "./send-message.ts";
 import { helperNote, isChatMessage, isHiddenInput, messageText, routineEntry } from "./snapshot.ts";
 
 export type Chat = {
@@ -344,12 +344,13 @@ export async function openCatalog(
       return !agentReaction(message, messageText(message));
     });
 
+    const sent = sentMessage(last);
     return {
       id: String(chat.id),
       title: chat.title,
       tint: chat.tint ?? null,
       activity: latest.items[0]?.id ?? conversation.id,
-      lastMessage: last ? (sentMessage(last)?.text ?? messageText(last)).slice(0, 180) : "",
+      lastMessage: last ? (sent ? sentText(sent) : messageText(last)).slice(0, 180) : "",
       status: live?.run ? "responding" : "idle",
     };
   }

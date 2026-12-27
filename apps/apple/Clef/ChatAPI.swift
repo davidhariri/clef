@@ -32,6 +32,7 @@ struct Snapshot: Decodable, Equatable, Sendable {
         let delivery: String?
         let attachments: [AttachmentInfo]?
         var interim: Bool? = nil
+        var picture: WebPicture? = nil
         var rich: RichReply? = nil
         var routineId: UUID? = nil
         var secretRequest: SecretRequest? = nil
@@ -548,6 +549,19 @@ struct ChatAPI: Sendable {
         }
         try Task.checkCancellation()
         return try await AttachmentProcessor.shared.received(data, info: info)
+    }
+
+    func picture(entry: String, info: WebPicture) async throws -> MessageAttachment {
+        guard !entry.isEmpty, entry.allSatisfy({ $0.isASCII && $0.isNumber }) else { throw AttachmentError.unsupported }
+
+        var request = Self.request(connection, id: id, action: "messages")
+        request.url?.append(component: entry)
+        request.url?.append(component: "picture")
+        request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
+        let (data, response) = try await Self.session.data(for: request)
+        try Self.check(response, expected: 200)
+        guard response.mimeType == info.type, data.count <= WebPicture.limit else { throw AttachmentError.unsupported }
+        return try await AttachmentProcessor.shared.picture(data, info: info)
     }
 
     func send(_ input: MessageInput, key: UUID, installation: String?) async throws {

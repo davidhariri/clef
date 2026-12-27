@@ -1,13 +1,18 @@
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { defineTool } from "@earendil-works/pi-durable";
-import { photoLimit } from "./download.ts";
+import { photoLimit, pictureLimit } from "./download.ts";
 
 const worker = fileURLToPath(new URL("./worker.ts", import.meta.url));
+const outputLimits = {
+  code: 65_536,
+  photo: photoLimit,
+  picture: pictureLimit + 1024,
+};
 let running = 0;
 
 export function runWebTask(
-  task: "code" | "photo",
+  task: keyof typeof outputLimits,
   value: string,
   signal: AbortSignal,
 ): Promise<Buffer> {
@@ -30,10 +35,10 @@ export function runWebTask(
         timeout: 18_000,
         killSignal: "SIGKILL",
         encoding: "buffer",
-        maxBuffer: task === "photo" ? photoLimit : 65_536,
+        maxBuffer: outputLimits[task],
       },
       (error, output) => {
-        if (error?.code === 1 && output?.length && task === "code") {
+        if (error?.code === 1 && output?.length && task !== "photo") {
           reject(new Error(output.toString()));
         } else if (error || !output?.length) {
           reject(new Error("Web request stopped or timed out"));

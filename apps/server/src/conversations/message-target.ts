@@ -10,7 +10,7 @@ import {
 import { HttpError } from "../http/index.ts";
 import { fileList } from "./attachments.ts";
 import { agentReaction } from "./reactions.ts";
-import { sentMessage } from "./send-message.ts";
+import { sentMessage, sentText } from "./send-message.ts";
 import { helperNote, isHiddenInput, messageText, type Reply } from "./snapshot.ts";
 
 export function messageId(value: unknown): string {
@@ -43,7 +43,7 @@ export async function messageTarget(
     return {
       id,
       role: "assistant",
-      text: sent.text,
+      text: sentText(sent),
     };
 
   if (message?.role === "user" && UserEntry.is(entry) && !isHiddenInput(message)) {

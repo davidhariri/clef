@@ -9,6 +9,7 @@ import {
 } from "@earendil-works/pi-durable";
 import type { SecretStore } from "../secrets/index.ts";
 import { directInput } from "./direct-input.ts";
+import type { FetchPicture } from "./pictures.ts";
 import { routineTools, withoutRoutineScripts } from "./routine-tools.ts";
 import type { RoutineManager } from "./routines.ts";
 import { sendMessageTool } from "./send-message.ts";
@@ -20,6 +21,7 @@ export function reviewTools(
   isAgent: (id: string) => boolean,
   manager: RoutineManager,
   saved: SecretStore["savedFor"],
+  fetchPicture: FetchPicture,
 ) {
   const direct: DirectInput = async (api, context) =>
     isAgent(String(api.conversationId))
@@ -28,7 +30,7 @@ export function reviewTools(
 
   const tools = [
     ...routineTools(direct, manager),
-    sendMessageTool(direct, saved),
+    sendMessageTool(direct, saved, fetchPicture),
   ];
   return defineExtension({
     name: "review-tools",

@@ -4,17 +4,20 @@ import SwiftUI
 struct PhotoPresentation: UIViewControllerRepresentable {
     let thumbnail: UIImage?
     let radius: CGFloat
+    var playback: PicturePlayback? = nil
     let load: @MainActor () async throws -> MessageAttachment
     let dismissed: () -> Void
 
     func makeUIViewController(context: Context) -> Source {
-        let source = Source(preview: PhotoPreview(thumbnail: thumbnail, load: load), dismissed: dismissed)
+        let source = Source(preview: PhotoPreview(thumbnail: thumbnail, playback: playback, load: load), dismissed: dismissed)
         source.view.layer.cornerRadius = radius
         source.view.layer.cornerCurve = .continuous
         return source
     }
 
-    func updateUIViewController(_ controller: Source, context: Context) {}
+    func updateUIViewController(_ controller: Source, context: Context) {
+        (controller.view as? UIImageView)?.image = thumbnail
+    }
 
     final class Source: UIViewController {
         private let preview: PhotoPreview
@@ -77,10 +80,13 @@ struct PhotoPresentation: UIViewControllerRepresentable {
 
 private struct PhotoPreview: View {
     let thumbnail: UIImage?
+    let playback: PicturePlayback?
     let load: @MainActor () async throws -> MessageAttachment
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var image: UIImage?
+    @State private var original: URL?
+    @State private var source: URL?
     @State private var showControls = true
     @State private var failed = false
     @State private var attempt = 0
@@ -93,7 +99,7 @@ private struct PhotoPreview: View {
                 } actions: {
                     Button("Try Again") { attempt += 1 }
                 }
-            } else if let photo = image ?? thumbnail {
+            } else if let photo = playback?.frame ?? image ?? thumbnail {
                 ZoomablePhoto(image: photo) {
                     guard !UIAccessibility.isVoiceOverRunning else { return }
                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
@@ -115,14 +121,35 @@ private struct PhotoPreview: View {
                     Spacer()
                     if let image {
                         let item = Image(uiImage: image)
-                        ShareLink(item: item, preview: SharePreview("Photo", image: item)) {
-                            control("square.and.arrow.up", label: "Share photo")
+                        if let original {
+                            ShareLink(item: original, preview: SharePreview("Picture", image: item)) {
+                                control("square.and.arrow.up", label: "Share picture")
+                            }
+                        } else {
+                            ShareLink(item: item, preview: SharePreview("Photo", image: item)) {
+                                control("square.and.arrow.up", label: "Share photo")
+                            }
                         }
                     }
                 }
                 .buttonStyle(.plain)
                 .padding(.horizontal, 16)
                 .padding(.top, 6)
+                .transition(.opacity)
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if showControls, !failed, let source, let host = source.host() {
+                Link(destination: source) {
+                    Text(verbatim: host)
+                        .font(.footnote)
+                        .foregroundStyle(.white.opacity(0.7))
+                        .lineLimit(1)
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityHint("Open in browser")
                 .transition(.opacity)
             }
         }
@@ -135,7 +162,12 @@ private struct PhotoPreview: View {
                 let file = try await load()
                 let fullSize = try await AttachmentProcessor.shared.preview(file)
                 try Task.checkCancellation()
+                if let page = file.source {
+                    original = try? await AttachmentProcessor.shared.export(file)
+                    source = page
+                }
                 image = fullSize
+                await playback?.play(file)
             } catch {
                 if !Task.isCancelled { failed = true }
             }

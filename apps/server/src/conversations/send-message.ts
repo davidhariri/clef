@@ -1,8 +1,17 @@
 import type { Message } from "@earendil-works/pi-ai";
 import { defineTool, LiveDoc } from "@earendil-works/pi-durable";
 import { type SecretStore, secretLabels } from "../secrets/index.ts";
+import type { FetchPicture, Picture } from "./pictures.ts";
 import type { DirectInput } from "./review-tools.ts";
-import { linksSchema, optionsSchema, type RichReply, richReply, textSchema } from "./rich-reply.ts";
+import {
+  linksSchema,
+  optionsSchema,
+  publicLink,
+  type RichReply,
+  richReply,
+  textSchema,
+  urlLength,
+} from "./rich-reply.ts";
 
 export const sendMessageName = "send_message";
 
@@ -10,6 +19,7 @@ const maximumText = 2000;
 const labelLength = 64;
 const fields = new Set([
   "text",
+  "image",
   "options",
   "links",
   "secret",
@@ -18,8 +28,13 @@ const fields = new Set([
 
 export type SecretRequest = ReturnType<typeof secretLabels>;
 
+type Sent = Omit<Outgoing, "image"> & {
+  picture?: Picture;
+};
+
 type Outgoing = RichReply & {
   text: string;
+  image?: string;
   secret?: SecretRequest;
   final?: boolean;
 };
@@ -33,7 +48,7 @@ export function secretRequest(value: unknown): SecretRequest | undefined {
   }
 }
 
-function attachments(value: object): Omit<Outgoing, "text" | "final"> | undefined {
+function attachments(value: object): Omit<Outgoing, "text" | "image" | "final"> | undefined {
   const rich = {
     ...("options" in value && {
       options: value.options,
@@ -56,16 +71,22 @@ function attachments(value: object): Omit<Outgoing, "text" | "final"> | undefine
 }
 
 function outgoing(value: unknown): Outgoing | undefined {
-  if (!value || typeof value !== "object" || !("text" in value)) return;
+  if (!value || typeof value !== "object") return;
   if (Object.keys(value).some((key) => !fields.has(key))) return;
-  if (typeof value.text !== "string" || value.text.length > maximumText) return;
+  const written = "text" in value ? value.text : "";
+  if (typeof written !== "string" || written.length > maximumText) return;
+  if ("image" in value && !publicLink(value.image)) return;
   if ("final" in value && typeof value.final !== "boolean") return;
 
-  const text = value.text.trim();
+  const text = written.trim();
   const attached = attachments(value);
-  if (!text || !attached) return;
+  if (!(text || "image" in value) || !attached) return;
   return {
     text,
+    ...("image" in value &&
+      publicLink(value.image) && {
+        image: value.image,
+      }),
     ...attached,
     ...("final" in value &&
       typeof value.final === "boolean" && {
@@ -74,14 +95,35 @@ function outgoing(value: unknown): Outgoing | undefined {
   };
 }
 
-function endsTurn({ final, options, secret }: Outgoing) {
-  return final ?? !!(options || secret);
+function endsTurn({ text, final, options, secret }: Outgoing) {
+  return final ?? !!(!text || options || secret);
 }
 
-export function sentMessage(message: Message | undefined) {
-  if (message?.role === "toolResult" && message.toolName === sendMessageName && !message.isError)
-    return outgoing(message.details);
-  return undefined;
+export function sentMessage(message: Message | undefined): Sent | undefined {
+  if (message?.role !== "toolResult" || message.toolName !== sendMessageName || message.isError)
+    return;
+  const { picture, ...rest } = (message.details ?? {}) as Sent;
+  const sent = outgoing(
+    picture
+      ? {
+          ...rest,
+          image: picture.source,
+        }
+      : rest,
+  );
+  if (!sent) return;
+
+  const { image: _, ...content } = sent;
+  return {
+    ...content,
+    ...(picture && {
+      picture,
+    }),
+  };
+}
+
+export function sentText({ text }: Pick<Outgoing, "text">) {
+  return text || "Sent a picture";
 }
 
 export function finalMessage(message: Message | undefined) {
@@ -89,26 +131,35 @@ export function finalMessage(message: Message | undefined) {
   const [call, ...others] = message.content.filter((part) => part.type === "toolCall");
   if (others.length || call?.name !== sendMessageName) return;
   const sent = outgoing(call.arguments);
-  return sent && endsTurn(sent) ? sent.text : undefined;
+  return sent && endsTurn(sent) ? sentText(sent) : undefined;
 }
 
-export function sendMessageTool(directInput: DirectInput, saved: SecretStore["savedFor"]) {
+export function sendMessageTool(
+  directInput: DirectInput,
+  saved: SecretStore["savedFor"],
+  fetchPicture: FetchPicture,
+) {
   return defineTool({
     name: sendMessageName,
     description: [
       "Send the user a message right now: progress, a question or a result. Use it as often as is useful during longer work. Any reply arrives between your steps, so keep doing independent work and never assume an answer.",
       "Add options for a short menu, or links for a row of cards with public HTTPS links from the user or sources.",
+      "Add image to show a picture or moving GIF from the web in the chat. Use the direct public HTTPS address of a JPEG, PNG, GIF or WebP from the user or a page you read, never a guess. It needs Internet access. Leave out text to show just the picture. You cannot see it, so do not describe it. Each message holds one picture. To show several, set final to false on every one except the last.",
       ...(saved
         ? [
             "Add secret to proactively offer the private Add Secret form when a task calls for a secret, or to check a prior save through your form. It takes public labels only. Storage does not grant access or connect a service. Never ask for the value in chat.",
           ]
         : []),
-      "A message with options or secret ends your turn, so call no other tool with it. Set final to false to keep working after it. Other messages do not end your turn unless you set final to true. For a plain answer, just reply.",
+      "A message with options, secret or just an image ends your turn, so call no other tool with it. Set final to false to keep working after it. Other messages do not end your turn unless you set final to true. For a plain answer, just reply.",
     ].join(" "),
     parameters: {
       type: "object",
       properties: {
-        text: textSchema(maximumText),
+        text: {
+          type: "string",
+          maxLength: maximumText,
+        },
+        image: textSchema(urlLength),
         options: optionsSchema,
         links: linksSchema,
         ...(saved && {
@@ -129,32 +180,31 @@ export function sendMessageTool(directInput: DirectInput, saved: SecretStore["sa
           type: "boolean",
         },
       },
-      required: [
-        "text",
-      ],
       additionalProperties: false,
     },
     replay: "safe",
+    executionMode: "sequential",
     prepareArguments(value) {
       const message = outgoing(value);
       if (!message || (message.secret && !saved))
         throw new Error(
-          "Use brief text. Use distinct, short options, or public HTTPS links with titles and descriptions. For a secret, use just a collection and name, never a value.",
+          "Use brief text, or a direct public HTTPS image address. Use distinct, short options, or public HTTPS links with titles and descriptions. For a secret, use just a collection and name, never a value.",
         );
       return {
         ...message,
         final: endsTurn(message),
       };
     },
-    async execute({ final, ...message }: Outgoing, api, context) {
+    async execute({ final, image, ...message }: Outgoing, api, context) {
       const live = await api.snapshot(LiveDoc, api.conversationId, context);
       const ends = final === true && live?.tools?.length === 1;
       const direct = await directInput(api, context);
       if (!direct && (!ends || message.secret))
         throw new Error("Updates and forms are only for direct requests. Send one final message.");
 
+      const agent = String(api.conversationId);
       const { secret } = message;
-      if (secret && saved?.(String(api.conversationId), secret.collection, secret.name))
+      if (secret && saved?.(agent, secret.collection, secret.name))
         return {
           output: [
             {
@@ -163,6 +213,10 @@ export function sendMessageTool(directInput: DirectInput, saved: SecretStore["sa
             },
           ],
         };
+
+      const picture =
+        image &&
+        (await fetchPicture(agent, image, context.abortSignal ?? new AbortController().signal));
 
       return {
         output: [
@@ -175,6 +229,9 @@ export function sendMessageTool(directInput: DirectInput, saved: SecretStore["sa
         ],
         details: {
           ...message,
+          ...(picture && {
+            picture,
+          }),
           ...(ends && {
             final: true,
           }),

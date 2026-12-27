@@ -113,7 +113,7 @@ The server measures the time from the first nonempty output to the end of each m
 
 The final usage row can include `turnLatencyMs`. The server measures the time from the placement of the user message in the chat to the end of the final model call. This includes tool execution. It excludes time in the input queue and delivery to the device.
 
-The Internet access switch in Settings controls web search, page reading, and link card photos for all agents on the server. The app requests notification permission after the first accepted message. Settings shows the permission on this device and links to iOS Settings. Cancellation from the app is planned.
+The Internet access switch in Settings controls web search, page reading, pictures, and link card photos for all agents on the server. The app requests notification permission after the first accepted message. Settings shows the permission on this device and links to iOS Settings. Cancellation from the app is planned.
 
 When the app reconnects, it requests a complete server snapshot. It does not try to repair state from a partial local transcript.
 
@@ -155,6 +155,7 @@ GET    /v1/conversations/:id
 POST   /v1/conversations/:id/messages
 PUT    /v1/conversations/:id/messages/:entryId/reaction
 GET    /v1/conversations/:id/messages/:entryId/attachments/:index
+GET    /v1/conversations/:id/messages/:entryId/picture
 POST   /v1/conversations/:id/messages/:entryId/photos/:index
 POST   /v1/conversations/:id/greeting
 POST   /v1/conversations/:id/stop
@@ -228,6 +229,8 @@ Older clients can request a consultation. For a consultation, the server checks 
 The `send_message` tool sends a message to the user before the turn ends. A message has text. It can also have two to four choices, a row of public HTTPS links, or a private form for a secret. The server checks the fields and limits. Each successful tool result appears immediately as a complete assistant message with `interim: true`. Its entry ID identifies the message for replies and reactions. The tool does not wait for an answer. A reply from the user arrives between two steps. The app uses native controls. A choice changes the draft, not the conversation.
 
 A message with choices or a form ends the turn, unless the agent sets `final` to false. Other messages end the turn only if `final` is true. A final message has no `interim` field. It must be the only tool call in its step. The app keeps the typing indicator visible until the turn ends. Only the end of the turn can trigger a push notification. A turn that a routine or a helper report starts can send only one final message, without a form.
+
+An agent can send one web picture with `send_message`. The server downloads the picture before it sends the message. The web worker accepts a JPEG, PNG, GIF, or WebP file of up to 8 MiB and 40 million pixels from a public HTTPS address. It checks each redirect. It reads the size and the format from the file, not from the response headers. If the download fails, the server does not send the message and gives the reason to the agent. The server keeps pictures in `pictures.sqlite`, not in model context. It keeps up to 1 GiB and deletes the oldest pictures first. When the user deletes an agent, the server deletes its pictures. A saved picture does not need Internet access.
 
 The user can request a photo from a link card. The app sends the displayed host in `X-Clef-Photo-Host`. The server checks it against the saved message and link index. The web worker requests only that public HTTPS JPEG. It rejects redirects. The server limits the response to 1 MiB and 1,600 pixels on each axis. The app keeps the photo in memory. Turning off Internet access stops active downloads.
 

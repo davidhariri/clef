@@ -7,19 +7,15 @@ struct AddRequestedSecret: View {
     @State private var saved = false
 
     var body: some View {
-        Group {
-            if saved {
-                Label("Secret Saved", systemImage: "checkmark")
-                    .foregroundStyle(.secondary)
-                    .frame(minHeight: 44)
-            } else {
-                Button { presenting = true } label: {
-                    Label("Add Secret", systemImage: "lock")
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-            }
-        }
+        MessageActionCard(
+            symbol: "lock",
+            title: request.name,
+            detail: request.collection,
+            action: saved ? "Saved" : "Add",
+            label: saved ? "Secret Saved" : "Add Secret",
+            finished: saved
+        ) { presenting = true }
+        .privacySensitive()
         .sheet(isPresented: $presenting) {
             SecretEditor(connection: api.connection, secret: nil, collections: [], requested: (api.id, request)) { _ in
                 saved = true

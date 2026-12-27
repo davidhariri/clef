@@ -3,6 +3,14 @@ import { isIP } from "node:net";
 import ipaddr from "ipaddr.js";
 
 export const photoLimit = 1024 * 1024;
+export const pictureLimit = 8 * 1024 * 1024;
+const pictureFormats = [
+  "jpeg",
+  "png",
+  "gif",
+  "webp",
+];
+const pictureTypes = pictureFormats.map((format) => `image/${format}`).join(", ");
 const connect = globalThis.fetch;
 let remaining = 3;
 
@@ -35,7 +43,16 @@ function publicAddress(address: string) {
   );
 }
 
-async function request(page: URL, signal: AbortSignal, searchBody?: string) {
+type RequestOptions = {
+  searchBody?: string;
+  accept?: string;
+};
+
+async function request(
+  page: URL,
+  signal: AbortSignal,
+  { searchBody, accept }: RequestOptions = {},
+) {
   if (--remaining < 0) {
     throw new Error("Request limit reached");
   }
@@ -66,6 +83,9 @@ async function request(page: URL, signal: AbortSignal, searchBody?: string) {
             "x-exa-source": "pi-web-access",
           }
         : {}),
+      ...(accept && {
+        accept,
+      }),
       host: page.hostname,
       "accept-encoding": "identity",
     },
@@ -93,7 +113,7 @@ async function* readChunks(body: ReadableStream<Uint8Array>, limit: number) {
 
       bytes += value.byteLength;
       if (bytes > limit) {
-        throw new Error("Page too large. Try another source.");
+        throw new Error("Too large. Try another source.");
       }
 
       yield value;
@@ -182,7 +202,9 @@ export async function searchRequest(input: RequestInfo | URL, init?: RequestInit
     throw new Error("Unsupported search request");
   }
 
-  const response = await request(new URL(input), init.signal, init.body);
+  const response = await request(new URL(input), init.signal, {
+    searchBody: init.body,
+  });
   try {
     const { text } = await readBody(response, 512_000, true);
     return new Response(text);
@@ -193,14 +215,15 @@ export async function searchRequest(input: RequestInfo | URL, init?: RequestInit
   }
 }
 
-export async function download(url: URL, limit: number, signal: AbortSignal) {
-  const deadline = AbortSignal.any([
-    signal,
-    AbortSignal.timeout(10_000),
-  ]);
-  let page = publicPage(url.href);
+async function follow<Result>(
+  url: string,
+  signal: AbortSignal,
+  read: (response: Response, page: string) => Promise<Result>,
+  options?: RequestOptions,
+) {
+  let page = publicPage(url);
   while (true) {
-    const response = await request(page, deadline);
+    const response = await request(page, signal, options);
     try {
       const location = response.headers.get("location");
       if (
@@ -217,14 +240,57 @@ export async function download(url: URL, limit: number, signal: AbortSignal) {
         continue;
       }
 
-      return {
-        ...(await readBody(response, limit)),
-        url: page.href,
-      };
+      return await read(response, page.href);
     } finally {
       if (!response.bodyUsed) {
         await response.body?.cancel();
       }
     }
   }
+}
+
+export function download(url: string, limit: number, signal: AbortSignal) {
+  const deadline = AbortSignal.any([
+    signal,
+    AbortSignal.timeout(10_000),
+  ]);
+  return follow(url, deadline, async (response, page) => ({
+    ...(await readBody(response, limit)),
+    url: page,
+  }));
+}
+
+async function readPicture(response: Response) {
+  if (!response.ok || !response.body) {
+    throw new Error(`Picture returned HTTP ${response.status}. Try another one.`);
+  }
+
+  if (Number(response.headers.get("content-length")) > pictureLimit) {
+    throw new Error("Picture too large. Choose one under 8 MB.");
+  }
+
+  const chunks: Uint8Array[] = [];
+  for await (const chunk of readChunks(response.body, pictureLimit)) chunks.push(chunk);
+  const bytes = Buffer.concat(chunks);
+  const info = await new Bun.Image(bytes, {
+    maxPixels: 40_000_000,
+  })
+    .metadata()
+    .catch(() => undefined);
+  if (!info || !pictureFormats.includes(info.format)) {
+    throw new Error("Not a JPEG, PNG, GIF or WebP file. Use the address of the picture itself.");
+  }
+
+  return {
+    type: `image/${info.format}`,
+    width: info.width,
+    height: info.height,
+    bytes,
+  };
+}
+
+export function downloadPicture(url: string) {
+  return follow(url, AbortSignal.timeout(15_000), readPicture, {
+    accept: pictureTypes,
+  });
 }

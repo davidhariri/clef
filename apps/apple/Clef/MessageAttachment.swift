@@ -33,6 +33,7 @@ final class MessageAttachment: Identifiable, Encodable, Sendable {
     let type: String
     let data: Data
     let thumbnail: UIImage?
+    let source: URL?
 
     var info: AttachmentInfo { AttachmentInfo(name: name, type: type, size: data.count) }
 
@@ -40,11 +41,12 @@ final class MessageAttachment: Identifiable, Encodable, Sendable {
         case name, type, data
     }
 
-    fileprivate init(name: String, type: String, data: Data, thumbnail: UIImage? = nil) {
+    fileprivate init(name: String, type: String, data: Data, thumbnail: UIImage? = nil, source: URL? = nil) {
         self.name = name
         self.type = type
         self.data = data
         self.thumbnail = thumbnail
+        self.source = source
     }
 }
 
@@ -81,6 +83,7 @@ struct SelectedPhoto: Transferable {
 
 actor AttachmentProcessor {
     static let shared = AttachmentProcessor()
+    static let pictureSide = 1400
     private let imageSide = 1600
     private let imageFileLimit = 32 * 1024 * 1024
     private let pdfFileLimit = 16 * 1024 * 1024
@@ -203,8 +206,8 @@ actor AttachmentProcessor {
         return pixels
     }
 
-    private func decode(_ data: Data, side: Int, normalized: Bool = false) throws -> UIImage {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) == 1,
+    private func decode(_ data: Data, side: Int, normalized: Bool = false, animated: Bool = false) throws -> UIImage {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil), animated || CGImageSourceGetCount(source) == 1,
               let identifier = CGImageSourceGetType(source) as String?, UTType(identifier)?.conforms(to: .image) == true,
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let width = properties[kCGImagePropertyPixelWidth] as? Int,
@@ -245,6 +248,23 @@ actor AttachmentProcessor {
     }
 
     func preview(_ file: MessageAttachment) throws -> UIImage {
-        try decode(file.data, side: imageSide, normalized: true)
+        guard file.source != nil else { return try decode(file.data, side: imageSide, normalized: true) }
+        return try decode(file.data, side: 3000, animated: true)
+    }
+
+    func picture(_ data: Data, info: WebPicture) throws -> MessageAttachment {
+        guard let source = info.url, let suffix = UTType(mimeType: info.type)?.preferredFilenameExtension else {
+            throw AttachmentError.unsupported
+        }
+        let still = try decode(data, side: Self.pictureSide, animated: true)
+        return MessageAttachment(name: "Picture.\(suffix)", type: info.type, data: data, thumbnail: still, source: source)
+    }
+
+    func export(_ file: MessageAttachment) throws -> URL {
+        let folder = URL.temporaryDirectory.appending(component: "SharedPicture")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appending(component: file.name)
+        try file.data.write(to: url, options: .atomic)
+        return url
     }
 }

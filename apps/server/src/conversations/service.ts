@@ -40,11 +40,12 @@ import { type Selection, selectedAgents } from "./mentions.ts";
 import { messageState, receiptExtension } from "./message-state.ts";
 import { messageTarget } from "./message-target.ts";
 import { selectModels, temporaryChatGPTSessionHeaders } from "./model.ts";
+import { openPictures, type Pictures } from "./pictures.ts";
 import { isGreetingRunning, privateInputExtension, submitGreeting } from "./private-input.ts";
 import { reviewTools } from "./review-tools.ts";
 import { routineTaskName } from "./routine-run.ts";
 import { routines } from "./routines.ts";
-import { finalMessage } from "./send-message.ts";
+import { finalMessage, sentMessage } from "./send-message.ts";
 import {
   type ConversationSnapshot,
   createSnapshot,
@@ -67,6 +68,11 @@ type MessageInput = {
   selection?: Selection;
 };
 
+type StoredFile = {
+  bytes: Buffer;
+  type: string;
+};
+
 export type Conversations = {
   routines: ReturnType<typeof routines>;
   customInstructions: CustomInstructions;
@@ -81,7 +87,8 @@ export type Conversations = {
   get(id: string, nerd: NerdMode): Promise<ConversationSnapshot | undefined>;
   has(id: string): boolean;
   list(): Promise<ConversationSummary[]>;
-  attachment(id: string, entry: number, index: number): Promise<ReturnType<typeof fileBytes>>;
+  attachment(id: string, entry: number, index: number): Promise<StoredFile | undefined>;
+  picture(id: string, entry: number): Promise<StoredFile | undefined>;
   greet(id: string, utcOffsetMinutes: number): Promise<boolean>;
   send(id: string, input: MessageInput, requestId: string): Promise<string | undefined>;
   react(id: string, entryId: string, reaction: string | null): Promise<void>;
@@ -210,7 +217,8 @@ export async function openConversations(options: ConversationOptions): Promise<C
   registry.install(agentMessaging(harness, storage, catalog, mutate));
 
   const schedule = routines(harness, storage, registry, catalog, mutate, coding.preflight, push);
-  registry.install(reviewTools(storage, catalog.has, schedule, options.secretSaved));
+  const pictures = openPictures(options.dataDirectory, web.picture);
+  registry.install(reviewTools(storage, catalog.has, schedule, options.secretSaved, pictures.save));
   await schedule.start();
   await helpers.recover(catalog.chats().map(({ id }) => id as ConversationId));
   harness.resume();
@@ -223,6 +231,7 @@ export async function openConversations(options: ConversationOptions): Promise<C
     push,
     schedule,
     generateImage,
+    pictures,
     mutate,
   );
 }
@@ -270,6 +279,7 @@ function createConversations(
   push: Notifications,
   schedule: Conversations["routines"],
   generateImage: Conversations["generateImage"],
+  pictures: Pictures,
   mutate: Mutate,
 ): Conversations {
   function agentId(id: string) {
@@ -367,6 +377,7 @@ function createConversations(
       web.close();
       catalog.state.dispose();
       await harness.close(BACKGROUND_CONTEXT);
+      pictures.close();
     },
     async create(key, title) {
       const chat = await catalog.create(key, title);
@@ -378,7 +389,10 @@ function createConversations(
     remove(id) {
       return mutate(id, async () => {
         const result = await catalog.remove(id);
-        if (result === "removed") await schedule.cancel(id);
+        if (result === "removed") {
+          pictures.remove(id);
+          await schedule.cancel(id);
+        }
         return result;
       });
     },
@@ -425,6 +439,20 @@ function createConversations(
       const message = record?.entry.model?.[0];
       if (message?.role !== "user" || !catalog.has(id)) return;
       return fileBytes(message, index);
+    },
+    async picture(id, entry) {
+      const conversation = await catalog.get(id);
+      if (!conversation || !Number.isSafeInteger(entry)) return;
+
+      const record = await storage.entry(conversation.id, entry as EntryId, BACKGROUND_CONTEXT);
+      const picture = sentMessage(record?.entry.model?.[0])?.picture;
+      const bytes = picture && catalog.has(id) && pictures.read(id, picture.id);
+      return bytes
+        ? {
+            bytes,
+            type: picture.type,
+          }
+        : undefined;
     },
     react(id, entryId, reaction) {
       return mutate(id, async () => {
