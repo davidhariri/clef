@@ -9,6 +9,12 @@ struct ClefCommands: Commands {
     var body: some Commands {
         SidebarCommands()
 
+        CommandGroup(after: .appInfo) {
+            if let updater = Updates.updater {
+                Button("Check for Updates…", systemImage: "arrow.down.circle", action: updater.checkForUpdates)
+            }
+        }
+
         CommandGroup(replacing: .newItem) {
             Button("New Agent…", systemImage: "plus") { editor?.create() }
                 .keyboardShortcut("n")

@@ -29,7 +29,10 @@ struct SettingsWindow: View {
                 Form { NotificationSettings() }
             }
             Tab("Advanced", systemImage: "gearshape.2") {
-                Form { NerdModeSetting() }
+                Form {
+                    NerdModeSetting()
+                    if let updater = Updates.updater { UpdateSettings(updater: updater) }
+                }
             }
         }
         .formStyle(.grouped)
