@@ -4,7 +4,7 @@ struct RichReplyView: View {
     let reply: RichReply
     let draft: MessageDraft
     let message: Snapshot.Message
-    let tint: ChatTint
+    let latest: Bool
     let api: ChatAPI?
 
     var body: some View {
@@ -13,8 +13,8 @@ struct RichReplyView: View {
                 ReplyLinks(links: reply.links, entry: message.id, api: api)
             }
 
-            if !reply.options.isEmpty {
-                ReplyOptions(options: reply.options, draft: draft, question: message.interim == true ? message.id : nil, tint: tint)
+            if latest, !reply.options.isEmpty {
+                ReplyOptions(options: reply.options, draft: draft, api: api)
                     .padding(.trailing, bubbleGutter)
             }
         }
@@ -24,52 +24,31 @@ struct RichReplyView: View {
 private struct ReplyOptions: View {
     let options: [String]
     let draft: MessageDraft
-    let question: String?
-    let tint: ChatTint
-    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
+    let api: ChatAPI?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var selection: Selection?
-
-    private struct Selection {
-        let original: String
-        let option: String
-
-        var text: String {
-            original + (original.isEmpty || original.last?.isWhitespace == true ? "" : " ") + option
-        }
-    }
 
     var body: some View {
         VStack(spacing: 0) {
             ForEach(Array(zip(["A", "B", "C", "D"], options)), id: \.1) { letter, option in
-                choice(option, letter: letter, selected: selection?.option == option)
+                choice(option, letter: letter)
             }
         }
         .padding(6)
-        .disabled(draft.composing)
+        .disabled(api == nil || draft.composing || !draft.text.isEmpty)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: draft.text.isEmpty)
         .frame(maxWidth: 380)
         .modifier(MessageCard())
-        .onChange(of: selection == nil ? nil : draft.text) { _, text in
-            if let text, selection?.text != text { selection = nil }
-        }
     }
 
-    private func choice(_ option: String, letter: String, selected: Bool) -> some View {
+    private func choice(_ option: String, letter: String) -> some View {
         Button {
-            let current = selection?.text == draft.text ? selection : nil
-            let original = current?.original ?? draft.text
-            let next = current?.option == option ? nil : Selection(original: original, option: option)
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
-                selection = next
-                draft.setChoice(next?.text ?? original, after: original, question: question)
+            guard let api else { return }
+            withAnimation(reduceMotion ? nil : .messageMovement) {
+                try? draft.send(option: option, to: api)
             }
         } label: {
             HStack(spacing: 10) {
-                MessageCardTile(
-                    content: selected && differentiateWithoutColor ? Text(Image(systemName: "checkmark")) : Text(verbatim: letter),
-                    fill: selected ? tint.color : Color(.tertiarySystemFill),
-                    foreground: selected ? tint.foreground : .secondary
-                )
+                MessageCardTile(content: Text(verbatim: letter))
                 Text(verbatim: option)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
@@ -81,8 +60,7 @@ private struct ReplyOptions: View {
         }
         .buttonStyle(ChoiceButtonStyle())
         .accessibilityLabel(option)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityHint(selected ? "Remove from message" : "Add to message without sending")
+        .accessibilityHint("Sends this answer")
     }
 }
 

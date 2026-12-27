@@ -560,12 +560,13 @@ struct ChatAPI: Sendable, Identifiable {
         try Self.check(response, expected: 204)
     }
 
-    func react(_ reaction: String?, to entryID: String) async throws {
+    func react(_ reaction: String?, to entryID: String, installation: String?) async throws {
         var request = Self.request(connection, id: id, action: "messages")
         request.url?.append(component: entryID)
         request.url?.append(component: "reaction")
         request.httpMethod = "PUT"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(installation, forHTTPHeaderField: "X-Clef-Installation")
         request.httpBody = try JSONSerialization.data(withJSONObject: ["reaction": reaction as Any? ?? NSNull()])
 
         let (_, response) = try await Self.session.data(for: request)

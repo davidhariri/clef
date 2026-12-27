@@ -224,7 +224,7 @@ export function routineTask(
       },
       context,
     );
-    if (item.installation) push.watch(sent, item.installation);
+    push.watchForEveryDevice(sent);
 
     await runtime.commit(async (tx) => {
       const current = find(await tx.doc(routineState), input)?.run;

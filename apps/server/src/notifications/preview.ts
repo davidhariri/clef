@@ -1,5 +1,5 @@
 import { createCipheriv, randomBytes } from "node:crypto";
-import type { ConversationId, EntryId } from "@earendil-works/pi-durable";
+import type { ConversationId, EntryId, SubmissionId } from "@earendil-works/pi-durable";
 
 type Preview = {
   title: string;
@@ -9,6 +9,7 @@ type Preview = {
 export type ReadPreview = (
   conversation: ConversationId,
   answer: EntryId,
+  submission: SubmissionId,
 ) => Promise<Preview | undefined>;
 
 function excerpt(value: string, limit: number) {

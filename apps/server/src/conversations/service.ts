@@ -45,7 +45,14 @@ import { messageState, receiptExtension } from "./message-state.ts";
 import { messageTarget } from "./message-target.ts";
 import { selectModels, temporaryChatGPTSessionHeaders } from "./model.ts";
 import { openPictures, type Pictures } from "./pictures.ts";
-import { isGreetingRunning, privateInputExtension, submitGreeting } from "./private-input.ts";
+import {
+  isGreetingRunning,
+  privateInputExtension,
+  reactionKey,
+  submitGreeting,
+} from "./private-input.ts";
+import { type ReactionNotes, reactionNotes } from "./reaction-notes.ts";
+import { agentReaction } from "./reactions.ts";
 import { reviewTools } from "./review-tools.ts";
 import { routineTaskName } from "./routine-run.ts";
 import { routines } from "./routines.ts";
@@ -96,7 +103,7 @@ export type Conversations = {
   icon(id: string, entry: number, host: string): Promise<StoredFile | undefined>;
   greet(id: string, utcOffsetMinutes: number): Promise<boolean>;
   send(id: string, input: MessageInput, requestId: string): Promise<string | undefined>;
-  react(id: string, entryId: string, reaction: string | null): Promise<void>;
+  react(id: string, entryId: string, reaction: string | null, installation?: string): Promise<void>;
   stop(id: string): Promise<boolean>;
   subscribe(
     id: string,
@@ -211,20 +218,28 @@ export async function openConversations(options: ConversationOptions): Promise<C
   }
 
   const generateImage = installImageGeneration(harness, registry, catalog);
-  const push = notifications(options.dataDirectory, harness, catalog.has, async (id, answer) => {
-    const record = await storage.entry(id, answer, BACKGROUND_CONTEXT);
-    const message = record?.entry.model?.[0];
-    const chat = catalog.find(String(id));
-    if (!chat || message?.role !== "assistant") return;
+  const push = notifications(
+    options.dataDirectory,
+    harness,
+    catalog.has,
+    async (id, answer, input) => {
+      const record = await storage.entry(id, answer, BACKGROUND_CONTEXT);
+      const message = record?.entry.model?.[0];
+      const chat = catalog.find(String(id));
+      if (!chat || message?.role !== "assistant") return;
 
-    const body = message.stopReason === "toolUse" ? finalMessage(message) : messageText(message);
-    return body === undefined
-      ? undefined
-      : {
-          title: chat.title,
-          body,
-        };
-  });
+      const request = (await storage.submission(input, BACKGROUND_CONTEXT))?.requestId;
+      if (request?.startsWith(reactionKey) && agentReaction(message, messageText(message))) return;
+
+      const body = message.stopReason === "toolUse" ? finalMessage(message) : messageText(message);
+      return body === undefined
+        ? undefined
+        : {
+            title: chat.title,
+            body,
+          };
+    },
+  );
 
   const helpers = installHelpers(harness, registry, storage, push, [
     coding.extension,
@@ -257,6 +272,7 @@ export async function openConversations(options: ConversationOptions): Promise<C
     schedule,
     generateImage,
     pictures,
+    reactionNotes(harness, catalog, push),
     mutate,
   );
 }
@@ -306,6 +322,7 @@ function createConversations(
   schedule: Conversations["routines"],
   generateImage: Conversations["generateImage"],
   pictures: Pictures,
+  notes: ReactionNotes,
   mutate: Mutate,
 ): Conversations {
   function agentId(id: string) {
@@ -400,6 +417,7 @@ function createConversations(
     generateImage,
     async close() {
       schedule.close();
+      notes.close();
       push.close();
       web.close();
       catalog.state.dispose();
@@ -500,16 +518,18 @@ function createConversations(
         type: bytes[0] === 0 ? "image/x-icon" : "image/png",
       };
     },
-    react(id, entryId, reaction) {
+    react(id, entryId, reaction, installation) {
       return mutate(id, async () => {
         const conversation = await catalog.get(id);
         if (!conversation) throw new HttpError(404, "not_found", "Conversation was not found");
 
-        await conversation.commit(async (tx) => {
-          await messageTarget(tx, conversation.id, entryId);
+        const target = await conversation.commit(async (tx) => {
+          const message = await messageTarget(tx, conversation.id, entryId);
           const state = await tx.doc(messageState, conversation.id);
           state.reactions[entryId] = reaction;
+          return message;
         }, BACKGROUND_CONTEXT);
+        notes.changed(id, target, reaction, installation);
       });
     },
     send(id, input, requestId) {
