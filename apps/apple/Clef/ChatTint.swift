@@ -21,13 +21,20 @@ struct ChatTint: RawRepresentable, Decodable, Equatable, Sendable {
         }
     }
 
-    private var luminance: Float {
+    private static func luminance(_ color: Color) -> Float {
         let rgb = color.resolve(in: EnvironmentValues())
         return 0.2126 * rgb.linearRed + 0.7152 * rgb.linearGreen + 0.0722 * rgb.linearBlue
     }
 
     var foreground: Color {
-        luminance > 0.179 ? .black : .white
+        Self.luminance(color) > 0.179 ? .black : .white
+    }
+
+    func readable(dark: Bool) -> Color {
+        let end: Color = dark ? .white : .black
+        return stride(from: 0.0, to: 1, by: 0.1).lazy.map { color.mix(with: end, by: $0) }.first {
+            dark ? Self.luminance($0) >= 0.29 : Self.luminance($0) <= 0.18
+        } ?? end
     }
 }
 

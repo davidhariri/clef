@@ -710,7 +710,7 @@ test("malformed routine arguments and forged IDs cannot create, enable, or link 
   expect(calls).toHaveLength(3);
 });
 
-test("greetings, helpers and both sides of a consultation cannot create routines", async () => {
+test("greetings and helpers cannot create routines", async () => {
   const unsolicited = tool("save_routine", daily);
   responses.push(unsolicited, answer("Hello"));
   expect(
@@ -750,33 +750,12 @@ test("greetings, helpers and both sides of a consultation cannot create routines
   expect(JSON.stringify(helper.tools)).not.toContain("save_routine");
   expect(await list()).toEqual([]);
 
-  const other = await (
-    await request("/v1/conversations", "POST", {
-      title: "Other",
-    })
-  ).json();
-  responses.push(unsolicited, unsolicited);
-  expect(
-    (
-      await request(`${chat}/consultations`, "POST", {
-        targetId: other.id,
-        text: "When?",
-      })
-    ).status,
-  ).toBe(202);
-  await finished();
-  expect(calls).toHaveLength(10);
   for (const index of [
     0,
     1,
-    8,
-    9,
   ])
     expect(call(index).tools ?? []).toEqual([]);
   expect(await list()).toEqual([]);
-  expect((await (await request(`/v1/conversations/${other.id}/routines`)).json()).routines).toEqual(
-    [],
-  );
 });
 
 async function save(args: object, text = "Set this up", device = {}) {

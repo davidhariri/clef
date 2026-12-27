@@ -583,6 +583,7 @@ test("each model request uses the latest user guidance without exposing it in ch
     "configure_self",
     "codemode",
     "helper",
+    "list_agents",
     "message_agent",
     "list_routines",
     "save_routine",

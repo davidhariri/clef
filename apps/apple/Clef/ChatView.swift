@@ -204,9 +204,17 @@ struct ChatView: View {
             VStack(spacing: 0) {
                 HStack(spacing: 6) {
                     if let current { AgentAvatar(agent: current, size: 24) }
-                    Text(verbatim: agentName)
-                        .font(.headline)
-                        .lineLimit(1)
+                    HStack(alignment: .firstTextBaseline, spacing: 3) {
+                        Text(verbatim: agentName)
+                            .font(.headline)
+                            .lineLimit(1)
+                        if let current {
+                            Text(verbatim: current.id)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize()
+                        }
+                    }
                     if current != nil {
                         Image(systemName: "chevron.down")
                             .font(.caption2.weight(.semibold))
@@ -225,7 +233,7 @@ struct ChatView: View {
         }
         .buttonStyle(.plain)
         .disabled(current == nil)
-        .accessibilityLabel("\(agentName), agent settings")
+        .accessibilityLabel("\(agentName)\(current.map { " #\($0.id)" } ?? ""), agent settings")
         .accessibilityValue(activeWork?.label ?? "")
         .accessibilityAddTraits(.isHeader)
         .padding(.horizontal, 30)
@@ -236,12 +244,12 @@ struct ChatView: View {
         enum Stop { case ready, stopping, failed }
 
         let id = UUID()
-        var helpers: Snapshot.Helpers
+        var status: String
         var stop = Stop.ready
 
         var label: String? {
             switch stop {
-            case .ready: helpers.status
+            case .ready: status
             case .stopping: "Stopping…"
             case .failed: "Stop unconfirmed"
             }
@@ -250,16 +258,16 @@ struct ChatView: View {
 
     private var activeWork: BackgroundWork? { api == nil ? nil : backgroundWork }
 
-    private func updateBackgroundWork(_ helpers: Snapshot.Helpers?) {
-        guard let helpers, helpers.status != nil else {
+    private func updateBackgroundWork(_ status: String?) {
+        guard let status else {
             backgroundWork = nil
             return
         }
 
         if activeWork == nil {
-            backgroundWork = BackgroundWork(helpers: helpers)
-        } else if backgroundWork?.helpers != helpers {
-            backgroundWork?.helpers = helpers
+            backgroundWork = BackgroundWork(status: status)
+        } else if backgroundWork?.status != status {
+            backgroundWork?.status = status
             if backgroundWork?.stop == .failed { backgroundWork?.stop = .ready }
         }
     }
@@ -369,7 +377,7 @@ struct ChatView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     transcriptRows(presented.dropFirst(split), receipt: receipt)
 
-                    if responding, rows.last(where: \.isChat)?.isFinalReply != true {
+                    if responding, rows.last(where: \.isIncoming)?.isFinalReply != true {
                         Color.clear.frame(height: minimumReplyHeight)
                             .overlay(alignment: .leading) {
                                 if api != nil { TypingIndicator(agentName: agentName) }
@@ -413,6 +421,14 @@ struct ChatView: View {
                         .transition(message.id == openingReply ? .replyExpansion(toEdge: message.rich?.links.isEmpty == false) : .identity)
                 } else if message.isRoutine {
                     RoutineLabel(name: message.text)
+                } else if let sent = message.agent {
+                    let agent = summaries.first { $0.id == sent.id }
+                    let reference = currentName(sent)
+                    if message.role == "fromAgent" {
+                        IncomingAgentMessage(text: message.text, reference: reference, agent: agent) { select($0, created: false) }
+                    } else {
+                        ContactedAgent(reference: reference, agent: agent) { select($0, created: false) }
+                    }
                 } else {
                     ActivityRow(row: row) { activityDetail = $0 }
                 }
@@ -420,6 +436,11 @@ struct ChatView: View {
                 ActivityRow(row: row) { activityDetail = $0 }
             }
         }
+    }
+
+    private func currentName(_ reference: AgentReference) -> AgentReference {
+        let agent = summaries.first { $0.id == reference.id }
+        return AgentReference(id: reference.id, name: agent?.name ?? reference.name)
     }
 
     private func chatRow(_ message: Snapshot.Message, showReceipt: Bool) -> some View {
@@ -446,6 +467,14 @@ struct ChatView: View {
             if let request = message.secretRequest, !outgoing, message.state == "complete", let api {
                 AddRequestedSecret(api: api, request: request)
                     .padding(.trailing, bubbleGutter)
+            }
+
+            if let agent = message.agent, message.state == "complete" {
+                Text("Sent to \(currentName(agent).text(number: .caption2))")
+                    .accessibilityLabel("Sent to \(currentName(agent).label)")
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, 14)
             }
 
             if showReceipt {
@@ -540,15 +569,15 @@ struct ChatView: View {
     private func receive(_ snapshot: Snapshot, from client: ChatAPI) {
         if snapshot.tint != current?.tint { updateTint(snapshot.tint, for: client.id) }
 
-        updateBackgroundWork(snapshot.helpers)
+        updateBackgroundWork(snapshot.backgroundStatus)
 
         let animation = api == nil && draft.pending.isEmpty ? nil : movement
         if api == nil, snapshot.canGreet == true, snapshot.messages.isEmpty, snapshot.status == "idle", draft.pending.isEmpty {
             Task { try? await client.greet() }
         }
 
-        let arriving = !reduceMotion && responding && messages.last(where: \.isChat)?.isFinalReply != true
-        let last = snapshot.messages.last(where: \.isChat)
+        let arriving = !reduceMotion && responding && messages.last(where: \.isIncoming)?.isFinalReply != true
+        let last = snapshot.messages.last(where: \.isIncoming)
         let opening = arriving && last?.isFinalReply == true ? last?.id : nil
         withAnimation(animation) {
             if api == nil {
@@ -736,7 +765,7 @@ struct MessageBody: View {
 
     var body: some View {
         let outgoing = message.role == "user"
-        let content = outgoing ? AttributedString(message.text) : .reply(message.text)
+        let content = outgoing ? message.userText(tint.foreground) : .reply(message.text)
 
         VStack(alignment: outgoing ? .trailing : .leading, spacing: 5) {
             if let items = message.attachments, !items.isEmpty {

@@ -14,7 +14,19 @@ import { greetingSignal, isGreeting, userContent } from "./snapshot.ts";
 
 export const reportKey = "clef:helper-report\n";
 
+export const agentMessageKey = "clef:agent-message\n";
+
+export const agentAnswerKey = "clef:agent-answer\n";
+
 export const helperToolName = "helper";
+
+export const messageAgentName = "message_agent";
+
+const answerDirectly: Record<string, string> = {
+  [messageAgentName]:
+    "Not needed. Write your answer as your normal reply now. It goes to the agent that asked by itself.",
+  [helperToolName]: "Do this part yourself, then write your answer as your normal reply.",
+};
 
 function greetingRequestId(id: ConversationId) {
   return `clef:greeting\n${id}`;
@@ -88,6 +100,12 @@ export function privateInputExtension(harness: Harness) {
       hook(ToolTask, {
         async beforeTool(call, { conversationId }) {
           const request = await currentRequest(harness, conversationId);
+          const blocked = request?.startsWith(agentMessageKey) && answerDirectly[call.name];
+          if (blocked)
+            return {
+              block: blocked,
+            };
+
           const report = request?.startsWith(reportKey);
           const answersHelper = call.name === helperToolName && call.arguments.action === "send";
           if (report && (answersHelper || call.name === sendMessageName)) return undefined;

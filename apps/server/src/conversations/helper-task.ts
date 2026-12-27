@@ -1,33 +1,29 @@
 import type { Context } from "@earendil-works/chord";
 import { withAbortSignal } from "@earendil-works/chord/context";
-import {
-  type Conversation,
-  type ConversationHandle,
-  type ConversationId,
-  defineTask,
-  type EntryId,
-  type Harness,
-  type NextTaskState,
-  type Storage,
-  type SubmissionId,
-  type TaskId,
-  type TaskRuntime,
+import type {
+  ConversationId,
+  Harness,
+  Storage,
+  SubmissionId,
+  TaskId,
 } from "@earendil-works/pi-durable";
 import type { Notifications } from "../notifications/index.ts";
-import { directInput } from "./direct-input.ts";
+import {
+  backgroundRequest,
+  type Outcome,
+  quoted,
+  type RequestRuntime,
+  readAnswer,
+} from "./background-request.ts";
 import { endJobs, helperState, isWorking } from "./helper-state.ts";
-import { submitWhenIdle } from "./idle-input.ts";
 import { messageState } from "./message-state.ts";
 import { reportKey } from "./private-input.ts";
-import { helperNote, messageText, offsetMinutes, reportPrefix, userContent } from "./snapshot.ts";
+import { messageText, offsetMinutes, reportPrefix, userContent } from "./snapshot.ts";
 
 export const helperTaskName = "clef.helper";
 
-const noteKey = `${helperNote}\n`;
-
 export const maximumReplies = 3;
 
-const maximumReport = 16_000;
 const graceAfterRestart = 60_000;
 
 export type HelperJob = {
@@ -39,49 +35,7 @@ export type HelperJob = {
   expires: number;
 };
 
-type Outcome = {
-  status: "done" | "incomplete" | "failed" | "out of time";
-  answer?: string;
-};
-
-type Phase =
-  | {
-      phase: "deliver";
-    }
-  | {
-      phase: "report";
-      outcome: Outcome;
-    }
-  | {
-      phase: "confirm";
-      outcome: Outcome;
-      note: SubmissionId;
-    };
-
-type Next = NextTaskState<Phase, null>;
-type Runtime = TaskRuntime<HelperJob, Phase, null, object>;
-
-const finished: Next = {
-  status: "terminal",
-  outcome: {
-    status: "completed",
-    result: null,
-  },
-};
-
-function reportNext(outcome: Outcome): Next {
-  return {
-    status: "running",
-    checkpoint: {
-      phase: "report",
-      outcome,
-    },
-  };
-}
-
-function warn(message: string, error: unknown) {
-  console.warn(message, error instanceof Error ? error.name : typeof error);
-}
+type Runtime = RequestRuntime<HelperJob>;
 
 function reportInstruction({ helper, replies = 0 }: HelperJob) {
   const ending =
@@ -93,31 +47,7 @@ function reportInstruction({ helper, replies = 0 }: HelperJob) {
 const noteInstruction =
   "This helper finished while you were working. This is not a request from the user. Keep doing what the user asked. If the helper asks for help and this chat already gives the answer, answer it with helper send. Before you finish, tell the user what matters from it and ask for any decision that only the user can make. It may have changed files. Never guess or invent missing results.";
 
-function quoted(value: object) {
-  return JSON.stringify(value).replaceAll("<", "\\u003c").replaceAll(">", "\\u003e");
-}
-
 export function helperTask(harness: Harness, storage: Storage, push: Notifications) {
-  async function answered(
-    child: ConversationHandle,
-    entry: EntryId,
-    context: Context,
-  ): Promise<Outcome> {
-    const record = await storage.entry(child.id, entry, context);
-    const message = record?.entry.model?.[0];
-    if (message?.role !== "assistant" || message.stopReason === "error")
-      return {
-        status: "failed",
-      };
-
-    const text = messageText(message).trim();
-    const whole = message.stopReason === "stop" && text.length <= maximumReport;
-    return {
-      status: whole ? "done" : "incomplete",
-      answer: text.slice(0, maximumReport),
-    };
-  }
-
   async function ask(id: TaskId<null>, input: HelperJob, runtime: Runtime, context: Context) {
     const child = await runtime.conversation(input.conversation, context);
     if (!child) throw new Error("Missing helper");
@@ -153,26 +83,7 @@ export function helperTask(harness: Harness, storage: Storage, push: Notificatio
           status: "failed",
         } satisfies Outcome,
       };
-    return {
-      entry: settled.answer,
-      outcome: await answered(child, settled.answer, context),
-    };
-  }
-
-  async function deliver(id: TaskId<null>, input: HelperJob, runtime: Runtime, context: Context) {
-    const { entry, outcome } = await ask(id, input, runtime, context);
-    await runtime.commit(async (tx) => {
-      const { helpers } = await tx.doc(helperState, runtime.conversationId);
-      const helper = helpers.find(({ conversation }) => conversation === input.conversation);
-      if (entry === undefined || !helper) return reportNext(outcome);
-      if (helper.reported.includes(entry)) {
-        await endJobs(tx, runtime.conversationId, (job) => job === id);
-        return finished;
-      }
-
-      helper.reported.push(entry);
-      return reportNext(outcome);
-    }, context);
+    return readAnswer(storage, child.id, settled.answer, context);
   }
 
   async function brief(origin: SubmissionId, context: Context) {
@@ -202,219 +113,28 @@ export function helperTask(harness: Harness, storage: Storage, push: Notificatio
     });
   }
 
-  async function mainConversation(runtime: Runtime, context: Context) {
-    const main = await harness.conversation(runtime.conversationId, context);
-    if (!main) throw new Error("Missing conversation");
-    return main;
-  }
-
-  async function reportWhenIdle(
-    id: TaskId<null>,
-    input: HelperJob,
-    content: () => Promise<string | undefined>,
-    runtime: Runtime,
-    context: Context,
-  ) {
-    const main = await mainConversation(runtime, context);
-    const submission = await submitWhenIdle(
-      harness,
-      main,
-      async () => {
-        const text = await content();
-        if (text === undefined) return;
-        return main.submit(
-          {
-            type: "input",
-            requestId: reportKey + id,
-            whenBusy: "reject",
-            content: `${reportPrefix}\n${reportInstruction(input)}\n${text}`,
-          },
-          context,
-        );
-      },
-      context,
-    );
-    if (submission) push.watchFollowUp(submission, input.origin);
-    await runtime.commit(async (tx) => {
-      await endJobs(tx, runtime.conversationId, (job) => job === id);
-      return finished;
-    }, context);
-  }
-
-  async function report(
-    id: TaskId<null>,
-    input: HelperJob,
-    outcome: Outcome,
-    runtime: Runtime,
-    context: Context,
-  ) {
-    const data = () => reportData(input, outcome, runtime, context);
-    if ((await directInput(runtime, storage, runtime.conversationId, context)) === undefined)
-      return reportWhenIdle(id, input, data, runtime, context);
-
-    const main = await mainConversation(runtime, context);
-    const note = await main.submit(
-      {
-        type: "write",
-        requestId: noteKey + id,
-        entry: {
-          kind: helperNote,
-          model: [
-            {
-              role: "user",
-              content: `${reportPrefix}\n${noteInstruction}\n${await data()}`,
-              timestamp: runtime.now(),
-            },
-          ],
-        },
-      },
-      context,
-    );
-    await runtime.commit(async (tx) => {
-      await endJobs(tx, runtime.conversationId, (job) => job === id);
-      return {
-        status: "running",
-        checkpoint: {
-          phase: "confirm",
-          outcome,
-          note: note.id,
-        },
-      };
-    }, context);
-  }
-
-  async function withdrawNote(conversation: ConversationId, id: TaskId<null>, context: Context) {
-    const note = await storage.submissionByRequest(conversation, noteKey + id, context);
-    if (note?.status === "queued") await harness.abortSubmission(note.id, context, conversation);
-  }
-
-  async function wasRead(main: Conversation, note: EntryId, context: Context) {
-    const later = await main.entries(
-      {
-        minEntryId: note,
-      },
-      64,
-      undefined,
-      context,
-    );
-    return later.items.some(({ id, model }) => {
-      const message = model?.[0];
-      return (
-        id > note &&
-        message?.role === "assistant" &&
-        message.stopReason !== "error" &&
-        message.stopReason !== "aborted"
-      );
-    });
-  }
-
-  async function confirm(
-    id: TaskId<null>,
-    input: HelperJob,
-    {
-      outcome,
-      note,
-    }: Extract<
-      Phase,
-      {
-        phase: "confirm";
-      }
-    >,
-    runtime: Runtime,
-    context: Context,
-  ) {
-    const main = await mainConversation(runtime, context);
-    await main.waitForIdle(context);
-    await withdrawNote(main.id, id, context);
-    const placed = await storage.submission(note, context);
-    if (placed?.status !== "done")
-      return reportWhenIdle(
-        id,
-        input,
-        () => reportData(input, outcome, runtime, context),
-        runtime,
-        context,
-      );
-
-    return reportWhenIdle(
-      id,
-      input,
-      async () =>
-        (await wasRead(main, placed.entry, context))
-          ? undefined
-          : `The latest report above from ${input.helper} is ready.`,
-      runtime,
-      context,
-    );
-  }
-
-  async function reporting(
-    id: TaskId<null>,
-    runtime: Runtime,
-    context: Context,
-    work: () => Promise<unknown>,
-  ) {
-    try {
-      await work();
-    } catch (error) {
-      if (runtime.signal.aborted) throw error;
-      warn("Helper report failed", error);
-      await runtime.commit(async (tx) => {
-        await endJobs(tx, runtime.conversationId, (job) => job === id);
-        return finished;
-      }, context);
-    }
-  }
-
-  return defineTask<HelperJob, Phase, null>({
+  return backgroundRequest<HelperJob>(harness, storage, push, {
     name: helperTaskName,
-    version: 1,
-    initial: () => ({
-      phase: "deliver",
-    }),
-    phases: {
-      async deliver({ id, input }, runtime, context) {
-        try {
-          await deliver(id, input, runtime, context);
-        } catch (error) {
-          if (runtime.signal.aborted) throw error;
-          warn("Helper failed", error);
-          await runtime.commit(
-            () =>
-              reportNext({
-                status: "failed",
-              }),
-            context,
-          );
-        }
-      },
-      report: ({ id, input, state }, runtime, context) =>
-        reporting(id, runtime, context, () =>
-          report(id, input, state.checkpoint.outcome, runtime, context),
-        ),
-      confirm: ({ id, input, state }, runtime, context) =>
-        reporting(id, runtime, context, () =>
-          confirm(id, input, state.checkpoint, runtime, context),
-        ),
+    reportKey,
+    prefix: reportPrefix,
+    ask,
+    data: reportData,
+    instruction: reportInstruction,
+    noteInstruction,
+    readyNote: ({ helper }) => `The latest report above from ${helper} is ready.`,
+    async cancel(_, { conversation }, runtime, context) {
+      const child = await runtime.conversation(conversation, context);
+      await child?.abort(context);
     },
-    async abort({ id, input }, runtime, context) {
-      try {
-        const child = await runtime.conversation(input.conversation, context);
-        await child?.abort(context);
-        await withdrawNote(runtime.conversationId, id, context);
-      } catch (error) {
-        warn("Helper stop failed", error);
-      }
-      await runtime.commit(async (tx) => {
-        await endJobs(tx, runtime.conversationId, (job) => job === id);
-        return {
-          status: "terminal",
-          outcome: {
-            status: "aborted",
-          },
-        };
-      }, context);
+    async isDuplicate(tx, agent, { conversation }, answer) {
+      const { helpers } = await tx.doc(helperState, agent);
+      const helper = helpers.find((item) => item.conversation === conversation);
+      if (!helper) return false;
+      if (helper.reported.includes(answer)) return true;
+      helper.reported.push(answer);
+      return false;
     },
+    ended: (tx, agent, id) => endJobs(tx, agent, (job) => job === id),
   });
 }
 

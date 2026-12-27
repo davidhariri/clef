@@ -700,6 +700,7 @@ test("ChatGPT sign-in supports routines while a helper works separately", async 
     "save_routine",
     "control_routine",
     "list_routines",
+    "list_agents",
     "message_agent",
     "send_message",
   ])

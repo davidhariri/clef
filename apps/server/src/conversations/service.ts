@@ -23,16 +23,9 @@ import { type Notifications, notifications } from "../notifications/index.ts";
 import type { Providers } from "../providers/index.ts";
 import type { SecretStore } from "../secrets/index.ts";
 import { openWeb, type WebAccess, webExtension } from "../web/index.ts";
+import { agentMessaging } from "./agent-messages.ts";
 import { fileBytes, type fileContent } from "./attachments.ts";
 import { type Catalog, type ConversationSummary, openCatalog } from "./catalog.ts";
-import {
-  agentMessaging,
-  type Consultation,
-  consultationExtension,
-  consultBeforeRequest,
-  stopExpiredQuestions,
-  submitConsultation,
-} from "./consultations.ts";
 import { helperOwner } from "./helper-state.ts";
 import { installHelpers } from "./helpers.ts";
 import { installImageGeneration } from "./image-generation.ts";
@@ -64,7 +57,6 @@ type MessageInput = {
   installation?: string;
   files: ReturnType<typeof fileContent>;
   replyTo?: string;
-  consultation?: Consultation;
   selection?: Selection;
 };
 
@@ -161,12 +153,10 @@ export async function openConversations(options: ConversationOptions): Promise<C
     },
   );
   const mutate = conversationMutations();
-  registry.install(consultBeforeRequest(harness, storage, catalog, mutate));
   installCustomInstructions(registry, files, catalog, (message) => {
     if (Array.isArray(message.content) && message.content.length === 2) return messageText(message);
     return undefined;
   });
-  registry.install(consultationExtension(storage, catalog));
   if (options.providers.credentials) {
     registry.install(temporaryChatGPTSessionHeaders((id) => catalog.find(id)?.cacheSessionId));
   }
@@ -193,8 +183,6 @@ export async function openConversations(options: ConversationOptions): Promise<C
   }
 
   const generateImage = installImageGeneration(harness, registry, catalog);
-  await stopExpiredQuestions(harness, storage);
-
   const push = notifications(options.dataDirectory, harness, catalog.has, async (id, answer) => {
     const record = await storage.entry(id, answer, BACKGROUND_CONTEXT);
     const message = record?.entry.model?.[0];
@@ -214,7 +202,7 @@ export async function openConversations(options: ConversationOptions): Promise<C
     coding.extension,
     webExtension,
   ]);
-  registry.install(agentMessaging(harness, storage, catalog, mutate));
+  registry.install(agentMessaging(harness, registry, storage, catalog, mutate, push));
 
   const schedule = routines(harness, storage, registry, catalog, mutate, coding.preflight, push);
   const pictures = openPictures(options.dataDirectory, web.picture);
@@ -391,6 +379,7 @@ function createConversations(
         const result = await catalog.remove(id);
         if (result === "removed") {
           pictures.remove(id);
+          await abortBackground(harness, Number(id) as ConversationId);
           await schedule.cancel(id);
         }
         return result;
@@ -467,28 +456,6 @@ function createConversations(
       });
     },
     send(id, input, requestId) {
-      const { consultation, text, utcOffsetMinutes, installation } = input;
-      if (consultation) {
-        const target = consultation.targetId;
-        if (id === target) throw new HttpError(400, "invalid_target", "Choose a different agent");
-
-        return mutate(id < target ? id : target, () =>
-          mutate(id < target ? target : id, async () => {
-            const submission = await submitConsultation(
-              catalog,
-              storage,
-              id,
-              consultation,
-              text,
-              utcOffsetMinutes,
-              requestId,
-            );
-            if (installation && "wait" in submission) push.watch(submission, installation);
-            return String(submission.id);
-          }),
-        );
-      }
-
       return mutate(id, () => sendMessage(id, input, requestId));
     },
     stop(id) {

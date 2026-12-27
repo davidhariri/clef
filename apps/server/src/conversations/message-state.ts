@@ -7,7 +7,7 @@ import {
   LiveDoc,
   type Storage,
 } from "@earendil-works/pi-durable";
-import { isHiddenInput } from "./snapshot.ts";
+import { type AgentReference, isHiddenInput } from "./snapshot.ts";
 
 export type HelperProgress = {
   remaining: number;
@@ -22,6 +22,9 @@ export type Device = {
 export type MessageState = {
   device?: Device;
   helpers?: HelperProgress;
+  waiting?: (AgentReference & {
+    job: number;
+  })[];
   seenThrough: number;
   reactions: Record<string, string | null>;
 };

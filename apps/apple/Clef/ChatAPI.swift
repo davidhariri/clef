@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 
 struct Conversation: Decodable, Identifiable, Sendable {
     let id: String
@@ -37,11 +37,29 @@ struct Snapshot: Decodable, Equatable, Sendable {
         var routineId: UUID? = nil
         var secretRequest: SecretRequest? = nil
         var error: String? = nil
+        var agent: AgentReference? = nil
+        var mentions: [AgentReference]? = nil
 
         var isFinalReply: Bool { role == "assistant" && interim != true }
         var isChat: Bool { role == "user" || role == "assistant" }
         var isRoutine: Bool { role == "routine" }
-        var isAlwaysShown: Bool { isChat || isRoutine }
+        var isIncoming: Bool { isChat || role == "fromAgent" }
+        var isAlwaysShown: Bool { isIncoming || isRoutine || role == "toAgent" }
+
+        func userText(_ foreground: Color) -> AttributedString {
+            var content = AttributedString(text)
+            for mention in mentions ?? [] {
+                guard let range = content.range(of: mention.mention) else { continue }
+
+                var name = AttributedString(mention.name)
+                name.inlinePresentationIntent = .stronglyEmphasized
+                var number = AttributedString("\u{202F}\(mention.id)")
+                number.font = .caption
+                number.foregroundColor = foreground.opacity(0.75)
+                content.replaceSubrange(range, with: name + number)
+            }
+            return content
+        }
 
         var displayID: String {
             if role == "user", let requestId { return "request:\(requestId)" }
@@ -68,6 +86,14 @@ struct Snapshot: Decodable, Equatable, Sendable {
     let canGreet: Bool?
     let status: String
     var helpers: Helpers? = nil
+    var waiting: [AgentReference]? = nil
+
+    var backgroundStatus: String? {
+        let agents = waiting ?? []
+        let answers = agents.count > 1 ? "Waiting for \(agents.count) agents" : agents.first.map { "Waiting for \($0.name)" }
+        let parts = [helpers?.status, answers].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
 }
 
 struct AgentSettings: Decodable, Equatable, Sendable {
@@ -507,18 +533,15 @@ struct ChatAPI: Sendable {
         let replyTo: String?
         private(set) var attachments: [MessageAttachment]?
         private(set) var mentions: [AgentMention]?
-        private(set) var confirmCloud: Bool?
 
         mutating func removeMentions() {
             mentions = nil
-            confirmCloud = nil
         }
 
         init(text: String, replyTo: String?, files: [MessageAttachment], mentions: [AgentMention] = []) throws {
             guard text.utf16.count <= 32_000 else { throw ChatError.tooLong }
 
             self.mentions = mentions.isEmpty ? nil : mentions
-            confirmCloud = mentions.isEmpty ? nil : true
             self.text = text
             self.replyTo = replyTo
             utcOffsetMinutes = TimeZone.current.secondsFromGMT() / 60

@@ -4,7 +4,6 @@ import { HttpError, readJson, sendEmpty, sendJson } from "../http/index.ts";
 import { installationID } from "../notifications/index.ts";
 import { boundedJPEG, fileContent } from "./attachments.ts";
 import type { SettingsChange } from "./catalog.ts";
-import { consultationInput } from "./consultations.ts";
 import { mentionInput } from "./mentions.ts";
 import { messageId } from "./message-target.ts";
 import { imageModel } from "./openai-images.ts";
@@ -15,7 +14,7 @@ import type { Conversations } from "./service.ts";
 import type { ConversationSnapshot, NerdMode } from "./snapshot.ts";
 
 const conversationPath =
-  /^\/v1\/conversations\/([1-9]\d*)(?:\/(messages|consultations|greeting|stop|events|settings|images))?$/;
+  /^\/v1\/conversations\/([1-9]\d*)(?:\/(messages|greeting|stop|events|settings|images))?$/;
 const attachmentPath =
   /^\/v1\/conversations\/([1-9]\d*)\/messages\/([1-9]\d*)\/attachments\/([0-3])$/;
 const picturePath = /^\/v1\/conversations\/([1-9]\d*)\/messages\/([1-9]\d*)\/picture$/;
@@ -187,8 +186,8 @@ async function handleMember(
       return handleImage(conversations, id, request, response);
   }
 
-  if ((action === "messages" || action === "consultations") && request.method === "POST") {
-    await handleMessage(conversations, id, action === "consultations", request, response);
+  if (action === "messages" && request.method === "POST") {
+    await handleMessage(conversations, id, request, response);
     return;
   }
 
@@ -216,13 +215,12 @@ async function handleMember(
 async function handleMessage(
   conversations: Conversations,
   id: string,
-  consulting: boolean,
   request: IncomingMessage,
   response: ServerResponse,
 ) {
   const requestId = idempotencyKey(request);
-  const body = await readJson(request, consulting ? undefined : maximumUploadBytes);
-  const input = userInput(body, request.headers["x-clef-installation"], consulting);
+  const body = await readJson(request, maximumUploadBytes);
+  const input = userInput(body, request.headers["x-clef-installation"]);
   const submissionId = await conversations.send(id, input, requestId);
 
   if (submissionId === undefined) {
@@ -469,7 +467,7 @@ function reaction(body: unknown) {
   return body.reaction;
 }
 
-function userInput(value: unknown, installation: unknown, consulting: boolean) {
+function userInput(value: unknown, installation: unknown) {
   if (
     typeof value !== "object" ||
     value === null ||
@@ -484,7 +482,7 @@ function userInput(value: unknown, installation: unknown, consulting: boolean) {
     );
   }
 
-  const routing = consulting ? consultationInput(value) : mentionInput(value, value.text);
+  const mentions = mentionInput(value, value.text);
   const files = fileContent("attachments" in value ? value.attachments : undefined);
   if (!files.length && !value.text.trim()) {
     throw new HttpError(400, "invalid_message", "Write a message or attach a file");
@@ -492,7 +490,7 @@ function userInput(value: unknown, installation: unknown, consulting: boolean) {
 
   return {
     files,
-    ...routing,
+    ...mentions,
     ...(installation === undefined
       ? {}
       : {

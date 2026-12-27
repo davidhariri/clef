@@ -18,7 +18,7 @@ final class MessageDraft {
                 id: key.uuidString, requestId: key.uuidString, role: "user", state: "complete", text: text,
                 name: nil, result: nil, input: nil, output: nil, cached: nil, tokensPerSecond: nil,
                 turnLatencyMs: nil, previous: nil, replyTo: replyTo, reaction: nil, delivery: nil,
-                attachments: input.attachments?.map(\.info)
+                attachments: input.attachments?.map(\.info), mentions: mentions.map(\.reference)
             )
         }
     }
@@ -73,11 +73,12 @@ final class MessageDraft {
     func select(_ agent: Conversation, for query: MentionQuery) {
         guard self.query == query, !mentions.contains(where: { $0.id == agent.id }) else { return }
 
-        let completion = query.completion(name: agent.name, in: text)
+        let mention = AgentMention(id: agent.id, name: agent.name, offset: query.range.location)
+        let completion = query.completion(for: mention.reference, in: text)
         let value = (text as NSString).replacingCharacters(in: completion.range, with: completion.replacement)
 
         edit(value, replacing: completion.range)
-        mentions.append(AgentMention(id: agent.id, name: agent.name, offset: query.range.location))
+        mentions.append(mention)
         mentions.sort { $0.offset < $1.offset }
         selection = NSRange(location: completion.caret, length: 0)
     }
@@ -207,36 +208,16 @@ struct MessageComposer: View {
             let height = max(44, suggestionHeight)
             let rows = verticalSizeClass == .compact ? 1 : max(1, Int(132 / height))
 
-            VStack(spacing: 0) {
-                HStack(spacing: 4) {
-                    Text("Mentioned agents may get this text via OpenAI.")
-                        .font(.caption)
-                        .foregroundStyle(.primary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Button(action: draft.dismissSuggestions) {
-                        Image(systemName: "xmark.circle.fill")
-                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                            .foregroundStyle(.secondary)
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Dismiss suggestions")
-                    .keyboardShortcut(.cancelAction)
-                }
-
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(matches) { agent in
-                            suggestion(agent, query: query, height: height)
-                        }
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(matches) { agent in
+                        suggestion(agent, query: query, height: height)
                     }
                 }
-                .frame(height: CGFloat(min(rows, matches.count)) * height)
-                .scrollBounceBehavior(.basedOnSize)
-                Divider().padding(.trailing, 14)
             }
+            .frame(height: CGFloat(min(rows, matches.count)) * height)
+            .scrollBounceBehavior(.basedOnSize)
+            .padding(.top, 4)
             .padding(.leading, 17)
             .padding(.trailing, 3)
             .compositingGroup()
@@ -250,12 +231,12 @@ struct MessageComposer: View {
         } label: {
             HStack(spacing: 10) {
                 AgentAvatar(agent: agent, size: 26)
-                Text(verbatim: agent.name).lineLimit(1).layoutPriority(1)
-                if let detail = detail(for: agent) {
-                    Text(verbatim: detail)
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Text(verbatim: agent.name).lineLimit(1)
+                    Text(verbatim: agent.id)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .fixedSize()
                 }
                 Spacer(minLength: 0)
             }
@@ -264,23 +245,12 @@ struct MessageComposer: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityHint("Mention this agent. Mentioned agents may get this text via OpenAI.")
-    }
-
-    private func detail(for agent: Conversation) -> String? {
-        let duplicates = agents.filter { $0.id != currentID && $0.name == agent.name }
-        guard duplicates.count > 1, let index = duplicates.firstIndex(where: { $0.id == agent.id }) else { return nil }
-
-        if let preview = agent.lastMessage, !preview.isEmpty,
-           !duplicates.contains(where: { $0.id != agent.id && $0.lastMessage == preview }) {
-            return preview
-        }
-        return "\(index + 1) of \(duplicates.count)"
+        .accessibilityHint("Mention this agent")
     }
 
     private func field(enabled: Bool) -> some View {
         HStack(alignment: .bottom, spacing: 2) {
-            MessageField(draft: draft, text: draft.text, replyID: draft.reply?.id, submit: submit)
+            MessageField(draft: draft, text: draft.text, replyID: draft.reply?.id, agents: agents, submit: submit)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { editorFrame = $0 }
                 .overlay(alignment: .topLeading) {
                     if draft.text.isEmpty {
@@ -344,6 +314,7 @@ private struct MessageField: UIViewRepresentable {
     let draft: MessageDraft
     let text: String
     let replyID: String?
+    let agents: [Conversation]
     let submit: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var movement: Animation? { reduceMotion ? nil : .messageMovement }
@@ -359,6 +330,10 @@ private struct MessageField: UIViewRepresentable {
         view.textContainer.lineFragmentPadding = 0
         view.accessibilityLabel = "Message"
         view.returnKeyType = view.traitCollection.userInterfaceIdiom == .pad ? .send : .default
+        view.registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: Editor, _) in
+            view.font = view.bodyFont
+            view.styleMentions()
+        }
 
         return view
     }
@@ -366,13 +341,14 @@ private struct MessageField: UIViewRepresentable {
     func updateUIView(_ view: Editor, context: Context) {
         let focus = replyID != nil && view.field?.replyID != replyID
         view.field = self
-        view.sync(text, selection: draft.selection)
+        view.sync(draft.text, selection: draft.selection)
         if focus, view.window != nil { view.becomeFirstResponder() }
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: Editor, context: Context) -> CGSize? {
-        guard let width = proposal.width, let font = uiView.font else { return nil }
+        guard let width = proposal.width else { return nil }
 
+        let font = uiView.bodyFont
         let size = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
         let available = max(ceil(font.lineHeight), proposal.height ?? .greatestFiniteMagnitude)
         return CGSize(width: width, height: min(size.height, ceil(font.lineHeight * 6), available))
@@ -383,6 +359,7 @@ private struct MessageField: UIViewRepresentable {
 
         private var opened = false
         private var syncing = false
+        private var styled = false
         private var editorHeight: CGFloat = 0
 
         func sync(_ value: String, selection: NSRange) {
@@ -390,8 +367,60 @@ private struct MessageField: UIViewRepresentable {
 
             syncing = true
             defer { syncing = false }
-            if !text.utf8.elementsEqual(value.utf8) { text = value }
-            if selectedRange != selection { selectedRange = selection }
+            let replaced = !text.utf8.elementsEqual(value.utf8)
+            if replaced { text = value }
+            styleMentions()
+            if replaced, selectedRange != selection { selectedRange = selection }
+        }
+
+        var bodyFont: UIFont { .preferredFont(forTextStyle: .body, compatibleWith: traitCollection) }
+
+        func styleMentions() {
+            guard markedTextRange == nil, let field else { return }
+
+            let mentions = field.draft.mentions
+            guard styled || !mentions.isEmpty else { return }
+
+            styled = !mentions.isEmpty
+            font = bodyFont
+            textColor = .label
+            textStorage.beginEditing()
+            for mention in mentions where mention.range.upperBound <= textStorage.length {
+                style(mention, tint: field.agents.first { $0.id == mention.id }?.tint ?? .blue)
+            }
+            textStorage.endEditing()
+            typingAttributes = [.font: bodyFont, .foregroundColor: UIColor.label]
+        }
+
+        private func style(_ mention: AgentMention, tint: ChatTint) {
+            let size = bodyFont.pointSize
+            let color = UIColor { UIColor(tint.readable(dark: $0.userInterfaceStyle == .dark)) }
+            let hidden: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: 0.1), .foregroundColor: UIColor.clear,
+            ]
+            let name = NSRange(location: mention.offset + 1, length: mention.name.utf16.count)
+            let sign = NSRange(location: name.upperBound + 1, length: 1)
+            let number = NSRange(location: sign.upperBound, length: mention.range.upperBound - sign.upperBound)
+
+            textStorage.addAttributes(hidden, range: NSRange(location: mention.offset, length: 1))
+            textStorage.addAttributes(hidden, range: sign)
+            textStorage.addAttributes([.font: UIFont.systemFont(ofSize: size, weight: .semibold), .foregroundColor: color], range: name)
+            textStorage.addAttribute(.font, value: UIFont.systemFont(ofSize: size * 0.3), range: NSRange(location: name.upperBound, length: 1))
+            textStorage.addAttributes(
+                [.font: UIFont.systemFont(ofSize: size * 0.72, weight: .medium), .foregroundColor: color.withAlphaComponent(0.8)],
+                range: number
+            )
+        }
+
+        func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+            guard markedTextRange == nil, let mentions = field?.draft.mentions, !mentions.isEmpty else { return true }
+
+            let edit = mentions.covering(range)
+            guard edit != range else { return true }
+
+            selectedRange = edit
+            if text.isEmpty { deleteBackward() } else { insertText(text) }
+            return false
         }
 
         override func layoutSubviews() {
@@ -418,7 +447,18 @@ private struct MessageField: UIViewRepresentable {
             send.wantsPriorityOverSystemBehavior = true
             newline.wantsPriorityOverSystemBehavior = true
 
-            return [send, newline]
+            guard field?.draft.query != nil else { return [send, newline] }
+
+            let close = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(closeSuggestions))
+            close.wantsPriorityOverSystemBehavior = true
+
+            return [send, newline, close]
+        }
+
+        @objc private func closeSuggestions() {
+            guard let field else { return }
+
+            withAnimation(field.movement) { field.draft.dismissSuggestions() }
         }
 
         @objc private func sendMessage() {
@@ -449,11 +489,20 @@ private struct MessageField: UIViewRepresentable {
         }
 
         func textViewDidChange(_ textView: UITextView) {
+            styleMentions()
             textViewDidChangeSelection(textView)
         }
 
         func textViewDidChangeSelection(_ textView: UITextView) {
             guard !syncing, let field else { return }
+
+            let mentions = field.draft.mentions
+            let snapped = mentions.snapping(selectedRange, from: field.draft.selection)
+            guard markedTextRange != nil || snapped == selectedRange else {
+                selectedRange = snapped
+                return
+            }
+            if !mentions.isEmpty { typingAttributes = [.font: bodyFont, .foregroundColor: UIColor.label] }
 
             withAnimation(field.movement) {
                 field.draft.move(to: selectedRange, composing: markedTextRange != nil)

@@ -21,7 +21,14 @@ import { imageModel } from "./openai-images.ts";
 import { agentReaction } from "./reactions.ts";
 import { routineState } from "./routine-state.ts";
 import { sentMessage, sentText } from "./send-message.ts";
-import { helperNote, isChatMessage, isHiddenInput, messageText, routineEntry } from "./snapshot.ts";
+import {
+  agentEntry,
+  isChatMessage,
+  isHiddenInput,
+  messageText,
+  privateNote,
+  routineEntry,
+} from "./snapshot.ts";
 
 export type Chat = {
   id: number;
@@ -329,17 +336,19 @@ export async function openCatalog(
 
     const live = await harness.snapshot(LiveDoc, conversation.id, context);
     const latest = await conversation.entries({}, 12, undefined, context);
-    const scheduled = new Set(
-      latest.items.filter(routineEntry.is).map((entry) => entry.model?.[0]),
+    const unprompted = new Set(
+      latest.items
+        .filter((entry) => routineEntry.is(entry) || agentEntry.is(entry))
+        .map((entry) => entry.model?.[0]),
     );
     const messages = latest.items
-      .filter(({ kind }) => kind !== helperNote)
+      .filter(({ kind }) => kind !== privateNote)
       .map((entry) => entry.model?.[0]);
     const turn = messages.find((message) => message?.role === "user");
     const last = messages.find((message) => {
-      if (scheduled.has(message)) return false;
+      if (unprompted.has(message)) return false;
       if (!isChatMessage(message, turn)) return !!sentMessage(message);
-      if (message.role !== "assistant" || !turn || isHiddenInput(turn) || scheduled.has(turn))
+      if (message.role !== "assistant" || !turn || isHiddenInput(turn) || unprompted.has(turn))
         return true;
       return !agentReaction(message, messageText(message));
     });

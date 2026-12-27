@@ -108,7 +108,7 @@ struct BubbleDestination: ViewModifier {
         content
             .anchorPreference(key: SentBubbles.self, value: .bounds) { anchor in
                 guard let origin else { return [] }
-                return [SentBubble(id: message.displayID, text: message.text, tint: tint, origin: origin, destination: anchor)]
+                return [SentBubble(id: message.displayID, text: message.userText(tint.foreground), tint: tint, origin: origin, destination: anchor)]
             }
             .animation(nil) { $0.opacity(origin == nil ? 1 : 0) }
     }
@@ -116,7 +116,7 @@ struct BubbleDestination: ViewModifier {
 
 private struct SentBubble: Identifiable {
     let id: String
-    let text: String
+    let text: AttributedString
     let tint: ChatTint
     let origin: CGRect
     let destination: Anchor<CGRect>
@@ -140,7 +140,7 @@ struct BubbleFlights: ViewModifier {
                     let origin = bubble.origin.offsetBy(dx: -bounds.minX, dy: -bounds.minY)
 
                     if frame.intersects(CGRect(origin: .zero, size: geometry.size)) {
-                        Text(AttributedString(bubble.text))
+                        Text(bubble.text)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 10)
                             .frame(width: frame.width, height: frame.height)

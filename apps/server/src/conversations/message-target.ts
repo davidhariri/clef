@@ -11,7 +11,7 @@ import { HttpError } from "../http/index.ts";
 import { fileList } from "./attachments.ts";
 import { agentReaction } from "./reactions.ts";
 import { sentMessage, sentText } from "./send-message.ts";
-import { helperNote, isHiddenInput, messageText, type Reply } from "./snapshot.ts";
+import { isHiddenInput, messageText, privateNote, type Reply } from "./snapshot.ts";
 
 export function messageId(value: unknown): string {
   if (
@@ -105,7 +105,7 @@ async function hasVisibleUser(
       cursor,
     );
     const turn = page.items.find(
-      (entry) => entry.kind !== helperNote && entry.model?.[0]?.role === "user",
+      (entry) => entry.kind !== privateNote && entry.model?.[0]?.role === "user",
     );
     const user = turn?.model?.[0];
     if (turn && user?.role === "user") return UserEntry.is(turn) && !isHiddenInput(user);

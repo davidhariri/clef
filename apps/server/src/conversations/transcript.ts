@@ -8,7 +8,7 @@ import type {
   SubmissionRecord,
 } from "@earendil-works/pi-durable";
 import { messageState } from "./message-state.ts";
-import { reportKey } from "./private-input.ts";
+import { agentAnswerKey, reportKey } from "./private-input.ts";
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
@@ -24,7 +24,8 @@ export async function openTranscript(
 
   function remember(submission: SubmissionRecord) {
     const { type, entry, requestId } = submission;
-    if (type !== "input" || entry === undefined || requestId?.startsWith(reportKey)) return;
+    if (type !== "input" || entry === undefined) return;
+    if (requestId?.startsWith(reportKey) || requestId?.startsWith(agentAnswerKey)) return;
 
     if (requestId && uuid.test(requestId)) requestIds.set(entry, requestId);
     if (submission.status === "done") answeredThrough = Math.max(answeredThrough, entry);

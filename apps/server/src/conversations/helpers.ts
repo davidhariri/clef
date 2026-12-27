@@ -17,6 +17,7 @@ import {
   type Tx,
 } from "@earendil-works/pi-durable";
 import type { Notifications } from "../notifications/index.ts";
+import { agentMessageTaskName } from "./agent-messages.ts";
 import {
   endJobs,
   type HelperRecord,
@@ -313,7 +314,8 @@ async function settleCrashed(harness: Harness, children: Set<ConversationId>) {
       await harness.abortTask(record.id, BACKGROUND_CONTEXT);
   }
   for (const { record } of crashed) {
-    if (record.kind === helperTaskName) await harness.retryTask(record.id, BACKGROUND_CONTEXT);
+    if (record.kind === helperTaskName || record.kind === agentMessageTaskName)
+      await harness.retryTask(record.id, BACKGROUND_CONTEXT);
   }
 }
 

@@ -793,6 +793,7 @@ test("a greeting starts a timed turn and blocks unsolicited tool calls even with
     "configure_self",
     "codemode",
     "helper",
+    "list_agents",
     "message_agent",
     "list_routines",
     "save_routine",
