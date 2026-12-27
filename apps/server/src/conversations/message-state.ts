@@ -14,7 +14,13 @@ export type HelperProgress = {
   total: number;
 };
 
+export type Device = {
+  installation?: string;
+  timeZone?: string;
+};
+
 export type MessageState = {
+  device?: Device;
   helpers?: HelperProgress;
   seenThrough: number;
   reactions: Record<string, string | null>;

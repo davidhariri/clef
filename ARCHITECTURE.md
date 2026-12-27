@@ -137,6 +137,7 @@ DELETE /v1/secrets/:uuid
 GET    /v1/conversations/:id/routines
 POST   /v1/conversations/:id/routines
 PATCH  /v1/conversations/:id/routines/:uuid
+POST   /v1/conversations/:id/routines/:uuid/test
 DELETE /v1/conversations/:id/routines/:uuid
 POST   /v1/conversations/:id/consultations
 POST   /v1/conversations/:id/images
@@ -210,9 +211,15 @@ The `rich_reply` tool accepts plain text choices and public HTTPS links. The ser
 
 The user can request a photo from a link card. The app sends the displayed host in `X-Clef-Photo-Host`. The server checks it against the saved message and link index. The web worker requests only that public HTTPS JPEG. It rejects redirects. The server limits the response to 1 MiB and 1,600 pixels on each axis. The app keeps the photo in memory. Turning off Internet access stops active downloads.
 
-A Pi session document stores up to 16 routines per agent. On a direct request, `list_routines` returns status and short prompt excerpts for this agent. It omits scripts and installation IDs. `draft_routine` saves one paused routine. Only a successful tool result can add a `routineId` to a completed reply. The app reads the current routine before it shows the controls. Only the user can enable it.
+A Pi session document stores up to 16 routines per agent. The agent manages routines with `list_routines`, `save_routine` and `control_routine`. These tools operate only on a direct request from the user. They stay in the tool list for all chat turns to keep the prompt prefix stable. The server refuses them when a different input starts the turn. A new routine starts immediately, but a new or changed script keeps it off. Only the user can approve a script. The approval includes the script text that the user saw. `list_routines` returns short prompt excerpts. It omits scripts and installation IDs. Only a successful `save_routine` result can add a `routineId` to a completed reply.
 
-The server calculates each daily run in the saved time zone. If the draft has no zone, the app supplies one when the user enables the routine. The server does not add the device zone name to model requests. For a missing clock time, the server moves the time forward by the clock change. For a repeated time, it uses the first occurrence. The server saves the next time before it starts work. It checks the agent and model before submission. A preflight script requires confirmation. It runs in the agent workspace with the same environment as Bash. Only exit code 0 permits submission. The server does not send script output to the model. A pause cancels a pending check, not a submitted message.
+Each enabled routine has one background Pi Durable task. The task sleeps until the next run. The sleep continues after a restart. When the task wakes, it saves the next time and the current run in one commit. If the server was off, only one missed run starts. If an earlier run is not complete, the task does not start a new run. The server also examines sleeping tasks each minute, because a host that sleeps can delay a timer.
+
+A run is a follow-up input in the same conversation. If the agent is busy, the run waits. The run has its own entry kind, `clef.routine`. The app shows it as a label with the routine name, not as a user message. The model gets the job after all earlier messages, thus the run extends the cached prefix. The server keeps the last 20 results. **Stop All Work** stops a run but not the schedule.
+
+The server calculates each daily run in the saved time zone. The app sends the device time zone with each message. The server saves the latest zone and installation for each agent and uses them when the agent starts a routine. It does not add the zone name to model requests. If the zone is not known, the routine stays off until the user enables it. For a missing clock time, the server moves the time forward by the clock change. For a repeated time, it uses the first occurrence.
+
+An optional check script runs before the model. It runs in the agent workspace with the same environment as Bash. It has a limit of 10 seconds and 16 KiB of output. Exit code 0 starts the job. Exit code 1 completes the run without a model request. All other results are failures. The server adds standard output to the job as quoted, untrusted data. It does not send error output. A script starts at most one time for each run, also after a restart. A pause cancels the current run.
 
 Image generation requires an approved image model, an API key, and confirmation for each request. A Pi task calls the image provider. A session document records each request ID to prevent a second charge on replay. The prompt and JPEG stay in memory. The server does not restart image generation after interruption.
 
@@ -269,7 +276,7 @@ On launch, a connected app with permission registers with its server again. This
 
 ### Delivery
 
-1. The app sends the installation ID in `X-Clef-Installation` with the message. For a routine, it sends the ID when the user enables the routine. The server uses this ID until the user pauses or deletes the routine. The server records this ID with the Pi Durable submission ID. A helper report uses the installation of the original request, not the latest message. The server waits for the answer in the background. It resumes pending waits after a restart.
+1. The app sends the installation ID in `X-Clef-Installation` with the message. For a routine, the server uses the device that sent the request or enabled the routine. The server uses this ID until the user pauses or deletes the routine. The server records this ID with the Pi Durable submission ID. A helper report uses the installation of the original request, not the latest message. The server waits for the answer in the background. It resumes pending waits after a restart.
 2. When the submission succeeds, the server looks up only that installation. It skips delivery if there is no subscription. It does not send alerts for failed or cancelled submissions. It marks the submission before sending. If one answer covers several messages, each sending installation gets at most one alert for that answer.
 3. If a preview key is available, the server reads the exact answer for that submission. It encrypts a JSON object with `title` and `body` using AES-256-GCM. The title limit is 72 UTF-16 code units. The body limit is 240. The server uses a fresh 12-byte nonce and the UTF-8 conversation ID as authenticated data. The `preview` field is the Base64 encoding of the nonce, ciphertext, and 16-byte authentication tag in that order.
 4. The server sends the handle as the bearer token to the relay's `POST /v1/notifications` endpoint. The body contains `conversationId` and the optional `preview`. The relay decrypts only the handle. It sends a generic alert and the conversation ID to APNs. If a preview is present, it includes the encrypted preview and sets `mutable-content` to `1`.

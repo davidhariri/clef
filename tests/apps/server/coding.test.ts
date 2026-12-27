@@ -238,7 +238,8 @@ test("agents can edit files and run a shell with Clef-owned Pi configuration", a
     "delegate",
     "message_agent",
     "list_routines",
-    "draft_routine",
+    "save_routine",
+    "control_routine",
     "send_message",
   ]);
 });

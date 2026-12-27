@@ -586,7 +586,8 @@ test("each model request uses the latest user guidance without exposing it in ch
     "delegate",
     "message_agent",
     "list_routines",
-    "draft_routine",
+    "save_routine",
+    "control_routine",
     "send_message",
   ]);
 

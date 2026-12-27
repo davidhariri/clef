@@ -636,7 +636,7 @@ function modelOutput(item: object | undefined) {
   });
 }
 
-test("ChatGPT sign-in supports routine drafts while the helper stays isolated", async () => {
+test("ChatGPT sign-in supports routines while the helper stays isolated", async () => {
   await start();
   const query = await begin();
   const tool = (name: string, args: object) => ({
@@ -664,7 +664,8 @@ test("ChatGPT sign-in supports routine drafts while the helper stays isolated", 
         "Check this time: 07:30.",
       ],
     }),
-    tool("draft_routine", {
+    tool("save_routine", {
+      name: "Morning brief",
       prompt: "Morning brief",
       intervalMinutes: 1440,
       dailyTime: "07:30",
@@ -688,7 +689,8 @@ test("ChatGPT sign-in supports routine drafts while the helper stays isolated", 
   const input = JSON.stringify(await prompt(mock, "Make a daily brief."));
   for (const name of [
     "delegate",
-    "draft_routine",
+    "save_routine",
+    "control_routine",
     "list_routines",
     "message_agent",
     "request_secret",
@@ -701,11 +703,11 @@ test("ChatGPT sign-in supports routine drafts while the helper stays isolated", 
   expect(body).toContain("Check this time: 07:30.");
   expect(body).not.toMatch(/additional_tools|Private guidance|Make a daily brief/);
   const parent = mock.calls.filter((call) => call.headers.has("session_id"));
-  expect(await parent[2].text()).toContain("Saved paused");
+  expect(await parent[2].text()).toContain("time zone is unknown");
   const report = await parent[3].text();
   expect(report).toContain("Seven thirty.");
   expect(report).toContain("Private guidance");
-  expect(report).not.toContain("additional_tools");
+  expect(report).toContain("additional_tools");
   const { routines } = await (await request(`${chat}/routines`)).json();
   expect(routines).toHaveLength(1);
   expect(routines[0]).toMatchObject({

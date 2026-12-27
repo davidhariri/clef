@@ -9,7 +9,7 @@ import {
   LiveDoc,
   ToolTask,
 } from "@earendil-works/pi-durable";
-import { greetingSignal, isGreeting, isHiddenInput, userContent } from "./snapshot.ts";
+import { greetingSignal, isGreeting, userContent } from "./snapshot.ts";
 
 export const reportKey = "clef:helper-report\n";
 
@@ -57,7 +57,7 @@ export function privateInputExtension(harness: Harness) {
       hook(GenerationTask, {
         beforeRequest({ messages }) {
           const user = messages.findLast((message) => message.role === "user");
-          if (!user || !isHiddenInput(user)) return;
+          if (!user || !isGreeting(user)) return;
 
           const withoutTools = messages.map((message) =>
             message.role === "system" && message.toolsAdded
@@ -67,11 +67,6 @@ export function privateInputExtension(harness: Harness) {
                 }
               : message,
           );
-          if (!isGreeting(user))
-            return {
-              messages: withoutTools,
-            };
-
           return {
             messages: [
               {

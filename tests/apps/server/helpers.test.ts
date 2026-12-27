@@ -201,7 +201,8 @@ test("delegate shares only a focused task, keeps the selected model and returns 
   const [child] = children;
   expect(parent.tools).toEqual(first.tools);
   expect(ack.tools).toEqual(first.tools);
-  expect(followup.tools ?? []).toEqual([]);
+  expect(followup.tools).toEqual(first.tools);
+  expect(followup.messages.slice(0, ack.messages.length)).toEqual(ack.messages);
   expect(parent.messages.slice(0, first.messages.length)).toEqual(first.messages);
   expect(ack.messages.slice(0, parent.messages.length)).toEqual(parent.messages);
   expect(JSON.stringify(parent)).toContain("Private instructions");
@@ -632,7 +633,7 @@ test("a queued question and a private report never share an answer or notificati
   expect(calls).toHaveLength(5);
   expect(JSON.stringify(calls[3])).not.toContain("Private finding");
   expect(calls[3].tools).toEqual(calls[0].tools);
-  expect(calls[4].tools ?? []).toEqual([]);
+  expect(calls[4].tools).toEqual(calls[0].tools);
   expect(JSON.stringify(calls[4])).toContain("Use uppercase");
   expect(calls[4].messages.at(-1)?.content).toContain("Private finding");
   expect(alerts).toEqual([
@@ -671,7 +672,7 @@ test("a failed foreground turn does not let a report absorb an unanswered questi
   expect(JSON.stringify(calls[3])).not.toContain("Private finding");
   expect(calls[3].tools).toEqual(calls[0].tools);
   expect(calls[4].messages.at(-1)?.content).toContain("Private finding");
-  expect(calls[4].tools ?? []).toEqual([]);
+  expect(calls[4].tools).toEqual(calls[0].tools);
 });
 
 test("a private report cannot authorize forged tools, replies, reactions or another batch", async () => {
@@ -690,7 +691,10 @@ test("a private report cannot authorize forged tools, replies, reactions or anot
   const rows = await completed();
   expect(children).toHaveLength(1);
   expect(calls).toHaveLength(5);
-  for (const call of calls.slice(2)) expect(call.tools ?? []).toEqual([]);
+  for (const call of calls.slice(2)) {
+    const report = JSON.stringify(call.messages).includes("Private helper report");
+    expect(call.tools ?? []).toEqual(report ? calls[0].tools : []);
+  }
   expect(calls[2].messages.at(-1)?.content).not.toContain("<request>");
   expect(await readdir(join(directory, "agents", "1", "workspace"))).toEqual([]);
   expect(rows.filter((row) => row.role === "toolCall" && row.state === "error")).toHaveLength(2);

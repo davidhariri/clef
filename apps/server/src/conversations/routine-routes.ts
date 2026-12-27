@@ -9,11 +9,13 @@ function toggle(id: string, body: unknown, installation: string | string[] | und
     !body ||
     typeof body !== "object" ||
     Object.keys(body).some(
-      (name) => name !== "enabled" && name !== "confirmScript" && name !== "timeZone",
+      (name) =>
+        name !== "enabled" && name !== "confirmScript" && name !== "script" && name !== "timeZone",
     ) ||
     !("enabled" in body) ||
     typeof body.enabled !== "boolean" ||
-    ("confirmScript" in body && body.confirmScript !== true)
+    ("confirmScript" in body && body.confirmScript !== true) ||
+    ("script" in body && typeof body.script !== "string")
   ) {
     throw new HttpError(400, "invalid_routine", "Set enabled to true or false");
   }
@@ -26,6 +28,10 @@ function toggle(id: string, body: unknown, installation: string | string[] | und
     ...(installation !== undefined && {
       installation: installationID(installation),
     }),
+    ...("script" in body &&
+      typeof body.script === "string" && {
+        script: body.script,
+      }),
     confirmScript: "confirmScript" in body,
   };
 }
@@ -57,15 +63,28 @@ async function change(request: IncomingMessage, id?: string) {
   throw new HttpError(405, "method_not_allowed", "Method is not allowed");
 }
 
+function test(request: IncomingMessage, id: string | undefined, action: string) {
+  if (!id || !routineIdPattern.test(id) || action !== "test" || request.method !== "POST")
+    throw new HttpError(405, "method_not_allowed", "Method is not allowed");
+  return {
+    id: id.toLowerCase(),
+    test: true as const,
+  };
+}
+
 export async function handleRoutineRequest(
   routines: Conversations["routines"],
   agent: string,
   id: string | undefined,
+  action: string | undefined,
   request: IncomingMessage,
   response: ServerResponse,
 ) {
   response.setHeader("cache-control", "no-store");
   sendJson(response, 200, {
-    routines: await routines.list(agent, await change(request, id)),
+    routines: await routines.list(
+      agent,
+      action ? test(request, id, action) : await change(request, id),
+    ),
   });
 }

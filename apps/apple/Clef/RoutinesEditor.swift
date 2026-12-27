@@ -4,6 +4,7 @@ struct NewRoutine: View {
     let api: ChatAPI
     @Environment(\.dismiss) private var dismiss
     @State private var key = UUID()
+    @State private var name = ""
     @State private var prompt = ""
     @State private var minutes = 0
     @State private var time = Date.now
@@ -14,7 +15,9 @@ struct NewRoutine: View {
     var body: some View {
         Form {
             Section {
-                TextField("Message to send", text: $prompt, axis: .vertical)
+                TextField("Name (optional)", text: $name)
+                    .privacySensitive()
+                TextField("What should the agent do?", text: $prompt, axis: .vertical)
                     .lineLimit(3...10)
                     .privacySensitive()
                 Picker("Repeat", selection: $minutes) {
@@ -39,19 +42,19 @@ struct NewRoutine: View {
                     .autocorrectionDisabled()
                     .privacySensitive()
             } header: {
-                Text("Preflight")
+                Text("Check script")
             } footer: {
-                Text("Exit 0 to send or 1 to skip. Errors also skip the message. The script has 3 seconds and 16 KB of output. Clef discards the output. Don’t include secrets.")
+                Text("Runs first, to avoid using the model for no reason. Exit 0 to run the routine or 1 to skip it. The agent sees anything the script prints. Limits: 10 seconds and 16 KB. Don’t include secrets.")
             }
             if tooLong {
-                Text("Keep the message and script to 4,096 characters each.").foregroundStyle(.secondary)
+                Text("Keep the name to 60 characters, and the instructions and script to 4,096 each.").foregroundStyle(.secondary)
             }
         }
         .disabled(saving)
         .navigationTitle("New Routine")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(saving)
-        .interactiveDismissDisabled(saving || !prompt.isEmpty || !script.isEmpty)
+        .interactiveDismissDisabled(saving || !name.isEmpty || !prompt.isEmpty || !script.isEmpty)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button(saving ? "Saving…" : "Save", action: save)
@@ -62,7 +65,7 @@ struct NewRoutine: View {
     }
 
     private var tooLong: Bool {
-        prompt.utf16.count > 4096 || script.utf16.count > 4096
+        name.utf16.count > 60 || prompt.utf16.count > 4096 || script.utf16.count > 4096
     }
 
     private func save() {
@@ -70,7 +73,8 @@ struct NewRoutine: View {
         let empty = script.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let clock = Calendar.current.dateComponents([.hour, .minute], from: time)
         let daily = minutes == 0 ? String(format: "%02d:%02d", clock.hour ?? 0, clock.minute ?? 0) : nil
-        let change = RoutineChange.create(key, prompt: prompt, minutes: daily == nil ? minutes : 1440,
+        let label = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let change = RoutineChange.create(key, name: label.isEmpty ? nil : label, prompt: prompt, minutes: daily == nil ? minutes : 1440,
                                           dailyTime: daily, script: empty ? nil : script)
         Task {
             defer { saving = false }

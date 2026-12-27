@@ -80,7 +80,7 @@ struct ChatView: View {
         .onChange(of: nerdMode) {
             if !nerdMode {
                 activityDetail = nil
-                messages.removeAll { !$0.isChat }
+                messages.removeAll { !$0.isAlwaysShown }
             }
         }
         .task(id: Stream(chat: current?.id, active: active, nerdMode: nerdMode)) {
@@ -411,6 +411,8 @@ struct ChatView: View {
                 if message.isChat {
                     chatRow(message, showReceipt: message.displayID == receipt?.displayID)
                         .transition(message.id == openingReply ? .replyExpansion : .identity)
+                } else if message.isRoutine {
+                    RoutineLabel(name: message.text)
                 } else {
                     ActivityRow(row: row) { activityDetail = $0 }
                 }

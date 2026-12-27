@@ -39,6 +39,8 @@ struct Snapshot: Decodable, Equatable, Sendable {
 
         var isFinalReply: Bool { role == "assistant" && interim != true }
         var isChat: Bool { role == "user" || role == "assistant" }
+        var isRoutine: Bool { role == "routine" }
+        var isAlwaysShown: Bool { isChat || isRoutine }
 
         var displayID: String {
             if role == "user", let requestId { return "request:\(requestId)" }
@@ -312,7 +314,9 @@ struct ChatAPI: Sendable {
         let (data, response) = try await Self.session.data(for: request)
         switch (response as? HTTPURLResponse)?.statusCode {
         case 404: throw RoutineError.missing
-        case 409: throw RoutineError.conflict
+        case 409:
+            if case .create = change { throw RoutineError.conflict }
+            throw RoutineError.changed
         default: try Self.check(response, expected: 200)
         }
 
@@ -501,6 +505,7 @@ struct ChatAPI: Sendable {
     struct MessageInput: Encodable, Sendable {
         let text: String
         let utcOffsetMinutes: Int
+        let timeZone: String
         let replyTo: String?
         private(set) var attachments: [MessageAttachment]?
         private(set) var mentions: [AgentMention]?
@@ -519,6 +524,7 @@ struct ChatAPI: Sendable {
             self.text = text
             self.replyTo = replyTo
             utcOffsetMinutes = TimeZone.current.secondsFromGMT() / 60
+            timeZone = TimeZone.current.identifier
             guard try JSONEncoder().encode(self).count <= 65_536 else { throw ChatError.tooLong }
             attachments = files.isEmpty ? nil : files
         }
@@ -591,7 +597,7 @@ struct ChatAPI: Sendable {
             try Task.checkCancellation()
             var snapshot = try decoder.decode(Snapshot.self, from: Data(line.dropFirst(5).utf8))
             guard snapshot.id == id else { throw ChatError.unavailable }
-            snapshot.messages.removeAll { ($0.isChat && $0.state == "streaming") || (!nerdMode && !$0.isChat) }
+            snapshot.messages.removeAll { ($0.isChat && $0.state == "streaming") || (!nerdMode && !$0.isAlwaysShown) }
             guard snapshot != last else { continue }
 
             last = snapshot

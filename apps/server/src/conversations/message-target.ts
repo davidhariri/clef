@@ -104,8 +104,9 @@ async function hasVisibleUser(
       16,
       cursor,
     );
-    const user = page.items.find(UserEntry.is)?.model?.[0];
-    if (user?.role === "user") return !isHiddenInput(user);
+    const turn = page.items.find((entry) => entry.model?.[0]?.role === "user");
+    const user = turn?.model?.[0];
+    if (turn && user?.role === "user") return UserEntry.is(turn) && !isHiddenInput(user);
     cursor = page.next;
   } while (cursor);
 

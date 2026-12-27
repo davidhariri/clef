@@ -41,6 +41,7 @@ import { selectModels, temporaryChatGPTSessionHeaders } from "./model.ts";
 import { isGreetingRunning, privateInputExtension, submitGreeting } from "./private-input.ts";
 import { reviewTools } from "./review-tools.ts";
 import { richReplies } from "./rich-reply.ts";
+import { routineTaskName } from "./routine-run.ts";
 import { routines } from "./routines.ts";
 import {
   type ConversationSnapshot,
@@ -56,6 +57,7 @@ export type { ConversationSummary } from "./catalog.ts";
 type MessageInput = {
   text: string;
   utcOffsetMinutes: number;
+  timeZone?: string;
   installation?: string;
   files: ReturnType<typeof fileContent>;
   replyTo?: string;
@@ -196,8 +198,9 @@ export async function openConversations(options: ConversationOptions): Promise<C
   installHelpers(harness, registry, models, catalog.has, storage, push);
   registry.install(agentMessaging(harness, storage, catalog, mutate));
 
-  const schedule = routines(harness, storage, catalog, mutate, coding.preflight, push);
-  registry.install(reviewTools(storage, catalog.has, schedule.statusOf, options.secretSaved));
+  const schedule = routines(harness, storage, registry, catalog, mutate, coding.preflight, push);
+  registry.install(reviewTools(storage, catalog.has, schedule, options.secretSaved));
+  await schedule.start();
   harness.resume();
   return createConversations(
     harness,
@@ -256,7 +259,7 @@ function createConversations(
 
   async function sendMessage(
     id: string,
-    { text, utcOffsetMinutes, installation, files, replyTo, selection }: MessageInput,
+    { text, utcOffsetMinutes, timeZone, installation, files, replyTo, selection }: MessageInput,
     requestId: string,
   ) {
     const conversation = await catalog.forInput(id);
@@ -281,6 +284,20 @@ function createConversations(
           BACKGROUND_CONTEXT,
         )
       : undefined;
+
+    await conversation.commit(async (tx) => {
+      const state = await tx.doc(messageState, conversation.id);
+      if (state.device?.timeZone === timeZone && state.device?.installation === installation)
+        return;
+      state.device = {
+        ...(timeZone && {
+          timeZone,
+        }),
+        ...(installation && {
+          installation,
+        }),
+      };
+    }, BACKGROUND_CONTEXT);
 
     if (await isGreetingRunning(harness, conversation.id)) {
       await conversation.abort(BACKGROUND_CONTEXT);
@@ -321,7 +338,7 @@ function createConversations(
     push,
     generateImage,
     async close() {
-      await schedule.close();
+      schedule.close();
       push.close();
       web.close();
       catalog.state.dispose();
@@ -337,7 +354,7 @@ function createConversations(
     remove(id) {
       return mutate(id, async () => {
         const result = await catalog.remove(id);
-        if (result === "removed") schedule.cancel(id);
+        if (result === "removed") await schedule.cancel(id);
         return result;
       });
     },
@@ -430,9 +447,18 @@ function createConversations(
           return false;
         }
 
-        await conversation.abort(BACKGROUND_CONTEXT, {
-          background: true,
-        });
+        const { tasks } = await harness.inspect(BACKGROUND_CONTEXT);
+        const work = tasks
+          .filter(
+            ({ record }) =>
+              record.conversationId === conversation.id &&
+              record.background &&
+              record.kind !== routineTaskName,
+          )
+          .map(({ record }) => record.id);
+        await Promise.all(work.map((task) => harness.abortTask(task, BACKGROUND_CONTEXT)));
+        await conversation.abort(BACKGROUND_CONTEXT);
+        await Promise.all(work.map((task) => harness.waitForTask(task, BACKGROUND_CONTEXT)));
 
         return true;
       });

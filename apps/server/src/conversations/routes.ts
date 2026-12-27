@@ -9,6 +9,7 @@ import { mentionInput } from "./mentions.ts";
 import { messageId } from "./message-target.ts";
 import { imageModel } from "./openai-images.ts";
 import { isReaction } from "./reactions.ts";
+import { routineTimeZone } from "./routine-input.ts";
 import { handleRoutineRequest } from "./routine-routes.ts";
 import type { Conversations } from "./service.ts";
 import type { ConversationSnapshot, NerdMode } from "./snapshot.ts";
@@ -43,9 +44,18 @@ export async function handleConversationRequest(
     return true;
   }
 
-  const routine = /^\/v1\/conversations\/([1-9]\d*)\/routines(?:\/([^/]+))?$/.exec(path);
+  const routine = /^\/v1\/conversations\/([1-9]\d*)\/routines(?:\/([^/]+)(?:\/([^/]+))?)?$/.exec(
+    path,
+  );
   if (routine?.[1]) {
-    await handleRoutineRequest(conversations.routines, routine[1], routine[2], request, response);
+    await handleRoutineRequest(
+      conversations.routines,
+      routine[1],
+      routine[2],
+      routine[3],
+      request,
+      response,
+    );
     return true;
   }
 
@@ -474,6 +484,9 @@ function userInput(value: unknown, installation: unknown, consulting: boolean) {
         }
       : {}),
     utcOffsetMinutes: "utcOffsetMinutes" in value ? offset(value.utcOffsetMinutes) : 0,
+    ...("timeZone" in value && {
+      timeZone: routineTimeZone(value.timeZone),
+    }),
   };
 }
 

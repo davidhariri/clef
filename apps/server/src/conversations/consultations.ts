@@ -29,6 +29,7 @@ export type Consultation = {
 const fields = new Set([
   "text",
   "utcOffsetMinutes",
+  "timeZone",
   "targetId",
   "confirmCloud",
 ]);

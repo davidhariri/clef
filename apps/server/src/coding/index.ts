@@ -85,27 +85,47 @@ export async function codingEnvironment(directory: string) {
       conversationId,
     });
     let bytes = 0;
+    let output = "";
     const result = await workspace.exec(
       script,
       {
         env: shell,
         inheritEnv: false,
-        timeout: 3,
-        onOutput(text) {
+        timeout: 10,
+        onOutput(text, _, { stream }) {
           bytes += Buffer.byteLength(text);
           if (bytes > 16_384) throw new Error("Preflight output limit exceeded");
+          if (stream === "stdout") output += text;
         },
       },
       withAbortSignal(signal, BACKGROUND_CONTEXT),
     );
 
     if (!result.ok) {
-      if (result.error.code === "timeout") return "timeout";
-      if (result.error.code === "callback_error") return "outputLimit";
-      return "scriptError";
+      if (result.error.code === "timeout")
+        return {
+          status: "timeout" as const,
+        };
+      if (result.error.code === "callback_error")
+        return {
+          status: "outputLimit" as const,
+        };
+      return {
+        status: "scriptError" as const,
+      };
     }
-    if (result.value.exitCode === 0) return "pass";
-    return result.value.exitCode === 1 ? "skip" : "scriptError";
+    if (result.value.exitCode === 0)
+      return {
+        status: "pass" as const,
+        output,
+      };
+    if (result.value.exitCode === 1)
+      return {
+        status: "skip" as const,
+      };
+    return {
+      status: "scriptError" as const,
+    };
   }
 
   return {

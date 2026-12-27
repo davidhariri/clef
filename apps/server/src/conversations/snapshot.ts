@@ -9,6 +9,7 @@ import {
   AssistantEntry,
   CompactionEntry,
   type ConversationView,
+  defineEntry,
   type EntryId,
   type EntryRecord,
   type LiveState,
@@ -28,7 +29,11 @@ import {
   sendMessageName,
   sentMessage,
 } from "./rich-reply.ts";
-import { draftRoutineId, draftRoutineName } from "./routine-tools.ts";
+import { linkedRoutineId, linksRoutine } from "./routine-tools.ts";
+
+export const routineEntry = defineEntry<{
+  name: string;
+}>("clef.routine");
 
 export type NerdMode = false | "separate" | "paired";
 
@@ -69,6 +74,9 @@ export type ConversationMessage = {
       routineId?: string;
       secretRequest?: NonNullable<ReturnType<typeof secretRequest>>;
     })
+  | {
+      role: "routine";
+    }
   | {
       role: "thinking";
     }
@@ -197,13 +205,8 @@ function appendEntry(
   }
 
   const id = String(entry.id);
-  if (message.role === "user" && UserEntry.is(entry)) {
-    stats.rich = undefined;
-    stats.routineId = undefined;
-    stats.secretRequest = undefined;
-    stats.turn = message;
-    stats.user = isHiddenInput(message) ? undefined : userRow(entry.id, message, details);
-    if (stats.user) messages.push(stats.user);
+  if (message.role === "user") {
+    appendInput(messages, entry, message, stats, details);
   } else if (message.role === "assistant" && AssistantEntry.is(entry)) {
     const row = assistantRow(id, message, stats, details.reactions);
     if (nerd) appendModelCall(messages, id, message, stats, row, calls);
@@ -211,6 +214,33 @@ function appendEntry(
   } else if (message.role === "toolResult" && ToolResultEntry.is(entry)) {
     appendResult(messages, id, message, stats, nerd, details.reactions[id], calls);
   }
+}
+
+function appendInput(
+  rows: ConversationMessage[],
+  entry: EntryRecord,
+  message: UserMessage,
+  stats: ChatStats,
+  details: MessageDetails,
+) {
+  const scheduled = routineEntry.is(entry);
+  if (!scheduled && !UserEntry.is(entry)) return;
+
+  stats.rich = undefined;
+  stats.routineId = undefined;
+  stats.secretRequest = undefined;
+  stats.turn = message;
+  stats.user =
+    scheduled || isHiddenInput(message) ? undefined : userRow(entry.id, message, details);
+
+  if (scheduled)
+    rows.push({
+      id: String(entry.id),
+      role: "routine",
+      state: "complete",
+      text: entry.data.name,
+    });
+  else if (stats.user) rows.push(stats.user);
 }
 
 function appendResult(
@@ -250,8 +280,8 @@ function appendResult(
     stats.secretRequest = message.isError ? undefined : secretRequest(message.details);
     return;
   }
-  if (message.toolName === draftRoutineName) {
-    if (!message.isError) stats.routineId = draftRoutineId(message.details);
+  if (linksRoutine(message.toolName)) {
+    if (!message.isError) stats.routineId = linkedRoutineId(message.details);
     return;
   }
   if (nerd) appendToolActivity(rows, id, message, calls);
@@ -448,7 +478,7 @@ function appendBlocks(
       part.name !== sendMessageName &&
       part.name !== richReplyTool.name &&
       part.name !== requestSecretName &&
-      part.name !== draftRoutineName
+      !linksRoutine(part.name)
     ) {
       const call: ConversationMessage = {
         id: block,

@@ -11,8 +11,8 @@ import {
 } from "@earendil-works/pi-durable";
 import { type SecretStore, secretLabels } from "../secrets/index.ts";
 import { sendMessageTool } from "./rich-reply.ts";
-import type { Routine } from "./routine-state.ts";
 import { routineTools, withoutRoutineScripts } from "./routine-tools.ts";
+import type { RoutineManager } from "./routines.ts";
 
 export type DirectInput = (api: HookApi, context: Context) => Promise<SubmissionId | undefined>;
 
@@ -78,7 +78,7 @@ function requestSecret(saved: NonNullable<SecretStore["savedFor"]>, directInput:
 export function reviewTools(
   storage: Storage,
   isAgent: (id: string) => boolean,
-  statusOf: (item: Routine) => Promise<string | undefined>,
+  manager: RoutineManager,
   saved: SecretStore["savedFor"],
 ) {
   async function directInput(api: HookApi, context: Context) {
@@ -97,27 +97,17 @@ export function reviewTools(
     return undefined;
   }
 
-  const tools = routineTools(directInput, statusOf);
+  const tools = routineTools(directInput, manager);
   if (saved) tools.push(requestSecret(saved, directInput));
   tools.push(sendMessageTool(directInput));
-  const names = new Set(tools.map((tool) => tool.name));
   return defineExtension({
     name: "review-tools",
     tools,
     hooks: [
       hook(GenerationTask, {
-        async beforeRequest({ messages }, api, context) {
-          const allowed = await directInput(api, context);
+        beforeRequest({ messages }) {
           return {
-            messages: messages.map((message) => {
-              if (!allowed && message.role === "system" && message.toolsAdded) {
-                return {
-                  ...message,
-                  toolsAdded: message.toolsAdded.filter((tool) => !names.has(tool.name)),
-                };
-              }
-              return withoutRoutineScripts(message);
-            }),
+            messages: messages.map(withoutRoutineScripts),
           };
         },
       }),

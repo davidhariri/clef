@@ -1,7 +1,15 @@
 import SwiftUI
 
 struct Routine: Decodable, Identifiable, Sendable {
+    struct Run: Decodable, Sendable {
+        let at: Date
+        let status: String
+
+        var outcome: String { Routine.outcome(status) }
+    }
+
     let id: UUID
+    let name: String?
     let prompt: String
     let intervalMinutes: Int
     let dailyTime: String?
@@ -10,27 +18,43 @@ struct Routine: Decodable, Identifiable, Sendable {
     let nextAt: Date?
     let lastAt: Date?
     let status: String?
+    let needsApproval: Bool?
+    let history: [Run]?
+
+    var title: String { name ?? prompt }
+    var isRunning: Bool { status == "checking" || status == "queued" }
 
     var frequency: String {
         guard let dailyTime else { return Self.frequency(intervalMinutes) }
-        return "Daily at \(dailyTime)"
+        return "Every day at \(Self.clock(dailyTime))"
     }
 
-    var latest: String {
+    var latest: String { Self.outcome(status) }
+
+    static func outcome(_ status: String?) -> String {
         switch status {
-        case "done": "Completed"
-        case "checking": "Checking preflight"
-        case "placed", "queued": "In progress"
-        case "skip": "Skipped by preflight"
+        case "done": "Succeeded"
+        case "checking": "Running check script"
+        case "placed", "queued": "Running"
+        case "skip": "Nothing to do"
         case "busy": "Skipped while busy"
-        case "unavailable": "Model unavailable"
-        case "interrupted": "Interrupted"
-        case "timeout": "Preflight timed out"
-        case "outputLimit": "Too much script output"
-        case "scriptError": "Preflight failed"
-        case "error": "Couldn’t start"
+        case "stopped": "Stopped"
+        case "unavailable": "Failed: model unavailable"
+        case "interrupted": "Failed: interrupted"
+        case "timeout": "Failed: check script took too long"
+        case "outputLimit": "Failed: too much script output"
+        case "scriptError": "Failed: check script error"
+        case "error": "Failed: no reply"
         default: "No reply"
         }
+    }
+
+    static func clock(_ value: String) -> String {
+        let parts = value.split(separator: ":").compactMap { Int($0) }
+        guard parts.count == 2,
+              let date = Calendar.current.date(bySettingHour: parts[0], minute: parts[1], second: 0, of: .now)
+        else { return value }
+        return date.formatted(date: .omitted, time: .shortened)
     }
 
     static func frequency(_ minutes: Int) -> String {
@@ -45,26 +69,28 @@ struct Routine: Decodable, Identifiable, Sendable {
 }
 
 enum RoutineError: LocalizedError {
-    case missing, conflict
+    case missing, conflict, changed
 
     var errorDescription: String? {
         switch self {
         case .missing: "This routine or agent is no longer available. Check that your server supports routines."
         case .conflict: "Check the list before adding a new routine. Each agent can have up to 16."
+        case .changed: "This routine changed or is already running. Pull to refresh, then try again."
         }
     }
 }
 
 enum RoutineChange: Sendable {
-    case create(UUID, prompt: String, minutes: Int, dailyTime: String?, script: String?)
-    case enable(UUID, confirmScript: Bool, installation: String?, timeZone: String?)
+    case create(UUID, name: String?, prompt: String, minutes: Int, dailyTime: String?, script: String?)
+    case enable(UUID, script: String?, installation: String?, timeZone: String?)
     case pause(UUID)
+    case test(UUID)
     case delete(UUID)
 
     func apply(to request: inout URLRequest) throws {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         switch self {
-        case let .create(key, prompt, minutes, dailyTime, script):
+        case let .create(key, name, prompt, minutes, dailyTime, script):
             request.httpMethod = "POST"
             request.setValue(key.uuidString, forHTTPHeaderField: "Idempotency-Key")
             var body: [String: Any] = ["prompt": prompt, "intervalMinutes": minutes]
@@ -72,20 +98,28 @@ enum RoutineChange: Sendable {
                 body["dailyTime"] = dailyTime
                 body["timeZone"] = TimeZone.current.identifier
             }
+            body["name"] = name
             body["script"] = script
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        case let .enable(id, confirmScript, installation, timeZone):
+        case let .enable(id, script, installation, timeZone):
             request.setValue(installation, forHTTPHeaderField: "X-Clef-Installation")
             request.url?.append(component: id.uuidString)
             request.httpMethod = "PATCH"
             var body: [String: Any] = ["enabled": true]
-            if confirmScript { body["confirmScript"] = true }
+            if let script {
+                body["confirmScript"] = true
+                body["script"] = script
+            }
             body["timeZone"] = timeZone
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
         case .pause(let id):
             request.url?.append(component: id.uuidString)
             request.httpMethod = "PATCH"
             request.httpBody = try JSONEncoder().encode(["enabled": false])
+        case .test(let id):
+            request.url?.append(component: id.uuidString)
+            request.url?.append(component: "test")
+            request.httpMethod = "POST"
         case .delete(let id):
             request.url?.append(component: id.uuidString)
             request.httpMethod = "DELETE"
@@ -109,7 +143,7 @@ struct Routines: View {
                             RoutineDetails(api: api, id: item.id)
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(verbatim: item.prompt).lineLimit(2).privacySensitive()
+                                Text(verbatim: item.title).lineLimit(2).privacySensitive()
                                 Text(summary(item)).font(.subheadline).foregroundStyle(.secondary)
                             }
                             .accessibilityElement(children: .combine)
@@ -125,7 +159,7 @@ struct Routines: View {
                     if items.count >= 16 {
                         Text("Each agent can have up to 16 routines. Delete one to add another.")
                     } else {
-                        Text("Schedule messages for \(agentName) on your server. Open a routine to turn it on or pause it.")
+                        Text("Ask \(agentName) in chat to set up or change a routine, or add one here.")
                     }
                 }
             }
@@ -143,7 +177,7 @@ struct Routines: View {
 
     private func summary(_ item: Routine) -> String {
         let frequency = item.frequency
-        if item.nextAt == nil { return "Paused · \(frequency)" }
+        if item.nextAt == nil { return item.needsApproval == true ? "Needs approval · \(frequency)" : "Paused · \(frequency)" }
         return item.lastAt == nil ? frequency : "\(frequency) · \(item.latest)"
     }
 
@@ -159,6 +193,24 @@ struct Routines: View {
     }
 }
 
+struct RoutineLabel: View {
+    let name: String
+
+    var body: some View {
+        Label {
+            Text(verbatim: name).lineLimit(2).privacySensitive()
+        } icon: {
+            Image(systemName: "calendar.badge.clock")
+        }
+        .font(.footnote)
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Routine: \(name)")
+    }
+}
+
 struct RoutineReview: View {
     let api: ChatAPI
     let id: UUID
@@ -166,7 +218,7 @@ struct RoutineReview: View {
 
     var body: some View {
         Button { reviewing = true } label: {
-            Label("Review Routine", systemImage: "calendar.badge.clock")
+            Label("View Routine", systemImage: "calendar.badge.clock")
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
         }
@@ -222,12 +274,18 @@ struct RoutineDetails: View {
         .routineError($failure)
         .refreshable { await refresh() }
         .task(id: phase) { if phase == .active { await refresh() } }
+        .task(id: routine?.isRunning) {
+            while routine?.isRunning == true, !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                await refresh()
+            }
+        }
     }
 
     @ViewBuilder
     private func details(_ routine: Routine) -> some View {
         Group {
-            Section("Message") {
+            Section(routine.name ?? "Job") {
                 Text(verbatim: routine.prompt).textSelection(.enabled).privacySensitive()
             }
             Section {
@@ -239,29 +297,24 @@ struct RoutineDetails: View {
                 if let next = routine.nextAt {
                     LabeledContent("Next", value: next.formatted(date: .abbreviated, time: .shortened))
                 }
-                if let last = routine.lastAt {
-                    LabeledContent("Last run") {
-                        VStack(alignment: .trailing) {
-                            Text(routine.latest)
-                            Text(last.formatted(date: .abbreviated, time: .shortened)).font(.footnote)
-                        }
-                    }
-                }
+                Button("Test Now") { change(.test(routine.id)) }
+                    .disabled(routine.needsApproval == true || routine.isRunning)
             } footer: {
-                Text("Runs use the current model and tools and may incur charges. Busy agents skip a run. Only one missed run starts after downtime. Reply alerts go to the device that enables the routine, if allowed.")
+                Text("Runs use the current model and tools and may incur charges. If the agent is busy, a run waits its turn. Only one missed run starts after downtime. A test does the real job once. Reply alerts go to the device that enables the routine, if allowed.")
             }
             if let script = routine.script {
-                Section("Preflight script") {
+                Section("Check script") {
                     Text(verbatim: script).font(.body.monospaced()).textSelection(.enabled).privacySensitive()
                 }
             }
+            history(routine)
             Button("Delete Routine", role: .destructive) { confirmDelete = true }
         }
         .alert("Run this script on your server?", isPresented: $confirmScript) {
             Button("Cancel", role: .cancel) {}
             Button("Enable Routine") { enable(routine) }
         } message: {
-            Text("Before each message, the script runs in the agent’s workspace with the server user’s permissions. It can change files outside the workspace and access the network. Only enable scripts you trust.")
+            Text("Before each run, the script runs in the agent’s workspace with the server user’s permissions. It can change files outside the workspace and access the network. The agent sees what it prints. Only enable scripts you trust.")
         }
         .alert("Delete Routine?", isPresented: $confirmDelete) {
             Button("Cancel", role: .cancel) {}
@@ -269,6 +322,25 @@ struct RoutineDetails: View {
         } message: {
             Text("Messages already sent will stay in the conversation.")
         }
+    }
+
+    @ViewBuilder
+    private func history(_ routine: Routine) -> some View {
+        let runs = routine.history ?? []
+        if routine.isRunning || !runs.isEmpty {
+            Section("Recent runs") {
+                if routine.isRunning, let started = routine.lastAt { run(started, routine.latest) }
+                ForEach(Array(runs.enumerated()), id: \.offset) { _, item in run(item.at, item.outcome) }
+            }
+        }
+    }
+
+    private func run(_ date: Date, _ outcome: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(outcome)
+            Text(date.formatted(date: .abbreviated, time: .shortened)).font(.footnote).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private func refresh() async {
@@ -291,14 +363,14 @@ struct RoutineDetails: View {
     private func enabled(_ routine: Routine) -> Binding<Bool> {
         Binding { routine.nextAt != nil } set: { value in
             if !value { change(.pause(routine.id)) }
-            else if routine.script != nil { confirmScript = true }
+            else if routine.needsApproval ?? (routine.script != nil) { confirmScript = true }
             else { enable(routine) }
         }
     }
 
     private func enable(_ routine: Routine) {
         let local = routine.dailyTime != nil && routine.timeZone == nil
-        change(.enable(routine.id, confirmScript: routine.script != nil, installation: ReplyNotifications.shared.installation,
+        change(.enable(routine.id, script: routine.script, installation: ReplyNotifications.shared.installation,
                        timeZone: local ? TimeZone.current.identifier : nil))
     }
 

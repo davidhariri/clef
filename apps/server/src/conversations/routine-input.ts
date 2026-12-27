@@ -3,6 +3,7 @@ import type { RoutineInput } from "./routine-state.ts";
 
 export const routineIdPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const fields = new Set([
+  "name",
   "prompt",
   "intervalMinutes",
   "dailyTime",
@@ -25,6 +26,18 @@ function text(value: unknown) {
     );
   }
   return value;
+}
+
+function label(value: unknown) {
+  if (
+    typeof value !== "string" ||
+    !value.trim() ||
+    value.length > 60 ||
+    /[\p{Cc}\u2028\u2029\uD800-\uDFFF]/u.test(value)
+  ) {
+    throw new HttpError(400, "invalid_routine", "Use 1 to 60 characters on one line for the name");
+  }
+  return value.trim();
 }
 
 export function routineTimeZone(value: unknown) {
@@ -74,7 +87,7 @@ export function routineInput(body: unknown, source: "http" | "tool"): RoutineInp
     throw new HttpError(
       400,
       "invalid_routine",
-      "Set prompt and intervalMinutes, with optional dailyTime, timeZone and script",
+      "Set prompt and intervalMinutes, with optional name, dailyTime, timeZone and script",
     );
   }
 
@@ -90,6 +103,9 @@ export function routineInput(body: unknown, source: "http" | "tool"): RoutineInp
 
   return {
     ...dailySchedule(body, intervalMinutes, source === "tool"),
+    ...("name" in body && {
+      name: label(body.name),
+    }),
     prompt: text(body.prompt).trim(),
     intervalMinutes,
     ...("script" in body
