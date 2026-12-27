@@ -70,7 +70,7 @@ Messages appear as soon as you send them. You can send more while the agent work
 
 **Delivered** means your server saved the message. **Seen** means Clef included it in a model request. It does not mean the model finished processing it.
 
-Swipe right on a message to reply. Tap a quote to go back to the original. Press and hold a message to react or copy text. Tap the smiley for more emoji. Tap a reaction to remove it, or hold it to change it. Tap a photo to open it full screen. Pinch or double-tap to zoom. Swipe down to return to the message.
+Swipe right on a message to reply. Tap a quote to go back to the original. Press and hold a message to react or copy text. Swipe across the emoji for more. Tap a reaction to remove it, or hold it to change it. Tap a photo to open it full screen. Pinch or double-tap to zoom. Swipe down to return to the message.
 
 While working, an agent can send updates, links or a private form, or ask a question with choices. The typing dots stay below the latest update. You can answer while the agent works on other steps. If you send a choice by itself, Clef quotes the question so the agent knows which one you answered. Only the final reply triggers a push notification.
 

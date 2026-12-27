@@ -23,7 +23,7 @@ final class MessageDraft {
         }
     }
 
-    let attachments = DraftAttachments()
+    let attachments: DraftAttachments
     private(set) var text = ""
     private(set) var mentions: [AgentMention] = []
     private(set) var query: MentionQuery?
@@ -34,6 +34,10 @@ final class MessageDraft {
     var focusOnOpen = false
     private(set) var pending: [Outgoing] = []
     @ObservationIgnored private var delivery: Task<Void, Never>?
+
+    init(previews: NSCache<NSString, MessageAttachment> = NSCache()) {
+        attachments = DraftAttachments(previews: previews)
+    }
 
     var isEmpty: Bool {
         text.isEmpty && reply == nil && attachments.isEmpty && pending.isEmpty && delivery == nil
@@ -161,6 +165,7 @@ struct MessageComposer: View {
     let api: ChatAPI?
     let agents: [Conversation]
     let currentID: String?
+    let tint: ChatTint
     @Binding var motion: ComposerMotion
     @ScaledMetric(relativeTo: .body) private var suggestionHeight = 32
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -171,22 +176,18 @@ struct MessageComposer: View {
     var body: some View {
         let enabled = canSend
 
-        HStack(alignment: .bottom, spacing: 8) {
-            AttachmentMenu(attachments: draft.attachments)
-
+        VStack(spacing: 0) {
             VStack(spacing: 0) {
-                VStack(spacing: 0) {
-                    if let query = draft.query { suggestions(query) }
-                }
-                .frame(maxWidth: .infinity)
-                .clipped()
-
-                PendingAttachments(attachments: draft.attachments)
-                field(enabled: enabled)
+                if let query = draft.query { suggestions(query) }
             }
-            .padding(.vertical, 3)
-            .modifier(ComposerSurface())
+            .frame(maxWidth: .infinity)
+            .clipped()
+
+            PendingAttachments(attachments: draft.attachments)
+            field(enabled: enabled)
         }
+        .padding(.vertical, 3)
+        .modifier(ComposerSurface())
         .alert("Couldn’t send message", isPresented: Binding(
             get: { sendError != nil },
             set: { if !$0 { sendError = nil } }
@@ -218,7 +219,7 @@ struct MessageComposer: View {
             .frame(height: CGFloat(min(rows, matches.count)) * height)
             .scrollBounceBehavior(.basedOnSize)
             .padding(.top, 4)
-            .padding(.leading, 17)
+            .padding(.leading, 12)
             .padding(.trailing, 3)
             .compositingGroup()
             .transition(.opacity)
@@ -229,7 +230,7 @@ struct MessageComposer: View {
         Button {
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { draft.select(agent, for: query) }
         } label: {
-            HStack(spacing: 10) {
+            HStack(spacing: 13) {
                 AgentAvatar(agent: agent, size: 26)
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
                     Text(verbatim: agent.name).lineLimit(1)
@@ -249,7 +250,9 @@ struct MessageComposer: View {
     }
 
     private func field(enabled: Bool) -> some View {
-        HStack(alignment: .bottom, spacing: 2) {
+        HStack(alignment: .bottom, spacing: 4) {
+            AttachmentMenu(attachments: draft.attachments)
+
             MessageField(draft: draft, text: draft.text, replyID: draft.reply?.id, agents: agents, submit: submit)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { editorFrame = $0 }
                 .overlay(alignment: .topLeading) {
@@ -263,24 +266,16 @@ struct MessageComposer: View {
                 .padding(.vertical, 11)
 
             Button(action: submit) {
-                Image(systemName: "arrow.up")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(enabled ? .white : Color(.secondaryLabel))
-                    .frame(width: 36, height: 36)
-                    .modifier(GlassCircle(tint: enabled ? .accentColor : nil, interactive: enabled))
-                    .animation(reduceMotion ? nil : .smooth(duration: 0.18)) { button in
-                        button.scaleEffect(enabled || reduceMotion ? 1 : 0.9)
-                    }
-                    .frame(width: 44, height: 44)
-                    .contentShape(Circle())
+                ComposerIcon(name: "arrow.up", tint: enabled ? tint : nil)
+                    .foregroundStyle(enabled ? tint.foreground : Color(.secondaryLabel))
+                    .animation(reduceMotion ? nil : .smooth(duration: 0.18), value: enabled)
             }
             .buttonStyle(SendPress())
             .accessibilityLabel("Send")
             .keyboardShortcut(.return, modifiers: .command)
             .disabled(!enabled)
         }
-        .padding(.leading, 17)
-        .padding(.trailing, 3)
+        .padding(.horizontal, 3)
     }
 
     private var canSend: Bool {
@@ -525,6 +520,20 @@ private struct ComposerSurface: ViewModifier {
                 .background(.regularMaterial, in: shape)
                 .overlay(shape.strokeBorder(.quaternary))
         }
+    }
+}
+
+struct ComposerIcon: View {
+    let name: String
+    var tint: ChatTint?
+
+    var body: some View {
+        Image(systemName: name)
+            .font(.system(size: 17, weight: .semibold))
+            .frame(width: 36, height: 36)
+            .background(tint?.color ?? Color(.tertiarySystemFill), in: Circle())
+            .frame(width: 44, height: 44)
+            .contentShape(Circle())
     }
 }
 

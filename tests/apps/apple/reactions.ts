@@ -280,22 +280,19 @@ async function check(device: string) {
   await Bun.sleep(600);
 
   const tap = (label: string) =>
-    $`axe tap --udid ${device} --label ${label} --wait-timeout 5 --post-delay 0.6`;
+    $`axe tap --udid ${device} --label ${label} --wait-timeout 5 --post-delay 0.9`;
   const hold = () =>
-    $`axe tap --udid ${device} --value ${answer.text} --hold 0.6 --wait-timeout 15`;
+    $`axe tap --udid ${device} --value ${answer.text} --hold 0.8 --wait-timeout 15 --post-delay 0.6`;
+  const original = (await inspect(device))(answer.text).frame;
   await hold();
   const menu = await inspect(device);
-  const original = menu(answer.text).frame;
   const quick = menu("React with 👍").frame;
   assert(quick.y + quick.height < original.y);
   assert(quick.x < menu("React with 👎").frame.x);
-  assert(menu("React with 🎉").frame.x < menu("More emoji").frame.x);
-  await tap("More emoji");
-  const expanded = await inspect(device);
-  assert.deepEqual(expanded("React with 👍").frame, quick);
-  assert.deepEqual(expanded(answer.text).frame, original);
-  assert(expanded("React with 😢").enabled);
-  await $`axe tap --udid ${device} -x 200 -y 220 --post-delay 0.3`;
+  assert(menu("React with 🎉").frame.x < menu("React with 😮").frame.x);
+  assert(menu("Reply").frame.y < menu("Copy").frame.y);
+  await $`axe tap --udid ${device} -x 200 -y 220 --post-delay 0.9`;
+  assert.deepEqual((await inspect(device))(answer.text).frame, original);
   assert.deepEqual(requests, []);
   await hold();
   await tap("React with ❤️");
@@ -313,7 +310,7 @@ async function check(device: string) {
   assert(outgoing.x + outgoing.width / 2 < sent.x && outgoing.x + outgoing.width > sent.x);
   assert(outgoing.y < sent.y && outgoing.y + outgoing.height / 2 > sent.y);
 
-  await $`axe tap --udid ${device} --label 'Remove ❤️ reaction' --hold 0.8`;
+  await $`axe tap --udid ${device} --label 'Remove ❤️ reaction' --hold 0.8 --post-delay 0.6`;
   await tap("React with 👍");
   const remove = "Remove 👍 reaction";
   const changed = await inspect(device);

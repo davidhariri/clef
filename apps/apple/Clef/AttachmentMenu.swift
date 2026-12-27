@@ -8,9 +8,10 @@ final class DraftAttachments {
     private(set) var files: [MessageAttachment] = []
     private(set) var preparing = false
     var error: AttachmentError?
-    private let previews = NSCache<NSString, MessageAttachment>()
+    let previews: NSCache<NSString, MessageAttachment>
 
-    init() {
+    init(previews: NSCache<NSString, MessageAttachment>) {
+        self.previews = previews
         previews.totalCostLimit = 32 * 1024 * 1024
         previews.countLimit = 32
     }
@@ -74,12 +75,7 @@ struct AttachmentMenu: View {
             Button("Photos", systemImage: "photo.on.rectangle") { photos = true }
             Button("Files", systemImage: "folder") { files = true }
         } label: {
-            Image(systemName: "plus")
-                .font(.system(size: 22, weight: .medium))
-                .foregroundStyle(.primary)
-                .frame(width: 50, height: 50)
-                .modifier(GlassCircle(tint: nil, interactive: true))
-                .contentShape(Circle())
+            ComposerIcon(name: "plus").foregroundStyle(.primary)
         }
         .menuOrder(.fixed)
         .buttonStyle(.plain)

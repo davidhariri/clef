@@ -27,7 +27,7 @@ struct ChatTint: RawRepresentable, Decodable, Equatable, Sendable {
     }
 
     var foreground: Color {
-        Self.luminance(color) > 0.179 ? .black : .white
+        Self.luminance(color) > 0.3 ? .black : .white
     }
 
     func readable(dark: Bool) -> Color {

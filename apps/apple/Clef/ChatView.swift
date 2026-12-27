@@ -21,6 +21,7 @@ struct ChatView: View {
     @State private var current: Conversation?
     @State private var draft = MessageDraft()
     @State private var drafts: [String: MessageDraft] = [:]
+    @State private var recent = RecentChats()
     @State private var messages: [Snapshot.Message] = []
     @State private var api: ChatAPI?
     @State private var connectionError: ChatError?
@@ -81,6 +82,7 @@ struct ChatView: View {
             if !nerdMode {
                 activityDetail = nil
                 messages.removeAll { !$0.isAlwaysShown }
+                recent.hideDiagnostics()
             }
         }
         .task(id: Stream(chat: current?.id, active: active, nerdMode: nerdMode)) {
@@ -314,8 +316,7 @@ struct ChatView: View {
             }
             .accessibilityLabel("Check access token in Settings")
         } else if api == nil && !paused {
-            ProgressView()
-                .controlSize(.small)
+            DelayedProgress(size: .small, delay: .milliseconds(600))
                 .accessibilityLabel(messages.isEmpty ? "Connecting" : "Reconnecting")
         }
     }
@@ -323,7 +324,6 @@ struct ChatView: View {
     private var conversation: some View {
         chatLayout
             .modifier(BubbleFlights())
-            .modifier(MessageMenuOverlay(composerHeight: composerMotion.height))
     }
 
     @ViewBuilder
@@ -502,11 +502,12 @@ struct ChatView: View {
         if paused {
             Color.clear.frame(height: composerMotion.height)
         } else {
-            MessageComposer(draft: draft, api: api, agents: summaries, currentID: current?.id, motion: $composerMotion)
+            MessageComposer(draft: draft, api: api, agents: summaries, currentID: current?.id,
+                            tint: current?.tint ?? .blue, motion: $composerMotion)
                 .id(ObjectIdentifier(draft))
                 .frame(maxWidth: readingWidth, alignment: .leading)
                 .frame(maxWidth: .infinity)
-                .padding(.horizontal, 14)
+                .padding(.horizontal, transcriptMargin)
                 .padding(.vertical, 8)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
                     withAnimation(composerMotion.height == 0 ? nil : movement) {
@@ -520,6 +521,7 @@ struct ChatView: View {
         summaries = chats.sorted { ($0.activity ?? 0) > ($1.activity ?? 0) }
         let ids = Set(chats.map(\.id))
         if !drafts.isEmpty { drafts = drafts.filter { ids.contains($0.key) } }
+        recent.keep(ids)
 
         guard let current else {
             self.current = chats.first
@@ -542,18 +544,21 @@ struct ChatView: View {
             return
         }
 
-        if let current, !draft.isEmpty { drafts[current.id] = draft }
+        if let current {
+            if !draft.isEmpty { drafts[current.id] = draft }
+            recent.remember(messages, in: current.id)
+        }
         open(chat, created: created)
     }
 
     private func open(_ chat: Conversation, created: Bool) {
         activityDetail = nil
         highlighted = nil
-        draft = drafts.removeValue(forKey: chat.id) ?? MessageDraft()
+        draft = drafts.removeValue(forKey: chat.id) ?? MessageDraft(previews: draft.attachments.previews)
         draft.focusOnOpen = created
         api = nil
-        messages = []
-        historyCount = 0
+        messages = recent.messages(in: chat.id)
+        historyCount = max(0, messages.count - 3)
         openingReply = nil
         responding = false
         backgroundWork = nil
@@ -657,7 +662,7 @@ private struct TranscriptLift: ViewModifier {
     func body(content: Content) -> some View {
         content
             .scrollPosition($position)
-            .overlay(alignment: .bottomTrailing) {
+            .overlay(alignment: .bottom) {
                 if reading {
                     Button {
                         withAnimation(reduceMotion ? nil : .smooth(duration: 0.3)) {
@@ -665,14 +670,15 @@ private struct TranscriptLift: ViewModifier {
                         }
                     } label: {
                         Image(systemName: "arrow.down")
-                            .font(.body.weight(.semibold))
-                            .frame(width: 44, height: 44)
+                            .font(.system(size: 15, weight: .semibold))
+                            .frame(width: 34, height: 34)
                             .modifier(GlassCircle(tint: nil, interactive: true))
+                            .frame(width: 44, height: 44)
+                            .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Jump to latest message")
-                    .padding(.trailing)
-                    .padding(.bottom, bottom + 8)
+                    .padding(.bottom, bottom)
                 }
             }
             .onScrollPhaseChange { _, phase in

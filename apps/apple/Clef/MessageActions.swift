@@ -1,5 +1,21 @@
 import SwiftUI
 
+private enum Reactions {
+    static let quick = ["👍", "👎", "❤️", "😂", "🎉"]
+    private static let more = Array("😮😢😍🔥👏🙏🥹🤣😭🤔😅😬🙂🙃😎🤯🥳😡💯✅👀🚀💪🤝🫡🤩😊😴🤷👌").map(String.init)
+
+    @MainActor static let palette = (quick + more).map { emoji in
+        let icon = UIGraphicsImageRenderer(size: CGSize(width: 28, height: 28)).image { _ in
+            (emoji as NSString).draw(at: .zero, withAttributes: [.font: UIFont.systemFont(ofSize: 23)])
+        }
+        return (emoji: emoji, icon: Image(uiImage: icon).renderingMode(.original))
+    }
+
+    static func label(_ emoji: String, selected: String?) -> String {
+        selected == emoji ? "Remove \(emoji) reaction" : "React with \(emoji)"
+    }
+}
+
 struct MessageActions: ViewModifier {
     let message: Snapshot.Message
     let draft: MessageDraft
@@ -8,7 +24,6 @@ struct MessageActions: ViewModifier {
     let pending: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.layoutDirection) private var direction
-    @State private var showingMenu = false
     @State private var distance: CGFloat = 0
     @State private var reacting = false
     @State private var failed = false
@@ -39,10 +54,11 @@ struct MessageActions: ViewModifier {
                 if !pending { Button("Reply", action: reply) }
                 if !message.text.isEmpty { Button("Copy", action: copy) }
                 if canReact {
-                    ForEach(ReactionMenu.quick, id: \.self) { emoji in
-                        Button(ReactionMenu.label(emoji, selected: message.reaction)) { choose(emoji) }
+                    ForEach(Reactions.quick, id: \.self) { emoji in
+                        Button(Reactions.label(emoji, selected: message.reaction)) {
+                            react(message.reaction == emoji ? nil : emoji)
+                        }
                     }
-                    Button("More emoji", action: openMenu)
                 }
             }
             .overlay(alignment: outgoing ? .topLeading : .topTrailing) {
@@ -53,17 +69,16 @@ struct MessageActions: ViewModifier {
                         .offset(x: outgoing == (direction == .leftToRight) ? 16 : -16, y: -14)
                 }
                 if reacting {
-                    ReactionProgress()
+                    DelayedProgress(size: .mini, delay: .milliseconds(250))
+                        .accessibilityLabel("Updating reaction")
                         .frame(width: 44, height: 44, alignment: .bottom)
                         .frame(width: 0, alignment: outgoing ? .trailing : .leading)
                         .allowsHitTesting(false)
                 }
             }
-            .highPriorityGesture(LongPressGesture(minimumDuration: 0.35).onEnded { _ in openMenu() })
-            .anchorPreference(key: MessageMenuSource.self, value: .bounds) { bounds in
-                showingMenu ? MessageMenuSource(bounds: bounds, outgoing: outgoing, menu: menu) : nil
-            }
-            .onDisappear { showingMenu = false }
+            .contentShape(.contextMenuPreview, LiftedBubble(badge: message.reaction == nil ? nil : outgoing ? .leading : .trailing))
+            .contextMenu { menu }
+            .menuOrder(.fixed)
             .offset(x: offset)
             .background(alignment: .leading) {
                 if distance > 0 {
@@ -88,9 +103,7 @@ struct MessageActions: ViewModifier {
     }
 
     private func badge(_ reaction: String) -> some View {
-        Button {
-            if !showingMenu { react(nil) }
-        } label: {
+        Button { react(nil) } label: {
             Text(verbatim: reaction)
                 .font(.system(size: 17))
                 .contentTransition(.identity)
@@ -103,7 +116,7 @@ struct MessageActions: ViewModifier {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Remove \(reaction) reaction")
-        .disabled(!canReact)
+        .disabled(pending || reacting)
     }
 
     private var reactionTransition: AnyTransition {
@@ -114,31 +127,29 @@ struct MessageActions: ViewModifier {
         )
     }
 
-    private func openMenu() {
-        guard !pending || !message.text.isEmpty else { return }
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        withAnimation(.easeOut(duration: 0.16)) { showingMenu = true }
-    }
+    @ViewBuilder
+    private var menu: some View {
+        if canReact {
+            ControlGroup {
+                ForEach(Reactions.palette, id: \.emoji) { choice in
+                    Toggle(isOn: Binding(
+                        get: { message.reaction == choice.emoji },
+                        set: { react($0 ? choice.emoji : nil) }
+                    )) {
+                        Label { Text(Reactions.label(choice.emoji, selected: message.reaction)) } icon: { choice.icon }
+                    }
+                }
+            }
+            .controlGroupStyle(.palette)
+            .menuActionDismissBehavior(.enabled)
+        }
 
-    private func dismiss() {
-        withAnimation(.easeOut(duration: 0.12)) { showingMenu = false }
+        if !pending { Button("Reply", systemImage: "arrowshape.turn.up.left", action: reply) }
+        if !message.text.isEmpty { Button("Copy", systemImage: "doc.on.doc", action: copy) }
     }
 
     private func copy() {
         UIPasteboard.general.string = message.text
-    }
-
-    private var menu: ReactionMenu {
-        let onReply: (() -> Void)? = pending ? nil : { reply() }
-        let onCopy: (() -> Void)? = message.text.isEmpty ? nil : { copy() }
-        return ReactionMenu(
-            selected: message.reaction, canReact: canReact, choose: choose,
-            reply: onReply, copy: onCopy, dismiss: dismiss
-        )
-    }
-
-    private func choose(_ emoji: String) {
-        react(message.reaction == emoji ? nil : emoji)
     }
 
     private func reply() {
@@ -160,20 +171,17 @@ struct MessageActions: ViewModifier {
     }
 }
 
-private struct ReactionProgress: View {
-    @State private var visible = false
+private struct LiftedBubble: Shape {
+    let badge: HorizontalEdge?
 
-    var body: some View {
-        ProgressView()
-            .controlSize(.mini)
-            .padding(3)
-            .background(Color(.systemBackground), in: Circle())
-            .accessibilityLabel("Updating reaction")
-            .opacity(visible ? 1 : 0)
-            .task {
-                do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
-                visible = true
-            }
+    var layoutDirectionBehavior: LayoutDirectionBehavior { .mirrors }
+
+    func path(in rect: CGRect) -> Path {
+        let bubble = RoundedRectangle(cornerRadius: 20, style: .continuous).path(in: rect)
+        guard let badge else { return bubble }
+
+        let center = badge == .leading ? rect.minX - 6 : rect.maxX + 6
+        return bubble.union(Path(ellipseIn: CGRect(x: center - 17.5, y: rect.minY - 9.5, width: 35, height: 35)))
     }
 }
 
