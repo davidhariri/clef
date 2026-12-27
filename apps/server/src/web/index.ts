@@ -38,6 +38,10 @@ function instructions(enabled: boolean) {
   ].join(" ");
 }
 
+export const webExtension = defineExtension({
+  name: "web",
+});
+
 export async function openWeb(harness: Harness, registry: Registry) {
   let enabled = (await harness.snapshot(permissions, BACKGROUND_CONTEXT))?.internet === true;
   let active = new AbortController();
@@ -45,7 +49,7 @@ export async function openWeb(harness: Harness, registry: Registry) {
   function install() {
     registry.install(
       defineExtension({
-        name: "web",
+        name: webExtension.name,
         sections: [
           section("web_permissions", () => instructions(enabled)),
         ],

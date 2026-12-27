@@ -201,6 +201,9 @@ function subscriptionProvider(providers: Providers): ReturnType<typeof openaiPro
         ...options,
         headers: {
           ...options?.headers,
+          ...(options?.sessionId && {
+            session_id: options.sessionId,
+          }),
           ...(tail && cacheHeaders.get(tail)),
         },
         onPayload: subscriptionPayload,

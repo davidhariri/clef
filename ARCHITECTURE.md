@@ -195,11 +195,27 @@ Each server feature owns its request and response contract. The Apple app define
 
 The `configure_self` tool has no arguments. The server reads one explicit change from the latest direct user message. The change must match the active task. The server checks the file revision before it adds an instruction. It checks the previous tint or the available thinking levels before it changes a setting.
 
-The `delegate` tool starts a Pi Durable background task in the agent conversation. The tool returns immediately. The task owns one or two temporary conversations. They run in parallel. Each helper uses the agent's model. It receives only fixed instructions and its task text. It has no tools. The server permits one active batch per agent and one recovery attempt per helper within 90 seconds. Pi retains the child records. A repeated request can use additional provider capacity.
+The `helper` tool starts, redirects, stops, and lists background helpers. A helper is a named conversation that is not in the agent list. It uses the agent's model and workspace. It has the file tools, Bash, and web access if Internet access is on. It cannot message the user, change routines or settings, request secrets, contact agents, or start helpers. It receives fixed instructions and the messages that the agent writes. It does not receive the chat or the custom instructions. File and Bash tools have the server user's authority, so these limits are not a security boundary. Helpers and the agent can change the same files at the same time.
 
-The background task waits for all helpers. User messages have priority. The task waits for the agent to be idle and for queued questions to settle. It submits one private report with a stable request ID. The report contains untrusted data. It cannot authorize tools. The agent uses the latest conversation to prepare one reply. The app shows the reply, not the report.
+Each message to a helper is one Pi Durable background task in the agent conversation. The tool returns immediately. An agent can have four helpers at work. The server keeps the last eight helpers, so that the agent can give more work to an idle helper. Each message has a limit of one hour. A restart continues the work. If crashes stop the same work repeatedly, the server ends it and reports a failure.
 
-The snapshot includes the number of helpers that remain and the total. This does not change the foreground status. Stop cancels both the foreground and background tasks. The user must stop active work or wait for it to finish before deleting the agent or changing its model.
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant A as Agent
+    participant H as Helper
+    U->>A: Request
+    A->>H: Start with a message
+    A-->>U: Short reply
+    U->>A: More chat
+    A-->>U: Reply
+    H-->>A: Private report when the agent is idle
+    A-->>U: Result
+```
+
+Each result is a separate report. It does not wait for other helpers. If one answer covers two messages, the server reports it one time. User messages have priority. The task waits for the agent to be idle and for queued questions to settle. It then submits a private report with a stable request ID. The report contains untrusted data. It cannot authorize tools. The agent uses the latest conversation to prepare one reply. The app shows the reply, not the report. An unexpected error becomes a failure report.
+
+The snapshot includes the number of helpers at work. `total` has the same value for older apps. This does not change the foreground status. Stop cancels the foreground reply, the helpers, and the commands that they run. It does not undo file changes. The user must stop active work or wait for it to finish before deleting the agent or changing its model.
 
 The app sends inline mentions with the original message. The server checks each selected agent ID, name and text position. The current agent can call `message_agent` for a selected agent or answer directly. The tool sends only the current user text. It checks the agent name, availability and cloud consent again. The other agent cannot use tools. The server treats its answer as untrusted data. The source submission ID prevents duplicate delivery to the same agent.
 

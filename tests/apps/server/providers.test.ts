@@ -91,6 +91,10 @@ function finish(query: URLSearchParams) {
   });
 }
 
+async function isHelper(call: Request) {
+  return (await call.clone().text()).includes("You are a helper working");
+}
+
 function openAI(query: URLSearchParams, outputs: object[] = []) {
   const calls: Request[] = [];
   const mock = {
@@ -113,9 +117,9 @@ function openAI(query: URLSearchParams, outputs: object[] = []) {
     helper: undefined as object | undefined,
   };
 
-  function inference(req: Request) {
+  async function inference(req: Request) {
     calls.push(req);
-    if (mock.helper && !req.headers.has("session_id")) return modelOutput(mock.helper);
+    if (mock.helper && (await isHelper(req))) return modelOutput(mock.helper);
     if (outputs.length) return modelOutput(outputs.shift());
     return new Response(
       `data: {"type":"response.completed","response":{"id":"r","status":"completed","output":[],"usage":{"input_tokens":2048,"input_tokens_details":{"cached_tokens":${mock.cached},"cache_write_tokens":256},"output_tokens":5}}}\n\n`,
@@ -593,7 +597,7 @@ async function prompt(mock: ReturnType<typeof openAI>, text: string, path = chat
       expect(session).toMatch(
         /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
       );
-      const payload = await call.json();
+      const payload = await call.clone().json();
       expect(JSON.stringify(snapshot)).not.toContain(session);
       expect(JSON.stringify(payload)).not.toContain(session);
       return payload.input;
@@ -636,7 +640,7 @@ function modelOutput(item: object | undefined) {
   });
 }
 
-test("ChatGPT sign-in supports routines while the helper stays isolated", async () => {
+test("ChatGPT sign-in supports routines while a helper works separately", async () => {
   await start();
   const query = await begin();
   const tool = (name: string, args: object) => ({
@@ -659,10 +663,10 @@ test("ChatGPT sign-in supports routines while the helper stays isolated", async 
     ],
   });
   const mock = openAI(query, [
-    tool("delegate", {
-      tasks: [
-        "Check this time: 07:30.",
-      ],
+    tool("helper", {
+      action: "start",
+      name: "time",
+      message: "Check this time: 07:30.",
     }),
     tool("save_routine", {
       name: "Morning brief",
@@ -688,7 +692,7 @@ test("ChatGPT sign-in supports routines while the helper stays isolated", async 
   );
   const input = JSON.stringify(await prompt(mock, "Make a daily brief."));
   for (const name of [
-    "delegate",
+    "helper",
     "save_routine",
     "control_routine",
     "list_routines",
@@ -697,12 +701,17 @@ test("ChatGPT sign-in supports routines while the helper stays isolated", async 
   ])
     expect(input).toContain(name);
   expect(mock.calls).toHaveLength(5);
-  const helpers = mock.calls.filter((call) => !call.headers.has("session_id"));
+  const helpers: Request[] = [];
+  const parent: Request[] = [];
+  for (const call of mock.calls) ((await isHelper(call)) ? helpers : parent).push(call);
   expect(helpers).toHaveLength(1);
+  const sessions = new Set(parent.map((call) => call.headers.get("session_id")));
+  expect(sessions.size).toBe(1);
+  expect(helpers[0].headers.get("session_id")).toBeTruthy();
+  expect(sessions).not.toContain(helpers[0].headers.get("session_id"));
   const body = await helpers[0].text();
   expect(body).toContain("Check this time: 07:30.");
-  expect(body).not.toMatch(/additional_tools|Private guidance|Make a daily brief/);
-  const parent = mock.calls.filter((call) => call.headers.has("session_id"));
+  expect(body).not.toMatch(/save_routine|request_secret|Private guidance|Make a daily brief/);
   expect(await parent[2].text()).toContain("time zone is unknown");
   const report = await parent[3].text();
   expect(report).toContain("Seven thirty.");

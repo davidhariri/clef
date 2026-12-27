@@ -235,7 +235,7 @@ test("agents can edit files and run a shell with Clef-owned Pi configuration", a
     "bash",
     "configure_self",
     "rich_reply",
-    "delegate",
+    "helper",
     "message_agent",
     "list_routines",
     "save_routine",

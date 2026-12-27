@@ -539,6 +539,14 @@ export type Reply = {
   text: string;
 };
 
+export function offsetMinutes(timeZone: string | undefined, now: number) {
+  if (!timeZone) return 0;
+  return (
+    Temporal.Instant.fromEpochMilliseconds(now).toZonedDateTimeISO(timeZone).offsetNanoseconds /
+    60_000_000_000
+  );
+}
+
 export function userContent(text: string, utcOffsetMinutes: number, reply?: Reply): TextContent[] {
   const local = new Date(Date.now() + utcOffsetMinutes * 60_000);
   const weekday = local.toLocaleDateString("en-US", {

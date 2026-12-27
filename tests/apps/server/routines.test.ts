@@ -722,27 +722,32 @@ test("greetings, helpers and both sides of a consultation cannot create routines
   await finished();
   expect(calls).toHaveLength(2);
 
-  const parallel = (request: { tools?: unknown[] }) =>
-    request.tools?.length ? answer("Checking") : unsolicited;
+  const isHelper = (request: object) =>
+    JSON.stringify(request).includes("You are a helper working");
+  const parallel = (request: object) => (isHelper(request) ? unsolicited : answer("Checking"));
   responses.push(
-    tool("delegate", {
-      tasks: [
-        "Suggest a time",
-      ],
+    tool("helper", {
+      action: "start",
+      name: "times",
+      message: "Suggest a time",
     }),
     parallel,
     parallel,
+    answer("Try eight"),
     unsolicited,
     answer("Try the morning"),
   );
   await send("Ask a helper");
-  expect(calls).toHaveLength(7);
+  for (let attempt = 0; attempt < 200 && calls.length < 8; attempt++) await Bun.sleep(10);
+  await finished();
+  expect(calls).toHaveLength(8);
   const helper = [
     call(3),
     call(4),
-  ].find((request) => request.messages.at(-1)?.content === "Suggest a time");
-  expect(helper).toBeDefined();
-  expect(helper.tools ?? []).toEqual([]);
+  ].find(isHelper);
+  expect(JSON.stringify(helper)).toContain("Suggest a time");
+  expect(JSON.stringify(helper.tools)).not.toContain("save_routine");
+  expect(await list()).toEqual([]);
 
   const other = await (
     await request("/v1/conversations", "POST", {
@@ -759,12 +764,12 @@ test("greetings, helpers and both sides of a consultation cannot create routines
     ).status,
   ).toBe(202);
   await finished();
-  expect(calls).toHaveLength(9);
+  expect(calls).toHaveLength(10);
   for (const index of [
     0,
     1,
-    7,
     8,
+    9,
   ])
     expect(call(index).tools ?? []).toEqual([]);
   expect(await list()).toEqual([]);

@@ -50,14 +50,11 @@ struct Snapshot: Decodable, Equatable, Sendable {
 
     struct Helpers: Decodable, Equatable, Sendable {
         let remaining: Int
-        let total: Int
 
         var status: String? {
-            switch (remaining, total) {
-            case (2, 2): "2 helpers working"
-            case (1, 2): "1 of 2 helpers left"
-            case (1, 1): "1 helper working"
-            case (0, 1), (0, 2): "Finishing up"
+            switch remaining {
+            case 1: "1 helper working"
+            case 2...: "\(remaining) helpers working"
             default: nil
             }
         }

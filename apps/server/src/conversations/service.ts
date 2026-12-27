@@ -22,7 +22,7 @@ import { HttpError } from "../http/index.ts";
 import { type Notifications, notifications } from "../notifications/index.ts";
 import type { Providers } from "../providers/index.ts";
 import type { SecretStore } from "../secrets/index.ts";
-import { openWeb, type WebAccess } from "../web/index.ts";
+import { openWeb, type WebAccess, webExtension } from "../web/index.ts";
 import { fileBytes, type fileContent } from "./attachments.ts";
 import { type Catalog, type ConversationSummary, openCatalog } from "./catalog.ts";
 import {
@@ -33,6 +33,7 @@ import {
   stopExpiredQuestions,
   submitConsultation,
 } from "./consultations.ts";
+import { helperOwner } from "./helper-state.ts";
 import { installHelpers } from "./helpers.ts";
 import { installImageGeneration } from "./image-generation.ts";
 import { type Selection, selectedAgents } from "./mentions.ts";
@@ -125,7 +126,13 @@ export async function openConversations(options: ConversationOptions): Promise<C
       env: async (target, context) => {
         const agent = await target.read.snapshot(AgentDoc, target.conversationId, context);
         await prepare(agent?.model, context.abortSignal);
-        return catalog.has(String(target.conversationId)) ? coding.environment(target) : undefined;
+        const helper = await target.read.snapshot(helperOwner, target.conversationId, context);
+        const conversationId = helper?.agent ?? target.conversationId;
+        return catalog.has(String(conversationId))
+          ? coding.environment({
+              conversationId,
+            })
+          : undefined;
       },
       settings: {
         steeringMode: "all",
@@ -196,12 +203,16 @@ export async function openConversations(options: ConversationOptions): Promise<C
     };
   });
 
-  installHelpers(harness, registry, models, catalog.has, storage, push);
+  const helpers = installHelpers(harness, registry, storage, push, [
+    coding.extension,
+    webExtension,
+  ]);
   registry.install(agentMessaging(harness, storage, catalog, mutate));
 
   const schedule = routines(harness, storage, registry, catalog, mutate, coding.preflight, push);
   registry.install(reviewTools(storage, catalog.has, schedule, options.secretSaved));
   await schedule.start();
+  await helpers.recover(catalog.chats().map(({ id }) => id as ConversationId));
   harness.resume();
   return createConversations(
     harness,
