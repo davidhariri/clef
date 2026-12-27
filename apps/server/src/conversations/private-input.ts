@@ -9,6 +9,7 @@ import {
   LiveDoc,
   ToolTask,
 } from "@earendil-works/pi-durable";
+import { sendMessageName } from "./send-message.ts";
 import { greetingSignal, isGreeting, userContent } from "./snapshot.ts";
 
 export const reportKey = "clef:helper-report\n";
@@ -88,8 +89,8 @@ export function privateInputExtension(harness: Harness) {
         async beforeTool(call, { conversationId }) {
           const request = await currentRequest(harness, conversationId);
           const report = request?.startsWith(reportKey);
-          if (report && call.name === helperToolName && call.arguments.action === "send")
-            return undefined;
+          const answersHelper = call.name === helperToolName && call.arguments.action === "send";
+          if (report && (answersHelper || call.name === sendMessageName)) return undefined;
 
           if (report || request === greetingRequestId(conversationId)) {
             return {

@@ -103,7 +103,7 @@ function answer(content: string, finish = "stop") {
   );
 }
 
-function tool(args: object, name = "rich_reply") {
+function tool(args: object, name = "send_message") {
   return response(
     {
       tool_calls: [
@@ -168,14 +168,19 @@ test("an agent can proactively offer a private form during ordinary setup", asyn
     collection: "Weather",
     name: "API key",
   };
-  responses.push(tool(labels, "request_secret"), answer("You can store the key privately."));
+  responses.push(
+    tool({
+      text: "You can store the key privately.",
+      secret: labels,
+    }),
+  );
   await send(chat, "Help me set up the weather service.");
   const result = await completed();
 
   expect(requests[0]?.tools).toContainEqual(
     expect.objectContaining({
       function: expect.objectContaining({
-        name: "request_secret",
+        name: "send_message",
         description: expect.stringMatching(/proactively/i),
       }),
     }),
@@ -192,13 +197,20 @@ test("a private form shares only its save status with the requesting agent, not 
   const value = randomUUID();
   const key = randomUUID().replaceAll("-", "").repeat(2);
   const ask = async (path = chat, args: object = labels) => {
-    responses.push(tool(args, "request_secret"), answer("Use the private form."));
+    responses.push(
+      tool({
+        text: "Use the private form.",
+        secret: args,
+        final: false,
+      }),
+      answer("Done"),
+    );
     await send(path);
     const result = await completed(path);
     const nerd = await snapshot("?nerd=1&tools=paired", path);
     expect(JSON.stringify(nerd)).not.toContain(value);
     expect(JSON.stringify(requests)).not.toContain(value);
-    return result.messages.at(-1);
+    return result.messages.at(-2);
   };
 
   expect(await ask()).not.toHaveProperty("secretRequest");
@@ -244,7 +256,7 @@ test("a private form shares only its save status with the requesting agent, not 
   expect((await post("/v1/secrets", form)).status).toBe(409);
   await server.close();
   server = await start(key);
-  expect((await snapshot()).messages.at(-1)).toMatchObject({
+  expect((await snapshot()).messages.at(-2)).toMatchObject({
     secretRequest: labels,
   });
   expect(await ask()).not.toHaveProperty("secretRequest");
@@ -260,101 +272,123 @@ test("a private form shares only its save status with the requesting agent, not 
   expect(requests.at(-1)?.messages.at(-1)?.content).not.toContain("Saved through your form");
 });
 
-test("only the completed answer carries durable rich details, including in Nerd Mode", async () => {
-  const final = Promise.withResolvers<Response>();
-  responses.push(tool(rich), final.promise);
+test("cards and choices appear mid-turn, and a final message ends the turn", async () => {
+  const last = Promise.withResolvers<Response>();
+  const update = {
+    text: "Two routes so far.",
+    ...rich,
+    final: false,
+  };
+  const finish = {
+    text: "Walk or cycle?",
+    options: rich.options,
+  };
+  responses.push(tool(update), last.promise);
   await send();
   try {
     for (let i = 0; i < 200 && requests.length < 2; i++) await Bun.sleep(10);
-    expect(requests).toHaveLength(2);
-    expect(requests[1]?.messages.at(-1)).toMatchObject({
-      role: "tool",
-      content: "Ready. Answer in text now.",
-    });
-    expect(requests[1]?.tools).toEqual(requests[0]?.tools);
-    expect(requests[1]?.messages.slice(0, requests[0]?.messages.length)).toEqual(
-      requests[0]?.messages,
-    );
-    expect((await snapshot()).messages.map((row) => row.role)).toEqual([
-      "user",
+    const active = await snapshot();
+    expect(active.status).toBe("responding");
+    expect(active.messages.slice(1)).toMatchObject([
+      {
+        role: "assistant",
+        interim: true,
+        text: update.text,
+        rich,
+      },
     ]);
-    expect(JSON.stringify(await snapshot("?nerd=1"))).not.toContain("rich_reply");
   } finally {
-    final.resolve(answer("Walk or cycle?"));
+    last.resolve(tool(finish));
   }
 
   const result = await completed();
-  expect(result.messages).toHaveLength(2);
-  expect(result.messages[1]).toMatchObject({
+  for (let i = 0; i < 100 && (await snapshot()).messages.length < 3; i++) await Bun.sleep(10);
+  const settled = await snapshot();
+  expect(result.messages[0]).toEqual(settled.messages[0]);
+  expect(settled.messages).toHaveLength(3);
+  expect(settled.messages[2]).toMatchObject({
     role: "assistant",
-    text: "Walk or cycle?",
-    rich,
+    text: finish.text,
+    rich: {
+      options: rich.options,
+    },
   });
+  expect(settled.messages[2]).not.toHaveProperty("interim");
+  expect(requests).toHaveLength(2);
   await server.close();
   server = await start();
-  expect(await snapshot()).toEqual(result);
-  for (const query of [
-    "?nerd=1",
-    "?nerd=1&tools=paired",
-  ]) {
-    const { messages } = await snapshot(query);
-    expect(messages.map((row) => row.role)).toEqual([
-      "user",
-      "usage",
-      "assistant",
-      "usage",
-    ]);
-    expect(messages[2]).toEqual(result.messages[1]);
-    expect(messages.filter((row) => row.role === "usage").map((row) => row.text)).toEqual([
-      "",
-      "",
-    ]);
-  }
+  expect(await snapshot()).toEqual(settled);
+  expect(JSON.stringify(await snapshot("?nerd=1&tools=paired"))).not.toContain("send_message");
 
-  const content = JSON.stringify(rich);
-  responses.push(answer(content));
-  await send();
-  const ordinary = await completed();
-  expect(ordinary.messages.at(-1)?.text).toBe(content);
-  expect(ordinary.messages.at(-1)).not.toHaveProperty("rich");
+  responses.push(answer("Good choice"));
+  await send(chat, "Walk");
+  await completed();
   expect(requests).toHaveLength(3);
   expect(requests[2]?.tools).toEqual(requests[0]?.tools);
+  expect(requests[2]?.messages.slice(0, requests[1]?.messages.length)).toEqual(
+    requests[1]?.messages,
+  );
 });
 
-test("steering after a tool round discards suggestions prepared for the earlier question", async () => {
+test("a message sent before a final one still gets its own answer", async () => {
   const pending = Promise.withResolvers<Response>();
   responses.push(pending.promise, answer("New answer"));
   await send();
   try {
     for (let i = 0; i < 200 && !requests.length; i++) await Bun.sleep(10);
-    expect(requests).toHaveLength(1);
-    await send();
+    await send(chat, "Another question");
   } finally {
-    pending.resolve(tool(rich));
+    pending.resolve(
+      tool({
+        text: "Walk or cycle?",
+        final: true,
+      }),
+    );
   }
-
   const result = await completed();
-  expect(result.messages.map((message) => message.role)).toEqual([
-    "user",
-    "user",
-    "assistant",
+  expect(result.messages.map((message) => message.text)).toEqual([
+    "Choose a route",
+    "Walk or cycle?",
+    "Another question",
+    "New answer",
   ]);
-  expect(result.messages.at(-1)).not.toHaveProperty("rich");
-  expect(requests).toHaveLength(2);
 });
 
-test("a truncated answer cannot publish suggestions or carry them into a later turn", async () => {
+test("a final message sent beside other work does not end the turn early", async () => {
   responses.push(
-    tool({
-      options: rich.options,
-    }),
-    answer("Cut short", "length"),
+    response(
+      {
+        tool_calls: [
+          {
+            text: "Finished",
+            final: true,
+          },
+          {
+            text: "Also this",
+          },
+        ].map((args, index) => ({
+          index,
+          id: randomUUID(),
+          type: "function",
+          function: {
+            name: "send_message",
+            arguments: JSON.stringify(args),
+          },
+        })),
+      },
+      "tool_calls",
+    ),
+    answer("Now finished"),
   );
   await send();
-  expect((await completed()).messages.at(-1)).not.toHaveProperty("rich");
-  responses.push(answer("Done"));
-  await send();
-  expect((await completed()).messages.at(-1)).not.toHaveProperty("rich");
+  const { messages } = await completed();
+  expect(messages.map((message) => message.text)).toEqual([
+    "Choose a route",
+    "Finished",
+    "Also this",
+    "Now finished",
+  ]);
+  expect(messages[1]).toHaveProperty("interim", true);
 });
 
 test("rich replies reject unsafe or excessive input before it reaches the transcript", async () => {
@@ -370,7 +404,6 @@ test("rich replies reject unsafe or excessive input before it reaches the transc
     ],
   });
   const invalid = [
-    {},
     choices("One"),
     choices("One", "One"),
     choices("One", 2),
@@ -426,13 +459,20 @@ test("rich replies reject unsafe or excessive input before it reaches the transc
     ),
   ];
   for (const args of invalid) {
-    responses.push(tool(args), answer("Plain reply"));
+    responses.push(
+      tool({
+        text: "Choose",
+        ...args,
+      }),
+      answer("Plain reply"),
+    );
     await send();
     const result = await completed();
     expect(result.messages.at(-1)).not.toHaveProperty("rich");
     expect(requests.at(-1)?.messages.at(-1)?.content).toContain("Use distinct");
+    expect(JSON.stringify(result)).not.toContain('"Choose"');
   }
-  expect(JSON.stringify(await snapshot("?nerd=1&tools=paired"))).not.toContain("rich_reply");
+  expect(JSON.stringify(await snapshot("?nerd=1&tools=paired"))).not.toContain("send_message");
 });
 
 function offlineWorker() {
@@ -486,9 +526,10 @@ async function illustrated(...photos: string[]) {
   }));
   responses.push(
     tool({
+      text: "By the river",
       links,
+      final: true,
     }),
-    answer("By the river"),
   );
   await send();
   const result = await completed();

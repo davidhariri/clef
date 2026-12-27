@@ -42,9 +42,9 @@ import { messageTarget } from "./message-target.ts";
 import { selectModels, temporaryChatGPTSessionHeaders } from "./model.ts";
 import { isGreetingRunning, privateInputExtension, submitGreeting } from "./private-input.ts";
 import { reviewTools } from "./review-tools.ts";
-import { richReplies } from "./rich-reply.ts";
 import { routineTaskName } from "./routine-run.ts";
 import { routines } from "./routines.ts";
+import { finalMessage } from "./send-message.ts";
 import {
   type ConversationSnapshot,
   createSnapshot,
@@ -164,7 +164,6 @@ export async function openConversations(options: ConversationOptions): Promise<C
     registry.install(temporaryChatGPTSessionHeaders((id) => catalog.find(id)?.cacheSessionId));
   }
 
-  registry.install(richReplies);
   const web = await openWeb(harness, registry);
   registry.install(receiptExtension(harness, storage));
 
@@ -193,14 +192,15 @@ export async function openConversations(options: ConversationOptions): Promise<C
     const record = await storage.entry(id, answer, BACKGROUND_CONTEXT);
     const message = record?.entry.model?.[0];
     const chat = catalog.find(String(id));
-    if (!chat || message?.role !== "assistant" || message.stopReason === "toolUse") {
-      return;
-    }
+    if (!chat || message?.role !== "assistant") return;
 
-    return {
-      title: chat.title,
-      body: messageText(message),
-    };
+    const body = message.stopReason === "toolUse" ? finalMessage(message) : messageText(message);
+    return body === undefined
+      ? undefined
+      : {
+          title: chat.title,
+          body,
+        };
   });
 
   const helpers = installHelpers(harness, registry, storage, push, [

@@ -2503,6 +2503,7 @@ test("agents send updates, keep working and take a choice before their final rep
       toolCall("send_message", {
         text: question,
         options,
+        final: false,
       }),
     ),
     modelTools(
@@ -2980,17 +2981,20 @@ test("message_agent follows steering, not earlier selections in the same run", a
     async () => {
       await request(route, "POST", current);
       return modelTools(
-        toolCall("rich_reply", {
+        toolCall("send_message", {
+          text: "One moment",
           options: [
             "Continue",
+            "Stop",
           ],
+          final: false,
         }),
       );
     },
     modelTools(contact(first.id), contact(second.id)),
   );
   await request(route, "POST", selectedMessage(first));
-  await completed(id, 3);
+  await completed(id, 4);
   expect((await snapshot(first.id)).messages).toEqual([]);
   expect((await completed(second.id, 2)).messages[0].text).toBe(current.text);
   expect(calls).toHaveLength(4);

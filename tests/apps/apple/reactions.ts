@@ -215,6 +215,61 @@ async function checkUpdates(device: string) {
       replyTo: "4",
     },
   ]);
+
+  messages.push(
+    {
+      ...update,
+      id: "6",
+      text: "Two ferry pages.",
+      rich: {
+        links: [
+          "Timetable",
+          "Tickets",
+        ].map((title) => ({
+          url: `https://example.org/${title}`,
+          title,
+          description: "Harbour office",
+        })),
+      },
+    },
+    {
+      ...update,
+      id: "7",
+      text: "Save the ticket key here.",
+      secretRequest: {
+        collection: "Ferry",
+        name: "Ticket key",
+      },
+    },
+  );
+  publish();
+  await Bun.sleep(600);
+  const cards = await inspect(device);
+  const heights = [
+    "Two ferry pages.",
+    "Save the ticket key here.",
+    "Add Secret",
+    "Test is typing",
+  ].map((label) => cards(label).frame.y);
+  assert.deepEqual(
+    heights,
+    heights.toSorted((a, b) => a - b),
+  );
+  if (process.env.SCREENSHOTS)
+    await $`xcrun simctl io ${device} screenshot ${join(process.env.SCREENSHOTS, "cards.png")}`;
+
+  await tap("Add Secret");
+  assert((await inspect(device))("New Secret"));
+  messages.push({
+    ...update,
+    id: "8",
+    text: "Still working.",
+  });
+  publish();
+  await Bun.sleep(600);
+  assert((await inspect(device))("New Secret"));
+  if (process.env.SCREENSHOTS)
+    await $`xcrun simctl io ${device} screenshot ${join(process.env.SCREENSHOTS, "form.png")}`;
 }
 
 async function check(device: string) {

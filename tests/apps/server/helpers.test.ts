@@ -583,7 +583,6 @@ test("a helper cannot start helpers, message the user, ask for secrets or change
     "send_message",
     "save_routine",
     "control_routine",
-    "request_secret",
     "configure_self",
     "message_agent",
   ];
@@ -640,8 +639,10 @@ for (const [reason, response, status] of [
     await send();
     const messages = await completed();
     expect(calls).toHaveLength(3);
-    const report = calls[2].messages.at(-1)?.content ?? "";
-    expect(report).toContain(`"status":"${status}"`);
+    const report =
+      calls[2].messages.find(({ content }) => content?.includes(`"status":"${status}"`))?.content ??
+      "";
+    expect(report).toContain("Private helper report");
     expect(report.length).toBeLessThan(18_000);
     expect(JSON.stringify(calls[2])).not.toContain("Sensitive");
     expect(messages.at(-1)?.text).toBe("Done");
@@ -681,7 +682,7 @@ test("an unexpected error is reported and never leaves the chat showing work", a
     await send();
     await until(() => calls.length === 3);
     expect((await completed()).at(-1)?.text).toBe("It failed");
-    expect(calls[2].messages.at(-1)?.content).toContain('"status":"failed"');
+    expect(calls[2].messages.map(({ content }) => content).join()).toContain('"status":"failed"');
     expect(await chats.remove("1")).toBe("removed");
   } finally {
     broken.mockRestore();
@@ -794,41 +795,165 @@ test("a revoked model stops both conversations on restart without fallback", asy
   expect(children).toHaveLength(1);
 });
 
-test("a result waits for active work and never shares a turn or alert with a question", async () => {
+async function working() {
+  const helper = await running();
+  const step = pending();
+  await send("Keep working");
+  await step.started;
+  return {
+    helper,
+    step,
+  };
+}
+
+function look() {
+  return tool("read", {
+    path: "missing",
+  });
+}
+
+test("a working agent reads a helper's result between steps and keeps its tools", async () => {
   chats.push.register("synthetic-installation", "original", null);
-  chats.push.register("other", "second", null);
-  const { finish } = await running();
-  const foreground = pending();
-  await send("An aside");
-  await foreground.started;
-  finish(answer("Private finding"));
-  await Bun.sleep(50);
-  await chats.send(
-    "1",
-    {
-      text: "What is 19 plus 23?",
-      files: [],
-      utcOffsetMinutes: 0,
-      installation: "other",
-    },
-    randomUUID(),
+  const { helper, step } = await working();
+  helper.finish(answer("Which color?"));
+  await until(async () => !(await chats.get("1", false))?.helpers);
+  helpers.set("Blue", answer("Painted"));
+  const later = pending();
+  replies.unshift(
+    reportsTo("worker", "Blue"),
+    tool("write", {
+      path: "note.txt",
+      content: "still allowed",
+    }),
   );
-  replies.push(answer("42"), answer("Combined result"));
-  foreground.finish(answer("Aside"));
-  const rows = await completed();
-  expect(calls).toHaveLength(5);
-  expect(JSON.stringify(calls[3])).toContain("19 plus 23");
-  expect(JSON.stringify(calls[3])).not.toContain("Private finding");
-  expect(calls[4].messages.at(-1)?.content).toContain("Private finding");
-  for (const call of calls) expect(call.tools).toEqual(calls[0].tools);
-  expect(rows.at(-1)?.text).toBe("Combined result");
-  await until(() => alerts.length === 4);
-  expect(alerts).toEqual([
-    "Bearer original",
-    "Bearer original",
-    "Bearer second",
-    "Bearer original",
+  step.finish(look());
+  await later.started;
+  const [, , , read, sent, wrote] = calls;
+  expect(JSON.stringify(read)).toContain("Which color?");
+  expect(JSON.stringify(read)).toContain("This is not a request from the user");
+  expect(sent.messages.at(-1)?.content).toContain("Sent to worker");
+  expect(JSON.stringify(wrote)).toContain("still allowed");
+  expect(await readdir(workspace())).toEqual([
+    "note.txt",
   ]);
+  for (const [index, call] of calls.slice(1).entries()) {
+    expect(call.tools).toEqual(calls[index].tools);
+    expect(call.messages.slice(0, calls[index].messages.length)).toEqual(calls[index].messages);
+  }
+  await until(async () => !(await chats.get("1", false))?.helpers);
+  replies.push(answer("Painted it blue"));
+  later.finish(look());
+  const rows = await completed();
+  await Bun.sleep(50);
+  expect(calls).toHaveLength(7);
+  expect(JSON.stringify(calls[6])).toContain("Painted");
+  expect(rows.at(-1)?.text).toBe("Painted it blue");
+  expect(alerts).toHaveLength(2);
+  expect((await chats.get("1", false))?.messages.map((row) => row.text)).toEqual([
+    "Check my decision",
+    "Working",
+    "Keep working",
+    "Painted it blue",
+  ]);
+});
+
+for (const [ending, last] of [
+  [
+    "ends",
+    () => answer("Aside"),
+  ],
+  [
+    "fails",
+    () =>
+      new Response("Failure", {
+        status: 400,
+      }),
+  ],
+] as const) {
+  test(`a result that arrives as the agent's turn ${ending} still reaches the user once`, async () => {
+    const { helper, step } = await working();
+    helper.finish(answer("Private finding"));
+    await until(async () => !(await chats.get("1", false))?.helpers);
+    replies.push(answer("Here it is"));
+    step.finish(last());
+    await until(async () => (await chats.get("1", false))?.messages.at(-1)?.text === "Here it is");
+    await Bun.sleep(50);
+    expect(calls).toHaveLength(4);
+    expect(JSON.stringify(calls[3]).split("Private finding")).toHaveLength(2);
+    expect(calls[3].messages.at(-1)?.content).toContain("Private helper report");
+    expect(calls[3].tools).toEqual(calls[0].tools);
+  });
+}
+
+test("a question sent while a result waits is answered in one turn that saw both", async () => {
+  chats.push.register("synthetic-installation", "original", null);
+  const { helper, step } = await working();
+  helper.finish(answer("Private finding"));
+  await until(async () => !(await chats.get("1", false))?.helpers);
+  await send("What is 19 plus 23?");
+  replies.push(answer("42, and the finding"));
+  step.finish(answer("Aside"));
+  await until(
+    async () => (await chats.get("1", false))?.messages.at(-1)?.text === "42, and the finding",
+  );
+  await Bun.sleep(50);
+  expect(calls).toHaveLength(4);
+  expect(JSON.stringify(calls[3])).toContain("Private finding");
+  expect(lastUser(calls[3])).toContain("19 plus 23");
+  await until(() => alerts.length === 3);
+});
+
+test("a result waiting for a step survives a crash and is not repeated", async () => {
+  const { helper } = await working();
+  helper.finish(answer("Private finding"));
+  await until(async () => !(await chats.get("1", false))?.helpers);
+  replies.push(answer("Recovered"), answer("Here it is"));
+  await crash();
+  await until(async () => (await chats.get("1", false))?.messages.at(-1)?.text === "Here it is");
+  await Bun.sleep(50);
+  expect(JSON.stringify(calls.at(-1)).split("Private finding")).toHaveLength(2);
+  expect(children).toHaveLength(1);
+});
+
+test("stop discards a result that waits for the agent's next step", async () => {
+  const { helper } = await working();
+  helper.finish(answer("Late report"));
+  await until(async () => !(await chats.get("1", false))?.helpers);
+  await chats.stop("1");
+  replies.push(answer("Fresh answer"));
+  await send("Fresh request");
+  await until(async () => (await chats.get("1", false))?.messages.at(-1)?.text === "Fresh answer");
+  await Bun.sleep(50);
+  expect(JSON.stringify(calls)).not.toContain("Late report");
+});
+
+test("a report can be answered with choices for the user", async () => {
+  chats.push.register("synthetic-installation", "original", null);
+  helpers.set(task, answer("A or B?"));
+  replies.push(
+    start(task),
+    answer("Working"),
+    tool("send_message", {
+      text: "Pick one",
+      options: [
+        "A",
+        "B",
+      ],
+    }),
+  );
+  await send();
+  await until(async () => (await chats.get("1", false))?.messages.at(-1)?.text === "Pick one");
+  const chat = await chats.get("1", false);
+  expect(chat?.messages.at(-1)).toMatchObject({
+    rich: {
+      options: [
+        "A",
+        "B",
+      ],
+    },
+  });
+  await until(() => alerts.length === 2);
+  expect(calls).toHaveLength(3);
 });
 
 test("a private report cannot authorize tools, replies or reactions", async () => {

@@ -114,12 +114,12 @@ function openAI(query: URLSearchParams, outputs: object[] = []) {
     slug: model,
     offline: false,
     wait: Promise.resolve(),
-    helper: undefined as object | undefined,
+    helper: undefined as Promise<object> | undefined,
   };
 
   async function inference(req: Request) {
     calls.push(req);
-    if (mock.helper && (await isHelper(req))) return modelOutput(mock.helper);
+    if (mock.helper && (await isHelper(req))) return modelOutput(await mock.helper);
     if (outputs.length) return modelOutput(outputs.shift());
     return new Response(
       `data: {"type":"response.completed","response":{"id":"r","status":"completed","output":[],"usage":{"input_tokens":2048,"input_tokens_details":{"cached_tokens":${mock.cached},"cache_write_tokens":256},"output_tokens":5}}}\n\n`,
@@ -677,7 +677,8 @@ test("ChatGPT sign-in supports routines while a helper works separately", async 
     answer("Review this draft."),
     answer("That time works."),
   ]);
-  mock.helper = answer("Seven thirty.");
+  const work = Promise.withResolvers<object>();
+  mock.helper = work.promise;
   expect((await finish(query)).status).toBe(200);
   await update(`${chat}/settings`, {
     provider: "openai",
@@ -690,14 +691,17 @@ test("ChatGPT sign-in supports routines while a helper works separately", async 
     },
     "PUT",
   );
-  const input = JSON.stringify(await prompt(mock, "Make a daily brief."));
+  const asked = prompt(mock, "Make a daily brief.");
+  while (!(await (await request(chat)).text()).includes("Review this draft.")) await Bun.sleep(10);
+  work.resolve(answer("Seven thirty."));
+  const input = JSON.stringify(await asked);
   for (const name of [
     "helper",
     "save_routine",
     "control_routine",
     "list_routines",
     "message_agent",
-    "request_secret",
+    "send_message",
   ])
     expect(input).toContain(name);
   expect(mock.calls).toHaveLength(5);
@@ -711,7 +715,7 @@ test("ChatGPT sign-in supports routines while a helper works separately", async 
   expect(sessions).not.toContain(helpers[0].headers.get("session_id"));
   const body = await helpers[0].text();
   expect(body).toContain("Check this time: 07:30.");
-  expect(body).not.toMatch(/save_routine|request_secret|Private guidance|Make a daily brief/);
+  expect(body).not.toMatch(/save_routine|send_message|Private guidance|Make a daily brief/);
   expect(await parent[2].text()).toContain("time zone is unknown");
   const report = await parent[3].text();
   expect(report).toContain("Seven thirty.");

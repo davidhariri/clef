@@ -19,9 +19,9 @@ import { messageState } from "./message-state.ts";
 import { type ModelChoice, modelOptions, modelRef } from "./model.ts";
 import { imageModel } from "./openai-images.ts";
 import { agentReaction } from "./reactions.ts";
-import { sentMessage } from "./rich-reply.ts";
 import { routineState } from "./routine-state.ts";
-import { isChatMessage, isHiddenInput, messageText, routineEntry } from "./snapshot.ts";
+import { sentMessage } from "./send-message.ts";
+import { helperNote, isChatMessage, isHiddenInput, messageText, routineEntry } from "./snapshot.ts";
 
 export type Chat = {
   id: number;
@@ -332,7 +332,9 @@ export async function openCatalog(
     const scheduled = new Set(
       latest.items.filter(routineEntry.is).map((entry) => entry.model?.[0]),
     );
-    const messages = latest.items.map((entry) => entry.model?.[0]);
+    const messages = latest.items
+      .filter(({ kind }) => kind !== helperNote)
+      .map((entry) => entry.model?.[0]);
     const turn = messages.find((message) => message?.role === "user");
     const last = messages.find((message) => {
       if (scheduled.has(message)) return false;

@@ -10,8 +10,8 @@ import {
 import { HttpError } from "../http/index.ts";
 import { fileList } from "./attachments.ts";
 import { agentReaction } from "./reactions.ts";
-import { sentMessage } from "./rich-reply.ts";
-import { isHiddenInput, messageText, type Reply } from "./snapshot.ts";
+import { sentMessage } from "./send-message.ts";
+import { helperNote, isHiddenInput, messageText, type Reply } from "./snapshot.ts";
 
 export function messageId(value: unknown): string {
   if (
@@ -104,7 +104,9 @@ async function hasVisibleUser(
       16,
       cursor,
     );
-    const turn = page.items.find((entry) => entry.model?.[0]?.role === "user");
+    const turn = page.items.find(
+      (entry) => entry.kind !== helperNote && entry.model?.[0]?.role === "user",
+    );
     const user = turn?.model?.[0];
     if (turn && user?.role === "user") return UserEntry.is(turn) && !isHiddenInput(user);
     cursor = page.next;

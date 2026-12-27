@@ -1,7 +1,3 @@
-import type { Message } from "@earendil-works/pi-ai";
-import { defineExtension, defineTool } from "@earendil-works/pi-durable";
-import type { DirectInput } from "./review-tools.ts";
-
 type ReplyLink = {
   url: string;
   imageUrl?: string;
@@ -112,7 +108,7 @@ export function richReply(value: unknown): RichReply | undefined {
   return reply.options || reply.links ? reply : undefined;
 }
 
-function text(maxLength: number) {
+export function textSchema(maxLength: number) {
   return {
     type: "string",
     minLength: 1,
@@ -120,139 +116,34 @@ function text(maxLength: number) {
   };
 }
 
-const optionSchema = {
+export const optionsSchema = {
   type: "array",
   minItems: 2,
   maxItems: maxOptions,
-  items: text(optionLength),
+  items: textSchema(optionLength),
 };
 
-export const sendMessageName = "send_message";
-const maxMessageLength = 2000;
-
-function outgoingMessage(value: unknown) {
-  if (!value || typeof value !== "object" || !("text" in value)) return;
-  if (Object.keys(value).some((key) => key !== "text" && key !== "options")) return;
-  if (typeof value.text !== "string" || value.text.length > maxMessageLength) return;
-  const text = value.text.trim();
-  if (!text) return;
-
-  if (!("options" in value))
-    return {
-      text,
-    };
-  if (validOptions(value.options))
-    return {
-      text,
-      options: value.options,
-    };
-  return undefined;
-}
-
-export function sentMessage(message: Message | undefined) {
-  if (message?.role === "toolResult" && message.toolName === sendMessageName && !message.isError)
-    return outgoingMessage(message.details);
-  return undefined;
-}
-
-export function sendMessageTool(directInput: DirectInput) {
-  return defineTool({
-    name: sendMessageName,
-    description:
-      "Send a brief update or question to the user immediately during longer work. Include options for a choice. You can send more as work progresses. Continue independent work without waiting. Never assume an answer or ask for secrets. Use a normal reply to finish.",
-    parameters: {
-      type: "object",
-      properties: {
-        text: text(maxMessageLength),
-        options: optionSchema,
-      },
-      required: [
-        "text",
-      ],
-      additionalProperties: false,
-    },
-    replay: "safe",
-    prepareArguments(value) {
-      const message = outgoingMessage(value);
-      if (!message)
-        throw new Error("Use brief text and optionally 2 to 4 distinct, short choices.");
-      return message;
-    },
-    async execute(message: NonNullable<ReturnType<typeof outgoingMessage>>, api, context) {
-      if (!(await directInput(api, context))) throw new Error("Only available for direct requests");
-      return {
-        output: [
-          {
-            type: "text",
-            text: "Sent. Continue independent work. Any user reply will arrive as a new message.",
-          },
-        ],
-        details: message,
-      };
-    },
-  });
-}
-
-export const richReplyTool = defineTool({
-  name: "rich_reply",
-  description:
-    "Only for choices or public HTTPS links from the user or sources. Add plain text reply options or links once, then give a standalone text answer.",
-  parameters: {
+export const linksSchema = {
+  type: "array",
+  minItems: 1,
+  maxItems: maxLinks,
+  items: {
     type: "object",
     properties: {
-      options: optionSchema,
-      links: {
-        type: "array",
-        minItems: 1,
-        maxItems: maxLinks,
-        items: {
-          type: "object",
-          properties: {
-            url: text(urlLength),
-            imageUrl: {
-              ...text(urlLength),
-              description:
-                "Optional direct public HTTPS .jpg or .jpeg from the user or source, without query or fragment. Never guess. Only the user can load it.",
-            },
-            title: text(titleLength),
-            description: text(descriptionLength),
-          },
-          required: [
-            "url",
-            "title",
-            "description",
-          ],
-          additionalProperties: false,
-        },
+      url: textSchema(urlLength),
+      imageUrl: {
+        ...textSchema(urlLength),
+        description:
+          "Optional direct public HTTPS .jpg or .jpeg from the user or source, without query or fragment. Never guess. Only the user can load it.",
       },
+      title: textSchema(titleLength),
+      description: textSchema(descriptionLength),
     },
+    required: [
+      "url",
+      "title",
+      "description",
+    ],
     additionalProperties: false,
   },
-  replay: "safe",
-  prepareArguments(value) {
-    const reply = richReply(value);
-    if (!reply)
-      throw new Error(
-        "Use distinct, short options or public HTTPS links with titles and descriptions.",
-      );
-    return reply;
-  },
-  async execute(reply: RichReply) {
-    return {
-      output: [
-        {
-          type: "text",
-          text: "Ready. Answer in text now.",
-        },
-      ],
-      details: reply,
-    };
-  },
-});
-
-export const richReplies = defineExtension({
-  name: "rich-replies",
-  tools: [
-    richReplyTool,
-  ],
-});
+};

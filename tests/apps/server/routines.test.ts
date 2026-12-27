@@ -1082,6 +1082,36 @@ test("a run cannot manage routines or send direct updates, but still sees the sa
   expect(call(-1).messages.at(-1).content).toContain("direct requests");
 });
 
+test("a run can finish with cards as its one message", async () => {
+  const key = await create();
+  const due = await enable(key);
+  const links = [
+    {
+      url: "https://example.org/news",
+      title: "Morning news",
+      description: "The main story.",
+    },
+  ];
+  responses.push(
+    tool("send_message", {
+      text: "Here is the news",
+      links,
+      final: true,
+    }),
+  );
+  await restart(due + 1);
+  await status(key, "done");
+  expect(calls).toHaveLength(1);
+  const { messages } = await (await request(chat)).json();
+  expect(messages.at(-1)).toMatchObject({
+    text: "Here is the news",
+    rich: {
+      links,
+    },
+  });
+  expect(messages.at(-1)).not.toHaveProperty("interim");
+});
+
 function breakClock() {
   return spyOn(Temporal.Instant, "fromEpochMilliseconds").mockImplementation(() => {
     throw new Error("Unexpected clock failure");
