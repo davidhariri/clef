@@ -1,15 +1,15 @@
 # Clef
 
-Clef runs your personal agents on your own server. The server runs on a Mac or Linux computer that the user controls. Clients connect through an authenticated JSON and Server-Sent Events API.
+Clef runs personal agents on your own computer. Message them from your Mac, iPhone, and iPad. It works with [Ollama](https://ollama.com) and [Tailscale](https://tailscale.com). See [the website](https://davidhariri.github.io/clef/) for pictures.
 
-> [!WARNING]
-> Clef is under active development and is not ready for use. APIs, storage formats, and setup may change without notice.
+> [!NOTE]
+> Clef is an early beta. APIs, storage formats, and setup may change without notice.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the system design.
 
 ## Run on a Mac without setup
 
-The Mac app includes the server. Open Clef, choose **On this Mac**, then sign in with ChatGPT or pick an Ollama model. You need a Mac with Apple silicon and macOS 26 or later.
+The Mac app includes the server. [Download it](https://github.com/davidhariri/clef/releases), open Clef, choose **On this Mac**, then sign in with ChatGPT or pick an Ollama model. You need a Mac with Apple silicon and macOS 26 or later.
 
 > [!WARNING]
 > Your agents can use your files and run commands as you. To keep them in a box, [run the server with Docker](#run-with-docker) instead.
@@ -65,11 +65,13 @@ The image gives your agents `git`, `gh`, `curl`, Python with `pip`, `jq`, `rg`, 
 
 ## Connect an iPhone, iPad, or Mac
 
-If you have a TestFlight invitation, install the official app. Otherwise, build Clef from `apps/apple/Clef.xcodeproj` in Xcode. For a custom build, select the same signing team for both targets. Choose a unique bundle ID for Clef and append `.previews` to that ID for the Previews extension. To send notifications from a custom build, [configure your own relay](#push-relay-on-railway). Run Clef on iOS 18, iPadOS 18, or macOS 26 or later. In Xcode, choose **My Mac** as the destination to build the Mac app. Run `bun install` first, because the build includes the server. Use Xcode 27.1 or later for fold-aware layout on iPhone Duo.
+Install the iPhone and iPad beta from [TestFlight](https://testflight.apple.com/join/zVyJ1vk5). To make your own version, build Clef from `apps/apple/Clef.xcodeproj` in Xcode. For a custom build, select the same signing team for both targets. Choose a unique bundle ID for Clef and append `.previews` to that ID for the Previews extension. To send notifications from a custom build, [configure your own relay](#push-relay-on-railway). Run Clef on iOS 18, iPadOS 18, or macOS 26 or later. In Xcode, choose **My Mac** as the destination to build the Mac app. Run `bun install` first, because the build includes the server. Use Xcode 27.1 or later for fold-aware layout on iPhone Duo.
 
 Use a trusted HTTPS address that your device can reach. For example, with both devices on the same Tailscale network, run `tailscale serve --bg --https=8443 http://127.0.0.1:8787` on the server. Enter the resulting HTTPS address and the server's `CLEF_TOKEN` in Clef.
 
-Alternatively, generate a QR code offline with this JSON format. Tap **Scan QR Code**, check the address, then tap **Connect**. Anyone who can read the code has the token. Never use an online QR generator or share the code.
+If the server runs in the Mac app, use this shorter way. Install [Tailscale](https://tailscale.com/download) on both devices and sign in to the same account. On the Mac, open **Settings → Server** and click **Connect…**. On the iPhone or iPad, tap **Scan QR Code**. To undo this, open the same page and click **Stop Sharing**.
+
+For a server without the app, generate a QR code offline with this JSON format. Tap **Scan QR Code**, check the address, then tap **Connect**. Anyone who can read the code has the token. Never use an online QR generator or share the code.
 
 ```json
 { "server": "https://clef.example.com", "token": "replace-with-your-private-access-token" }

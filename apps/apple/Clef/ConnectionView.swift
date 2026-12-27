@@ -43,6 +43,16 @@ struct ConnectionView: View {
             } footer: {
                 if let error { Text(error).foregroundStyle(.red) }
             }
+
+            #if os(iOS)
+            if server == nil {
+                Section {
+                    Link("Get Clef for Mac", destination: website)
+                } footer: {
+                    Text("Your agents run on your own computer. Set up Clef there first, then connect this device to it.")
+                }
+            }
+            #endif
         }
         .disabled(checking)
         .navigationTitle(server == nil ? "Connect to Clef" : "Change Server or Token")
@@ -65,6 +75,8 @@ struct ConnectionView: View {
     }
 
     #if os(iOS)
+    private var website: URL { URL(string: "https://davidhariri.github.io/clef/")! }
+
     private func readCode(_ value: String?) {
         guard let value else {
             error = "Check camera access in Settings or enter your server details manually."

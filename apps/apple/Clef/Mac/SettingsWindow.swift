@@ -48,10 +48,18 @@ private struct ServerSettings: View {
     let server: Server
     let connection: Connection
     @State private var changing = false
+    @State private var pairing = false
 
     var body: some View {
         Group {
             if LocalServer.manages(connection) {
+                Section {
+                    LabeledContent("iPhone and iPad") {
+                        Button("Connect…") { pairing = true }.disabled(!server.reachable)
+                    }
+                } footer: {
+                    Text("Use your agents from your other devices with Tailscale.")
+                }
                 LocalServerControls(server: server)
                 Section {
                     LabeledContent("Use a different server") {
@@ -62,6 +70,7 @@ private struct ServerSettings: View {
                 remote
             }
         }
+        .sheet(isPresented: $pairing) { PhonePairing(connection: connection) }
         .sheet(isPresented: $changing) {
             SetupView(current: connection, cancel: { changing = false }, connected: change)
         }

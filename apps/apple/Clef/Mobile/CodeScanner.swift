@@ -14,7 +14,7 @@ struct ScanCode: View {
                     scanning = true
                 }
             } footer: {
-                Text("Scan the code on your server computer to fill in both fields. If you use Tailscale, connect to it first.")
+                Text("In Clef on your Mac, open Settings → Server, click Connect…, and scan the code. Connect to Tailscale on this device first.")
             }
             .sheet(isPresented: $scanning) {
                 NavigationStack {

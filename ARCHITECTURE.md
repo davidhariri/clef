@@ -59,6 +59,7 @@ clef/
     server/       TypeScript server and local configuration
     apple/        SwiftUI app for iPhone, iPad, and Mac
     push-relay/   Small public APNs relay
+    site/         Public website, published with GitHub Pages
 ```
 
 Do not add a monorepo framework. Use Bun workspaces for TypeScript. Keep the Xcode project beside them.
@@ -139,6 +140,8 @@ The app bundle contains the packed server and a pinned Bun runtime. The build si
 The app registers a launch agent with `SMAppService`. macOS shows it in Login Items & Extensions. The launch agent starts the app executable with `--serve`. This process reads the client token and the provider key from Keychain. Then it replaces itself with the server. The app creates these keys during setup. They stay on the device and do not sync. The settings show a control to copy them, so that the user can move the data directory to a different computer.
 
 Quit closes only the app. The server continues to run. **Quit and Stop Agents** in the app menu and in the Dock menu also stops the server. If the user turns off **Keep agents working when Clef is closed**, Quit stops the server too. The app registers the launch agent again after an app update.
+
+The Mac app can connect an iPhone or iPad. When the user approves, it tells Tailscale to share the included server at a private HTTPS address. It uses the first free port from 8443 to 8460 and does not change other shared addresses. Then it shows a QR code with the address and the token. **Stop Sharing** removes only the address of the included server.
 
 The included server uses the data directory `~/.config/clef`. A server without the app uses the same directory. During setup, the app writes `CLEF_PORT` and `CLEF_MODEL` to `config.env`.
 
