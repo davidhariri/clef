@@ -28,6 +28,7 @@ struct MessagePicture: View {
     @State private var playback = PicturePlayback()
     @State private var presenting = false
     @State private var visible = false
+    @State private var failed = false
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
@@ -38,17 +39,22 @@ struct MessagePicture: View {
             Color(.secondarySystemFill)
                 .aspectRatio(picture.shape, contentMode: .fit)
                 .overlay {
-                    if presenting {
-                        PhotoPresentation(thumbnail: still, radius: 20, playback: playback, load: load) { presenting = false }
-                    } else if let still {
-                        Image(uiImage: still)
-                            .resizable()
-                            .scaledToFill()
-                    } else {
-                        Image(systemName: "photo")
-                            .font(.title2)
-                            .foregroundStyle(.secondary)
+                    ZStack {
+                        if presenting {
+                            PhotoPresentation(thumbnail: still, radius: 20, playback: playback, load: load) { presenting = false }
+                        } else if let still {
+                            Image(uiImage: still)
+                                .resizable()
+                                .scaledToFill()
+                        } else if failed {
+                            Image(systemName: "photo")
+                                .font(.title2)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            PictureShimmer(active: visible && api != nil)
+                        }
                     }
+                    .animation(.easeOut(duration: 0.25), value: still == nil)
                 }
                 .clipShape(shape)
                 .overlay(shape.strokeBorder(.primary.opacity(0.06)))
@@ -57,11 +63,17 @@ struct MessagePicture: View {
         .buttonStyle(AttachmentPress())
         .frame(maxWidth: picture.displayWidth)
         .accessibilityLabel(["Picture", picture.url?.host()].compactMap { $0 }.joined(separator: " from "))
+        .accessibilityValue(still == nil ? (failed ? "Couldn’t load" : "Loading") : "")
         .accessibilityHint("Opens full screen")
         .onScrollVisibilityChange(threshold: 0.05) { visible = $0 }
         .task(id: visible && api != nil && !presenting) {
             guard visible, api != nil, !presenting, self.file == nil else { return }
-            _ = try? await load()
+            failed = false
+            do {
+                _ = try await load()
+            } catch {
+                if !Task.isCancelled { failed = true }
+            }
         }
         .task(id: visible && !presenting && playsAnimatedImages && self.file != nil) {
             guard visible, !presenting, playsAnimatedImages, let file = self.file else { return }

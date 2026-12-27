@@ -38,13 +38,15 @@ struct Snapshot: Decodable, Equatable, Sendable {
         var secretRequest: SecretRequest? = nil
         var error: String? = nil
         var agent: AgentReference? = nil
+        var setting: String? = nil
         var mentions: [AgentReference]? = nil
 
         var isFinalReply: Bool { role == "assistant" && interim != true }
         var isChat: Bool { role == "user" || role == "assistant" }
         var isRoutine: Bool { role == "routine" }
+        var isSetting: Bool { role == "setting" }
         var isIncoming: Bool { isChat || role == "fromAgent" }
-        var isAlwaysShown: Bool { isIncoming || isRoutine || role == "toAgent" }
+        var isAlwaysShown: Bool { isIncoming || isRoutine || isSetting || role == "toAgent" }
 
         func userText(_ foreground: Color) -> AttributedString {
             var content = AttributedString(text)

@@ -186,7 +186,11 @@ private struct ReplyPhoto: View {
             }
             .frame(maxWidth: .infinity)
             .fixedSize(horizontal: false, vertical: true)
-            .background { Rectangle().fill(Color(.tertiarySystemFill)) }
+            .background {
+                Color(.tertiarySystemFill)
+                    .overlay { PictureShimmer(active: loading != nil && visible) }
+                    .clipped()
+            }
             .overlay {
                 if let photo, let thumbnail = photo.thumbnail {
                     if presenting {
@@ -219,8 +223,7 @@ private struct ReplyPhoto: View {
         VStack(spacing: 6) {
             ZStack {
                 Image(systemName: "photo").font(.title2)
-                    .opacity(failure == nil && loading == nil ? 1 : 0)
-                if loading != nil { ProgressView() }
+                    .opacity(failure == nil ? 1 : 0)
                 if let failure { Text(failure).font(.footnote) }
             }
             Text(action).font(.subheadline.weight(.semibold)).foregroundStyle(.tint)

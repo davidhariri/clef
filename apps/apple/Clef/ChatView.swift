@@ -421,6 +421,8 @@ struct ChatView: View {
                         .transition(message.id == openingReply ? .replyExpansion(toEdge: message.rich?.links.isEmpty == false) : .identity)
                 } else if message.isRoutine {
                     RoutineLabel(name: message.text)
+                } else if message.isSetting {
+                    SettingChange(message: message) { agentSettings = current }
                 } else if let sent = message.agent {
                     let agent = summaries.first { $0.id == sent.id }
                     let reference = currentName(sent)

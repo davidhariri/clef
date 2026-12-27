@@ -220,9 +220,9 @@ export async function openCatalog(
     };
   }
 
-  async function setTint(tx: Tx, id: ConversationId, previous: number | null, tint: number | null) {
+  async function setTint(tx: Tx, id: ConversationId, tint: number | null) {
     const chat = (await tx.doc(catalog)).chats.find((item) => item.id === id);
-    if (!chat || (chat.tint ?? null) !== previous) return false;
+    if (!chat) return false;
 
     chat.tint = tint;
     return true;

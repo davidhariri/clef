@@ -139,16 +139,32 @@ export function instructionFiles(directory: string) {
     }
   }
 
-  async function append(id: number, line: string, revision: string, signal?: AbortSignal) {
+  async function append(id: number, line: string, signal?: AbortSignal) {
     const current = read(id);
-    if (current.revision !== revision) throw invalidFile();
-    if (current.text.split(/\r?\n/).includes(line)) return;
+    if (current.text.split(/\r?\n/).includes(line)) return false;
 
     const separator = current.text && !current.text.endsWith("\n") ? "\n" : "";
-    const text = `${current.text}${separator}${line}`;
-    if (Buffer.byteLength(text) > maximumBytes || /[\uD800-\uDFFF]/u.test(text))
-      throw invalidFile();
+    await change(id, `${current.text}${separator}${line}`, current, signal);
+    return true;
+  }
 
+  async function removeLine(id: number, line: string, signal?: AbortSignal) {
+    const current = read(id);
+    const lines = current.text.split("\n");
+    const index = lines.findIndex((item) => item.trim() === line);
+    if (index < 0) return false;
+
+    await change(id, lines.toSpliced(index, 1).join("\n"), current, signal);
+    return true;
+  }
+
+  async function change(
+    id: number,
+    text: string,
+    current: ReturnType<typeof read>,
+    signal?: AbortSignal,
+  ) {
+    if (Buffer.byteLength(text) > maximumBytes) throw invalidFile();
     await replace(id, text, current, signal);
   }
 
@@ -191,6 +207,7 @@ export function instructionFiles(directory: string) {
     read,
     set,
     append,
+    removeLine,
   };
 }
 

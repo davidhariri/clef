@@ -143,7 +143,7 @@ Tap the agent’s name, open **Custom instructions**, enter guidance, then tap *
 
 Clef creates an empty `agents/<id>/AGENTS.md` for each agent. Renaming the agent does not move this file. Clef saves the text there, under the server’s config directory (normally `~/.config/clef/` or `/data` in Docker), not in iCloud. It reads the file again for each request, so edits on the server do not require a restart. Use up to 8,192 bytes of UTF-8 text. The selected model receives these instructions. Do not include secrets. Local tools have the server user’s filesystem access, so the file is not a security boundary.
 
-You can also send a separate message such as `Remember: Use metric units.`, `Set your tint to #336699`, or `Set your thinking to medium`. The agent can append one instruction or apply one supported setting to itself. These messages stay in chat. Use Settings for private edits.
+You can also ask in your own words, such as “keep answers short from now on”, “forget that”, “make yourself green”, or “think harder”. The agent changes its own instructions, color, or thinking level, and a small line in the chat shows what changed. Tap the line to open Agent Settings. These messages stay in chat. Use Settings for private edits.
 
 ### Routines
 
@@ -230,3 +230,4 @@ Every request requires `Authorization: Bearer <token>`. Check the server with `G
 17. When settings include `imageModel`, `POST /v1/conversations/:id/images` accepts a UUID `Idempotency-Key`, `prompt`, `model` equal to that ID, and `confirmCost: true`. The response is one JPEG.
 18. To load a saved link card’s photo, show the host from `imageUrl` and wait for a tap. Send `POST /v1/conversations/:id/messages/:entryId/photos/:index` with that host in `X-Clef-Photo-Host`, the zero-based link index, and no body. Internet access must be on.
 19. When a message includes `picture`, get its bytes from `GET /v1/conversations/:id/messages/:entryId/picture`. The `picture` object has the media `type`, `width`, `height`, and `source` address. This works when Internet access is off.
+20. In a snapshot, a `setting` row shows a change that the agent made to itself. `setting` is `color`, `thinking`, `remember`, or `forget`, and `text` is the new value.

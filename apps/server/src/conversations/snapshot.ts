@@ -16,6 +16,11 @@ import {
   ToolResultEntry,
   UserEntry,
 } from "@earendil-works/pi-durable";
+import {
+  changedSetting,
+  type SettingChange,
+  updateSettingsName,
+} from "../custom-instructions/index.ts";
 import { type Attachment, fileList } from "./attachments.ts";
 import type { Chat } from "./catalog.ts";
 import { mentionedAgents } from "./mentions.ts";
@@ -92,6 +97,10 @@ export type ConversationMessage = {
   | {
       role: "fromAgent" | "toAgent";
       agent: AgentReference;
+    }
+  | {
+      role: "setting";
+      setting: SettingChange["setting"];
     }
   | {
       role: "thinking";
@@ -351,6 +360,7 @@ function appendResult(
     return;
   }
   if (message.toolName === messageAgentName) appendContact(rows, id, message);
+  if (message.toolName === updateSettingsName) appendSetting(rows, id, message);
   if (nerd) appendToolActivity(rows, id, message, calls);
 }
 
@@ -366,6 +376,19 @@ function appendContact(rows: ConversationMessage[], id: string, message: ToolRes
     state: "complete",
     agent,
     text: "",
+  });
+}
+
+function appendSetting(rows: ConversationMessage[], id: string, message: ToolResultMessage) {
+  const change = message.isError ? undefined : changedSetting(message.details);
+  if (!change) return;
+
+  rows.push({
+    id: `${id}:setting`,
+    role: "setting",
+    state: "complete",
+    setting: change.setting,
+    text: change.value,
   });
 }
 

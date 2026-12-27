@@ -26,6 +26,7 @@ import { openWeb, type WebAccess, webExtension } from "../web/index.ts";
 import { agentMessaging } from "./agent-messages.ts";
 import { fileBytes, type fileContent } from "./attachments.ts";
 import { type Catalog, type ConversationSummary, openCatalog } from "./catalog.ts";
+import { directInput } from "./direct-input.ts";
 import { helperOwner } from "./helper-state.ts";
 import { installHelpers } from "./helpers.ts";
 import { installImageGeneration } from "./image-generation.ts";
@@ -153,9 +154,11 @@ export async function openConversations(options: ConversationOptions): Promise<C
     },
   );
   const mutate = conversationMutations();
-  installCustomInstructions(registry, files, catalog, (message) => {
-    if (Array.isArray(message.content) && message.content.length === 2) return messageText(message);
-    return undefined;
+  installCustomInstructions(registry, files, catalog, {
+    async isDirect(api, context) {
+      return (await directInput(api, storage, api.conversationId, context)) !== undefined;
+    },
+    isPlain: ({ content }) => Array.isArray(content) && content.length === 2,
   });
   if (options.providers.credentials) {
     registry.install(temporaryChatGPTSessionHeaders((id) => catalog.find(id)?.cacheSessionId));

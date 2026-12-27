@@ -585,7 +585,7 @@ test("a helper cannot start helpers, message the user, ask for secrets or change
     "send_message",
     "save_routine",
     "control_routine",
-    "configure_self",
+    "update_settings",
     "message_agent",
   ];
   helpers.set(task, [
