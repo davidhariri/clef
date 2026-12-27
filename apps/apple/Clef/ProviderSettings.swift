@@ -1,4 +1,3 @@
-import SafariServices
 import SwiftUI
 
 struct ProviderSettings: View {
@@ -9,7 +8,12 @@ struct ProviderSettings: View {
     let connection: Connection
     @State private var provider: OpenAIProvider?
     @State private var action: Action? = .load
+    #if os(macOS)
+    @State private var cancelSignIn: (() -> Void)?
+    @Environment(\.openURL) private var openURL
+    #else
     @State private var browser: SignInBrowser?
+    #endif
     @State private var confirmDisconnect = false
     @State private var message: String?
     @State private var unsupported = false
@@ -34,7 +38,7 @@ struct ProviderSettings: View {
                     if provider?.status == .disconnected || provider?.status == .connected {
                         Text("Anyone connected to this server can use your ChatGPT plan or disconnect it.")
                         if provider?.status == .connected {
-                            Text("Tap an agent’s name in chat to choose an OpenAI model.")
+                            Text("Open an agent’s settings to choose an OpenAI model.")
                         } else {
                             Text("Signing in won’t change any agent’s model.")
                         }
@@ -42,20 +46,34 @@ struct ProviderSettings: View {
                 }
             }
             .disabled(action != nil)
+
+            #if os(macOS)
+            if let cancelSignIn {
+                Section {
+                    LabeledContent("Finish signing in with your browser") {
+                        Button("Cancel", action: cancelSignIn)
+                    }
+                }
+            }
+            #endif
         }
         .navigationTitle("Providers")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
         .alert("Disconnect ChatGPT?", isPresented: $confirmDisconnect) {
             Button("Cancel", role: .cancel) {}
             Button("Disconnect", role: .destructive) { action = .disconnect }
         } message: {
             Text("This disconnects ChatGPT for everyone on this server. All agents using your plan will need a new model.")
         }
+        #if os(macOS)
+        .onDisappear { cancelSignIn?() }
+        #else
         .sheet(item: $browser) { browser in
             browser
                 .presentationCompactAdaptation(.sheet)
                 .onDisappear(perform: browser.cancel)
         }
+        #endif
         .task(id: action) {
             if let action { await perform(action) }
         }
@@ -119,26 +137,26 @@ struct ProviderSettings: View {
 
     private func signIn() async throws -> OpenAICallback {
         let signIn = OpenAISignIn()
-        defer { browser = nil }
+        defer { endSignIn() }
 
         return try await signIn.authorize { port in
             try await ChatAPI.openAISignIn(connection, port: port)
         } open: { url in
+            #if os(macOS)
+            cancelSignIn = signIn.cancel
+            openURL(url)
+            #else
             browser = SignInBrowser(url: url, cancel: signIn.cancel)
+            #endif
         }
     }
-}
 
-private struct SignInBrowser: UIViewControllerRepresentable, Identifiable {
-    let id = UUID()
-    let url: URL
-    let cancel: () -> Void
-
-    func makeUIViewController(context: Context) -> SFSafariViewController {
-        let browser = SFSafariViewController(url: url)
-        browser.dismissButtonStyle = .cancel
-        return browser
+    private func endSignIn() {
+        #if os(macOS)
+        cancelSignIn = nil
+        NSApp.activate()
+        #else
+        browser = nil
+        #endif
     }
-
-    func updateUIViewController(_ browser: SFSafariViewController, context: Context) {}
 }

@@ -1,3 +1,4 @@
+#if os(iOS)
 import CryptoKit
 import DeviceCheck
 import Foundation
@@ -94,3 +95,4 @@ actor PushRelay {
         return try JSONDecoder().decode(type, from: data)
     }
 }
+#endif

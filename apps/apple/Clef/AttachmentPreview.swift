@@ -41,7 +41,7 @@ struct PendingAttachments: View {
                 .foregroundStyle(.white, .black.opacity(0.8))
                 .background(.white, in: Circle())
                 .padding(3)
-                .frame(width: 44, height: 44, alignment: .topTrailing)
+                .frame(width: targetSize, height: targetSize, alignment: .topTrailing)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -99,9 +99,8 @@ private struct AttachmentTile: View {
     var compact = false
     let local: @MainActor () -> MessageAttachment?
     var load: (@MainActor () async throws -> MessageAttachment)? = nil
-    @State private var showPhoto = false
-    @State private var showDocument = false
-    @State private var thumbnail: UIImage?
+    @State private var presenting = false
+    @State private var thumbnail: CGImage?
     @State private var visible = false
 
     var body: some View {
@@ -109,27 +108,20 @@ private struct AttachmentTile: View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
 
         Button {
-            if info.isImage { showPhoto = true } else { showDocument = true }
+            presenting = true
         } label: {
             ZStack {
                 Color(.secondarySystemFill)
-                if showPhoto {
+                #if os(iOS)
+                if presenting, info.isImage {
                     PhotoPresentation(thumbnail: local()?.thumbnail ?? thumbnail, radius: radius,
-                                      load: file) { showPhoto = false }
-                } else if let image = local()?.thumbnail ?? thumbnail {
-                    GeometryReader { geometry in
-                        Image(uiImage: image)
-                            .resizable()
-                            .scaledToFill()
-                            .frame(width: geometry.size.width, height: geometry.size.height)
-                    }
-                } else if info.isImage {
-                    Image(systemName: "photo")
-                        .font(.title2)
-                        .foregroundStyle(.secondary)
+                                      load: file) { presenting = false }
                 } else {
-                    label
+                    content
                 }
+                #else
+                content
+                #endif
             }
             .clipShape(shape)
             .overlay(shape.strokeBorder(.primary.opacity(0.06)))
@@ -138,8 +130,8 @@ private struct AttachmentTile: View {
         .buttonStyle(AttachmentPress())
         .accessibilityLabel("Preview \(info.name), \(size)")
         .onScrollVisibilityChange(threshold: 0.1) { visible = $0 }
-        .task(id: visible && connected && !showPhoto) {
-            guard visible, connected, !showPhoto, info.isImage, local() == nil, thumbnail == nil, let load else { return }
+        .task(id: visible && connected && !presenting) {
+            guard visible, connected, !presenting, info.isImage, local() == nil, thumbnail == nil, let load else { return }
             do {
                 try await Task.sleep(for: .milliseconds(180))
                 thumbnail = try await load().thumbnail
@@ -147,9 +139,31 @@ private struct AttachmentTile: View {
                 return
             }
         }
-        .onDisappear { if !showPhoto { thumbnail = nil } }
-        .sheet(isPresented: $showDocument) {
+        .onDisappear { if !presenting { thumbnail = nil } }
+        #if os(iOS)
+        .sheet(isPresented: Binding { presenting && !info.isImage } set: { presenting = $0 }) {
             DocumentPreview(name: info.name, load: file)
+        }
+        #else
+        .modifier(QuickLookPresentation(presenting: $presenting, load: file))
+        #endif
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if let image = local()?.thumbnail ?? thumbnail {
+            GeometryReader { geometry in
+                Image(decorative: image, scale: 1)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: geometry.size.width, height: geometry.size.height)
+            }
+        } else if info.isImage {
+            Image(systemName: "photo")
+                .font(.title2)
+                .foregroundStyle(.secondary)
+        } else {
+            label
         }
     }
 
@@ -193,53 +207,5 @@ private struct AttachmentTile: View {
 struct AttachmentPress: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.brightness(configuration.isPressed ? -0.06 : 0)
-    }
-}
-
-private struct DocumentPreview: View {
-    let name: String
-    let load: @MainActor () async throws -> MessageAttachment
-    @Environment(\.dismiss) private var dismiss
-    @State private var text: String?
-    @State private var failed = false
-    @State private var attempt = 0
-
-    var body: some View {
-        NavigationStack {
-            Group {
-                if let text {
-                    ScrollView {
-                        Text(verbatim: text)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .textSelection(.enabled)
-                            .padding()
-                    }
-                } else if failed {
-                    ContentUnavailableView {
-                        Label("Couldn’t open attachment", systemImage: "doc.badge.ellipsis")
-                    } actions: {
-                        Button("Try Again") { attempt += 1 }
-                    }
-                } else {
-                    ProgressView("Opening attachment…")
-                }
-            }
-            .navigationTitle(name)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
-            .task(id: attempt) {
-                failed = false
-                do {
-                    let file = try await load()
-                    text = String(decoding: file.data, as: UTF8.self)
-                } catch {
-                    if !Task.isCancelled { failed = true }
-                }
-            }
-        }
     }
 }

@@ -1,3 +1,4 @@
+#if os(iOS)
 import CryptoKit
 import Foundation
 import Security
@@ -47,3 +48,4 @@ enum PreviewKey {
         return key
     }
 }
+#endif

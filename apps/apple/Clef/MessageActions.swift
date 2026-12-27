@@ -2,6 +2,16 @@ import SwiftUI
 
 private enum Reactions {
     static let quick = ["👍", "👎", "❤️", "😂", "🎉"]
+
+    #if os(macOS)
+    @MainActor static let palette = quick.map { emoji in
+        let icon = NSImage(size: CGSize(width: 22, height: 22), flipped: false) { _ in
+            (emoji as NSString).draw(at: .zero, withAttributes: [.font: NSFont.systemFont(ofSize: 17)])
+            return true
+        }
+        return (emoji: emoji, icon: Image(nsImage: icon).renderingMode(.original))
+    }
+    #else
     private static let more = Array("😮😢😍🔥👏🙏🥹🤣😭🤔😅😬🙂🙃😎🤯🥳😡💯✅👀🚀💪🤝🫡🤩😊😴🤷👌").map(String.init)
 
     @MainActor static let palette = (quick + more).map { emoji in
@@ -10,6 +20,7 @@ private enum Reactions {
         }
         return (emoji: emoji, icon: Image(uiImage: icon).renderingMode(.original))
     }
+    #endif
 
     static func label(_ emoji: String, selected: String?) -> String {
         selected == emoji ? "Remove \(emoji) reaction" : "React with \(emoji)"
@@ -24,23 +35,14 @@ struct MessageActions: ViewModifier {
     let pending: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.layoutDirection) private var direction
-    @State private var distance: CGFloat = 0
     @State private var reacting = false
     @State private var failed = false
-
-    private let threshold: CGFloat = 64
 
     private var outgoing: Bool { message.role == "user" }
     private var canReact: Bool { api != nil && !pending && !reacting }
 
-    private var offset: CGFloat {
-        guard distance > threshold else { return distance }
-        let excess = distance - threshold
-        return threshold + 28 * excess / (28 + excess)
-    }
-
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: bubbleRadius, style: .continuous)
 
         content
             .overlay {
@@ -66,37 +68,25 @@ struct MessageActions: ViewModifier {
                     badge(reaction)
                         .transition(reactionTransition)
                         .frame(width: 0, alignment: outgoing ? .trailing : .leading)
-                        .offset(x: outgoing == (direction == .leftToRight) ? 16 : -16, y: -14)
+                        .offset(x: outgoing == (direction == .leftToRight) ? reactionOffset.width : -reactionOffset.width,
+                                y: reactionOffset.height)
                 }
                 if reacting {
                     DelayedProgress(size: .mini, delay: .milliseconds(250))
                         .accessibilityLabel("Updating reaction")
-                        .frame(width: 44, height: 44, alignment: .bottom)
+                        .frame(width: targetSize, height: targetSize, alignment: .bottom)
                         .frame(width: 0, alignment: outgoing ? .trailing : .leading)
                         .allowsHitTesting(false)
                 }
             }
+            #if os(iOS)
             .contentShape(.contextMenuPreview, LiftedBubble(badge: message.reaction == nil ? nil : outgoing ? .leading : .trailing))
+            #endif
             .contextMenu { menu }
             .menuOrder(.fixed)
-            .offset(x: offset)
-            .background(alignment: .leading) {
-                if distance > 0 {
-                    Image(systemName: "arrowshape.turn.up.left.fill")
-                        .foregroundStyle(distance >= threshold ? Color.accentColor : .secondary)
-                        .frame(width: 36, height: 36)
-                        .background(.quaternary, in: Circle())
-                        .scaleEffect(reduceMotion ? 1 : min(1, distance / threshold))
-                        .offset(x: outgoing && message.reaction != nil ? -44 : 0)
-                        .opacity(min(1, distance / threshold))
-                        .accessibilityHidden(true)
-                }
-            }
-            .gesture(ReplyPan(change: { distance = $0 }, finish: { commit in
-                withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { distance = 0 }
-                if commit { reply() }
-            }, threshold: threshold, enabled: !pending))
-            .sensoryFeedback(.impact(weight: .medium), trigger: distance >= threshold) { _, ready in ready }
+            #if os(iOS)
+            .modifier(SwipeToReply(shift: outgoing && message.reaction != nil ? -targetSize : 0, enabled: !pending, reply: reply))
+            #endif
             .alert("Couldn’t update reaction", isPresented: $failed) {
                 Button("OK", role: .cancel) {}
             }
@@ -105,13 +95,13 @@ struct MessageActions: ViewModifier {
     private func badge(_ reaction: String) -> some View {
         Button { react(nil) } label: {
             Text(verbatim: reaction)
-                .font(.system(size: 17))
+                .font(.system(size: reactionSymbol))
                 .contentTransition(.identity)
-                .frame(width: 30, height: 30)
-                .background(Color(.secondarySystemBackground), in: Circle())
+                .frame(width: reactionSize, height: reactionSize)
+                .background(Color.incomingBubble, in: Circle())
                 .padding(2.5)
-                .background(Color(.systemBackground), in: Circle())
-                .frame(width: 44, height: 44)
+                .background(Color.surface, in: Circle())
+                .frame(width: targetSize, height: targetSize)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -149,7 +139,7 @@ struct MessageActions: ViewModifier {
     }
 
     private func copy() {
-        UIPasteboard.general.string = message.text
+        Clipboard.copy(message.text)
     }
 
     private func reply() {
@@ -163,63 +153,12 @@ struct MessageActions: ViewModifier {
             defer { reacting = false }
             do {
                 try await api.react(reaction, to: message.id)
+                #if os(iOS)
                 UISelectionFeedbackGenerator().selectionChanged()
+                #endif
             } catch {
                 failed = true
             }
-        }
-    }
-}
-
-private struct LiftedBubble: Shape {
-    let badge: HorizontalEdge?
-
-    var layoutDirectionBehavior: LayoutDirectionBehavior { .mirrors }
-
-    func path(in rect: CGRect) -> Path {
-        let bubble = RoundedRectangle(cornerRadius: 20, style: .continuous).path(in: rect)
-        guard let badge else { return bubble }
-
-        let center = badge == .leading ? rect.minX - 6 : rect.maxX + 6
-        return bubble.union(Path(ellipseIn: CGRect(x: center - 17.5, y: rect.minY - 9.5, width: 35, height: 35)))
-    }
-}
-
-private struct ReplyPan: UIGestureRecognizerRepresentable {
-    let change: (CGFloat) -> Void
-    let finish: (Bool) -> Void
-    let threshold: CGFloat
-    let enabled: Bool
-
-    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
-
-    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
-        let pan = UIPanGestureRecognizer()
-        pan.isEnabled = enabled
-        pan.maximumNumberOfTouches = 1
-        pan.delegate = context.coordinator
-        return pan
-    }
-
-    func updateUIGestureRecognizer(_ recognizer: UIPanGestureRecognizer, context: Context) {
-        recognizer.isEnabled = enabled
-    }
-
-    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
-        let distance = max(0, recognizer.translation(in: nil).x)
-        switch recognizer.state {
-        case .began, .changed: change(distance)
-        case .ended: finish(distance >= threshold)
-        default: finish(false)
-        }
-    }
-
-    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-            guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
-            let velocity = pan.velocity(in: nil)
-            let start = pan.location(in: nil).x - pan.translation(in: nil).x
-            return start > 24 && velocity.x > abs(velocity.y) * 1.5
         }
     }
 }

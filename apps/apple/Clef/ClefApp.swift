@@ -3,32 +3,33 @@ import SwiftUI
 @main
 struct ClefApp: App {
     @Environment(\.scenePhase) private var phase
-    @UIApplicationDelegateAdaptor(PushDelegate.self) private var delegate
-    @State private var connection = Connection.saved()
-    @State private var connectionID = UUID()
-    @AppStorage(Connection.pauseKey) private var paused = false
+    #if os(macOS)
+    @NSApplicationDelegateAdaptor(NotificationDelegate.self) private var delegate
+    #else
+    @UIApplicationDelegateAdaptor(NotificationDelegate.self) private var delegate
+    #endif
+    @State private var server: Server
 
-    var body: some Scene {
-        WindowGroup {
-            if let connection {
-                ChatView(connection: connection, paused: $paused, connected: connect)
-                    .id(connectionID)
-            } else {
-                NavigationStack { ConnectionView(connected: connect) }
-            }
-        }
-        .onChange(of: phase, initial: true) {
-            if phase == .active { Preferences.shared.refresh() }
-        }
+    init() {
+        let server = Server()
+        _server = State(initialValue: server)
+        #if os(macOS)
+        ReplyWatch(server: server).start()
+        #endif
     }
 
-    private func connect(_ next: Connection) {
-        if let connection, next != connection {
-            if !paused { ReplyNotifications.shared.disconnect(connection) }
-            connectionID = UUID()
-        }
+    var body: some Scene {
+        WindowGroup(id: RootView.window) { RootView(server: server) }
+            #if os(macOS)
+            .defaultSize(width: 980, height: 680)
+            .commands { ClefCommands() }
+            #endif
+            .onChange(of: phase, initial: true) {
+                if phase == .active { Preferences.shared.refresh() }
+            }
 
-        connection = next
-        paused = false
+        #if os(macOS)
+        Settings { SettingsWindow(server: server) }
+        #endif
     }
 }

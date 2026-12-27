@@ -232,7 +232,7 @@ function helperTool(harness: Harness, storage: Storage, task: HelperTask, extens
           text: `Answered ${name}. The result will arrive by itself.`,
           terminate: true,
         };
-      return `${action === "start" ? "Started" : "Sent to"} ${name}. Tell the user briefly and keep chatting. The result will arrive by itself. Do not poll or invent it.`;
+      return `${action === "start" ? "Started" : "Sent to"} ${name}. Tell the user briefly, unless you already have, and keep chatting. The result will arrive by itself. Do not poll or invent it.`;
     }
 
     const helpers = (await api.snapshot(helperState, api.conversationId, context))?.helpers ?? [];

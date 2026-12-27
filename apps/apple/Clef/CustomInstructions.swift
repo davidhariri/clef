@@ -15,6 +15,8 @@ struct CustomInstructions: View {
             Section {
                 if saved != nil {
                     TextEditor(text: $draft)
+                        .font(.body)
+                        .scrollContentBackground(.hidden)
                         .frame(minHeight: 180, maxHeight: 240)
                         .accessibilityLabel("Custom instructions for \(agentName)")
                         .privacySensitive()
@@ -33,7 +35,7 @@ struct CustomInstructions: View {
         }
         .disabled(saving)
         .navigationTitle("Custom instructions")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(saving)
         .interactiveDismissDisabled(saving || (saved != nil && draft != saved))
         .toolbar {

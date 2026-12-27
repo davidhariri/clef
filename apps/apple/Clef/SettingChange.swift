@@ -12,7 +12,7 @@ struct SettingChange: View {
             }
             .font(.footnote)
             .foregroundStyle(.secondary)
-            .frame(minHeight: 44)
+            .frame(minHeight: targetSize)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

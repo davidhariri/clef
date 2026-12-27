@@ -1,6 +1,6 @@
 import Foundation
 
-struct Connection: Codable, Equatable, Sendable {
+struct Connection: Codable, Hashable, Sendable {
     static let pauseKey = "connectionPaused"
     static var paused: Bool { UserDefaults.standard.bool(forKey: pauseKey) }
 

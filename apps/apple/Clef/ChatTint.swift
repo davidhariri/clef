@@ -52,7 +52,11 @@ struct AgentAvatar: View {
             .foregroundStyle(tint.foreground)
             .frame(width: size, height: size)
             .background {
+                #if os(macOS)
+                Circle().fill(tint.color.gradient)
+                #else
                 Color.clear.modifier(GlassCircle(tint: tint.color, interactive: false))
+                #endif
             }
             .accessibilityHidden(true)
     }

@@ -24,6 +24,14 @@ struct SecretSettings: View {
                         ForEach((groups[collection] ?? []).sorted {
                             $0.name.localizedStandardCompare($1.name) == .orderedAscending
                         }) { secret in
+                            #if os(macOS)
+                            LabeledContent {
+                                Button("Edit…") { editor = Editor(secret: secret) }
+                                    .accessibilityLabel("Edit \(secret.name)")
+                            } label: {
+                                Text(verbatim: secret.name).privacySensitive()
+                            }
+                            #else
                             Button { editor = Editor(secret: secret) } label: {
                                 HStack {
                                     Text(verbatim: secret.name).privacySensitive()
@@ -33,6 +41,7 @@ struct SecretSettings: View {
                             }
                             .tint(.primary)
                             .accessibilityHint("Replace the value or delete this secret")
+                            #endif
                         }
                     } header: {
                         Text(verbatim: collection).textCase(nil).privacySensitive()
@@ -50,7 +59,7 @@ struct SecretSettings: View {
             }
         }
         .navigationTitle("Secrets")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
         .task { await load() }
         .refreshable { await load() }
         .sheet(item: $editor) { editor in

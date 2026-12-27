@@ -1,21 +1,15 @@
+#if os(iOS)
 import SwiftUI
 
 struct SettingsView: View {
-    let connection: Connection
-    let status: String
-    let notice: ChatError?
-    let paused: Bool
-    let reconnecting: Bool
-    let toggleConnection: () -> Void
-    let connected: (Connection) -> Void
+    let server: Server
     @Environment(\.dismiss) private var dismiss
-    @Bindable private var preferences = Preferences.shared
 
     var body: some View {
         NavigationStack {
             Form {
-                server
-                if !paused {
+                if let connection = server.connection { details(connection) }
+                if let connection = server.connection, !server.paused {
                     Section {
                         NavigationLink("Providers") { ProviderSettings(connection: connection) }
                         NavigationLink("Secrets") { SecretSettings(connection: connection) }
@@ -25,16 +19,10 @@ struct SettingsView: View {
                     NotificationSettings()
                 }
 
-                Section {
-                    Toggle("Nerd Mode", isOn: $preferences.nerdMode)
-                } header: {
-                    Text("Advanced")
-                } footer: {
-                    Text("Show tool calls, results, available thinking blocks, and token and cache usage. Nerd Mode syncs with iCloud.")
-                }
+                NerdModeSetting()
             }
             .navigationTitle("Settings")
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
@@ -43,33 +31,33 @@ struct SettingsView: View {
         }
     }
 
-    private var server: some View {
+    private func details(_ connection: Connection) -> some View {
         Section {
-            LabeledContent("Status", value: status)
-            address
+            LabeledContent("Status", value: server.status)
+            address(connection)
             LabeledContent("Access token") {
                 Text("••••••••").accessibilityLabel("Saved")
             }
             NavigationLink("Change Server or Token") {
                 ConnectionView(server: connection.server) { next in
-                    connected(next)
+                    server.connect(next)
                     dismiss()
                 }
             }
-            .disabled(reconnecting)
-            if paused {
-                Button("Reconnect", action: toggleConnection)
-                    .disabled(reconnecting)
+            .disabled(server.reconnecting)
+            if server.paused {
+                Button("Reconnect", action: server.reconnect)
+                    .disabled(server.reconnecting)
             } else {
-                Button("Disconnect", action: toggleConnection)
+                Button("Disconnect", action: server.disconnect)
                     .tint(.red)
             }
         } header: {
             Text("Server")
         } footer: {
-            if let notice {
-                Text(notice.localizedDescription).foregroundStyle(.red)
-            } else if paused {
+            if let error = server.error {
+                Text(error.localizedDescription).foregroundStyle(.red)
+            } else if server.paused {
                 Text("Your address and token are saved on this device.")
             } else {
                 Text("Disconnecting affects only this device. Your address and token stay saved.")
@@ -77,7 +65,7 @@ struct SettingsView: View {
         }
     }
 
-    private var address: some View {
+    private func address(_ connection: Connection) -> some View {
         let value = Text(verbatim: connection.server.absoluteString).foregroundStyle(.secondary)
 
         return ViewThatFits(in: .horizontal) {
@@ -94,3 +82,4 @@ struct SettingsView: View {
         .accessibilityElement(children: .combine)
     }
 }
+#endif

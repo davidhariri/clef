@@ -1,7 +1,7 @@
 import CoreTransferable
+import CryptoKit
 import ImageIO
 import PDFKit
-import UIKit
 import UniformTypeIdentifiers
 
 struct AttachmentInfo: Decodable, Equatable, Sendable {
@@ -32,7 +32,7 @@ final class MessageAttachment: Identifiable, Encodable, Sendable {
     let name: String
     let type: String
     let data: Data
-    let thumbnail: UIImage?
+    let thumbnail: CGImage?
     let source: URL?
 
     var info: AttachmentInfo { AttachmentInfo(name: name, type: type, size: data.count) }
@@ -41,7 +41,7 @@ final class MessageAttachment: Identifiable, Encodable, Sendable {
         case name, type, data
     }
 
-    fileprivate init(name: String, type: String, data: Data, thumbnail: UIImage? = nil, source: URL? = nil) {
+    fileprivate init(name: String, type: String, data: Data, thumbnail: CGImage? = nil, source: URL? = nil) {
         self.name = name
         self.type = type
         self.data = data
@@ -163,34 +163,40 @@ actor AttachmentProcessor {
     }
 
     func photo(_ url: URL) throws -> MessageAttachment {
-        let data = try read(url, limit: imageFileLimit, overflow: .imageSize)
-        return try photo(decode(data, side: imageSide))
+        try photo(read(url, limit: imageFileLimit, overflow: .imageSize))
     }
 
-    func photo(_ image: UIImage) throws -> MessageAttachment {
-        let size = image.size
-        let length = max(size.width, size.height)
-        guard length > 0 else { throw AttachmentError.unreadable }
-        let scale = min(image.scale, CGFloat(imageSide) / length)
-        let bounds = CGRect(x: 0, y: 0, width: max(1, (size.width * scale).rounded()),
-                            height: max(1, (size.height * scale).rounded()))
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = true
-        format.preferredRange = .standard
-        let pixels = UIGraphicsImageRenderer(bounds: bounds, format: format).image { context in
-            UIColor.white.setFill()
-            context.fill(bounds)
-            image.draw(in: bounds)
+    func photo(_ data: Data) throws -> MessageAttachment {
+        try photo(decode(data, side: imageSide))
+    }
+
+    private func photo(_ image: CGImage) throws -> MessageAttachment {
+        let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let canvas = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
+                                     space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else {
+            throw AttachmentError.unreadable
         }
+        canvas.setFillColor(CGColor(gray: 1, alpha: 1))
+        canvas.fill(bounds)
+        canvas.draw(image, in: bounds)
+        guard let pixels = canvas.makeImage() else { throw AttachmentError.unreadable }
 
         for quality: CGFloat in [0.86, 0.72, 0.56, 0.4, 0.25] {
             try Task.checkCancellation()
-            if let data = pixels.jpegData(compressionQuality: quality), data.count <= AttachmentInfo.imageLimit {
+            if let data = compressed(pixels, quality: quality), data.count <= AttachmentInfo.imageLimit {
                 return try jpeg(withoutMetadata(data), name: "Photo.jpg")
             }
         }
         throw AttachmentError.imageSize
+    }
+
+    private func compressed(_ image: CGImage, quality: CGFloat) -> Data? {
+        let data = NSMutableData()
+        guard let output = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+
+        CGImageDestinationAddImage(output, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+        return CGImageDestinationFinalize(output) ? data as Data : nil
     }
 
     private func withoutMetadata(_ jpeg: Data) throws -> Data {
@@ -206,7 +212,7 @@ actor AttachmentProcessor {
         return pixels
     }
 
-    private func decode(_ data: Data, side: Int, normalized: Bool = false, animated: Bool = false) throws -> UIImage {
+    private func decode(_ data: Data, side: Int, normalized: Bool = false, animated: Bool = false) throws -> CGImage {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil), animated || CGImageSourceGetCount(source) == 1,
               let identifier = CGImageSourceGetType(source) as String?, UTType(identifier)?.conforms(to: .image) == true,
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
@@ -229,7 +235,7 @@ actor AttachmentProcessor {
         ]
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
               CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete else { throw AttachmentError.unreadable }
-        return UIImage(cgImage: image)
+        return image
     }
 
     private func jpeg(_ data: Data, name: String) throws -> MessageAttachment {
@@ -242,12 +248,12 @@ actor AttachmentProcessor {
         return try info.isImage ? jpeg(data, name: info.name) : text(data, name: info.name)
     }
 
-    func generatedImage(_ data: Data) throws -> UIImage {
+    func generatedImage(_ data: Data) throws -> CGImage {
         guard data.count <= AttachmentInfo.imageLimit else { throw AttachmentError.imageSize }
         return try decode(data, side: imageSide, normalized: true)
     }
 
-    func preview(_ file: MessageAttachment) throws -> UIImage {
+    func preview(_ file: MessageAttachment) throws -> CGImage {
         guard file.source != nil else { return try decode(file.data, side: imageSide, normalized: true) }
         return try decode(file.data, side: 3000, animated: true)
     }
@@ -261,7 +267,8 @@ actor AttachmentProcessor {
     }
 
     func export(_ file: MessageAttachment) throws -> URL {
-        let folder = URL.temporaryDirectory.appending(component: "SharedPicture")
+        let digest = SHA256.hash(data: file.data).prefix(8).map { String(format: "%02x", $0) }.joined()
+        let folder = URL.temporaryDirectory.appending(components: "Attachments", digest)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appending(component: file.name)
         try file.data.write(to: url, options: .atomic)

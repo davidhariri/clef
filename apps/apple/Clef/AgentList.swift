@@ -1,0 +1,208 @@
+import SwiftUI
+
+@MainActor @Observable
+final class AgentEditor {
+    var naming = false
+    var name = ""
+    var deleting: Conversation?
+    var configuring: Conversation?
+    private(set) var renaming: Conversation?
+
+    var title: String? {
+        let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (1...80).contains(title.utf16.count), !title.contains(where: \.isNewline) else { return nil }
+
+        return title
+    }
+
+    func create() {
+        name = ""
+        renaming = nil
+        naming = true
+    }
+
+    func rename(_ agent: Conversation) {
+        name = agent.name
+        renaming = agent
+        naming = true
+    }
+}
+
+struct AgentList: View {
+    let server: Server
+    @Bindable var editor: AgentEditor
+    @Binding var selection: String?
+    let open: String?
+    let lastMessageID: String?
+    let created: (Conversation) -> Void
+    @Environment(\.scenePhase) private var phase
+    @State private var error: String?
+
+    var body: some View {
+        List(server.agents, selection: $selection) { agent in
+            row(agent)
+        }
+        .listStyle(.sidebar)
+        .disabled(server.saving)
+        .overlay {
+            if server.agents.isEmpty && server.loading { ProgressView("Loading agents") }
+            if server.saving { ProgressView("Saving") }
+        }
+        .toolbarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("New Agent", systemImage: newAgentIcon, action: editor.create)
+                    .disabled(server.saving || server.agents.isEmpty)
+            }
+        }
+        .task(id: refreshID) {
+            guard phase == .active, open != nil else { return }
+            await load()
+
+            while !Task.isCancelled && server.agents.contains(where: { $0.status == "responding" && $0.id != open }) {
+                do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                await load()
+            }
+        }
+        .refreshable { await load() }
+        .alert(editor.renaming == nil ? "New Agent" : "Rename Agent", isPresented: $editor.naming) {
+            TextField("Agent name", text: $editor.name)
+                .autocorrectionDisabled()
+            Button("Cancel", role: .cancel) {}
+            Button(editor.renaming == nil ? "Create" : "Save") {
+                guard let title = editor.title else { return }
+                Task { [agent = editor.renaming] in await saveName(title, for: agent) }
+            }
+            .disabled(editor.title == nil)
+        } message: {
+            Text("Enter a name up to 80 characters long.")
+        }
+        .alert("Delete Agent?", isPresented: Binding(
+            get: { editor.deleting != nil },
+            set: { if !$0 { editor.deleting = nil } }
+        ), presenting: editor.deleting) { agent in
+            Button("Cancel", role: .cancel) {}
+            Button("Delete", role: .destructive) {
+                Task { await save { try await server.delete(agent.id) } }
+            }
+        } message: { agent in
+            Text("This removes “\(agent.name)” from Clef on all devices. The server keeps the history and instructions.")
+        }
+        .alert("Couldn’t update agents", isPresented: Binding(
+            get: { error != nil },
+            set: { if !$0 { error = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(error ?? "")
+        }
+    }
+
+    private var refreshID: String {
+        [open, server.agent(open)?.title, lastMessageID, phase == .active ? "active" : nil]
+            .compactMap { $0 }.joined(separator: ":")
+    }
+
+    private var newAgentIcon: String {
+        #if os(macOS)
+        "plus"
+        #else
+        "person.badge.plus"
+        #endif
+    }
+
+    private var avatarSize: CGFloat {
+        #if os(macOS)
+        34
+        #else
+        42
+        #endif
+    }
+
+    private var textSpacing: CGFloat {
+        #if os(macOS)
+        2
+        #else
+        4
+        #endif
+    }
+
+    private var previewLines: Int {
+        #if os(macOS)
+        1
+        #else
+        2
+        #endif
+    }
+
+    private var rowPadding: CGFloat {
+        #if os(macOS)
+        5
+        #else
+        0
+        #endif
+    }
+
+    private func row(_ agent: Conversation) -> some View {
+        HStack(spacing: 12) {
+            AgentAvatar(agent: agent, size: avatarSize)
+            VStack(alignment: .leading, spacing: textSpacing) {
+                Text(verbatim: agent.name).font(.headline).lineLimit(1)
+                Group {
+                    if agent.status == "responding" {
+                        Text("Typing…")
+                    } else if let preview = agent.lastMessage, !preview.isEmpty {
+                        Text(verbatim: String(AttributedString.reply(preview).characters)).lineLimit(previewLines)
+                    }
+                }
+                .foregroundStyle(.secondary)
+            }
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+        }
+        .frame(minHeight: targetSize)
+        .padding(.vertical, rowPadding)
+        .accessibilityElement(children: .combine)
+        .contextMenu {
+            renameButton(agent)
+            deleteButton(agent)
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            deleteButton(agent).tint(.red)
+            renameButton(agent).tint(.blue)
+        }
+    }
+
+    private func renameButton(_ agent: Conversation) -> some View {
+        Button("Rename…", systemImage: "pencil") { editor.rename(agent) }
+    }
+
+    private func deleteButton(_ agent: Conversation) -> some View {
+        Button("Delete…", systemImage: "trash", role: .destructive) { editor.deleting = agent }
+    }
+
+    private func load() async {
+        do {
+            try await server.refresh()
+        } catch {
+            if !Task.isCancelled && server.agents.isEmpty { self.error = error.localizedDescription }
+        }
+    }
+
+    private func save(_ change: () async throws -> Void) async {
+        do {
+            try await change()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func saveName(_ title: String, for agent: Conversation?) async {
+        await save {
+            if let agent {
+                try await server.rename(agent.id, to: title)
+            } else if let agent = try await server.create(title) {
+                created(agent)
+            }
+        }
+    }
+}

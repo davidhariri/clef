@@ -57,7 +57,7 @@ The push relay is not in the chat data path. If it is unavailable, chat still wo
 clef/
   apps/
     server/       TypeScript server and local configuration
-    apple/        SwiftUI iOS app; macOS can follow
+    apple/        SwiftUI app for iPhone, iPad, and Mac
     push-relay/   Small public APNs relay
 ```
 
@@ -97,11 +97,17 @@ The server does not depend on Clef-operated hosting. The server owner selects lo
 
 The Apple app is a thin client. It owns no agent loop and no canonical conversation database.
 
-The SwiftUI app target supports iPhone, iPhone Duo, and iPad. A separate notification service extension decrypts reply previews. The system places the message field and the conversation on separate sides of an active fold. The app accepts a server address and a client token. The user can enter the values or scan a QR code. The app saves both values in a Keychain item that stays on the device.
+One SwiftUI app target supports iPhone, iPhone Duo, iPad, and Mac. The Mac app is a native macOS app. It is not a Catalyst app. All platforms share the views and the state. The `Mobile` and `Mac` directories contain the parts that only one platform uses.
+
+`Server` holds the connection and the agent list for the full app. Each window has its own `ChatSession` with the selected agent and the open chats. Thus, two windows can show different agents.
+
+A separate notification service extension decrypts reply previews. The system places the message field and the conversation on separate sides of an active fold. The app accepts a server address and a client token. The user can enter the values or scan a QR code. The app saves both values in a Keychain item that stays on the device.
+
+Apple does not supply App Attest on a Mac. Thus, the Mac app does not register for push notifications. While it is open, it checks the agent list and shows a local alert for a new reply. It shows no alerts after the user quits the app.
 
 After a successful connection, the app saves a separate copy in iCloud Keychain if available. A new installation can copy this connection to its own Keychain item. A change to the shared copy does not change an existing installation.
 
-Open Settings from the agent list. Open Agent Settings from the conversation title. Settings shows the server address and connection status. It masks the saved token. Disconnect stops chat updates on this device and requests removal of its notification subscription. The device stays disconnected after restart. Reconnect checks the saved connection before the app resumes chat updates.
+On iPhone and iPad, open Settings from the agent list and Agent Settings from the conversation title. On a Mac, open Settings from the app menu and Agent Settings from the toolbar. Settings shows the server address and connection status. It masks the saved token. Disconnect stops chat updates on this device and requests removal of its notification subscription. The device stays disconnected after restart. Reconnect checks the saved connection before the app resumes chat updates.
 
 The app lists agents and shows the selected conversation. The agent avatar, outgoing messages, and the send button use the agent color. The app uses system colors for other controls. It keeps the last messages of up to five recent chats in memory. It shows them at once when the user returns, and then replaces them with the server snapshot. It keeps drafts separate for each agent. It sends text and receives snapshots while the app is active. The navigation bar shows the connection status. By default, the transcript shows messages and a three-dot bubble while Clef prepares a reply. It does not show partial text.
 

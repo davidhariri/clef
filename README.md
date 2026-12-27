@@ -48,9 +48,9 @@ For Ollama, replace `-e OPENAI_API_KEY` with `-e CLEF_MODEL=ollama/llama3.2` and
 
 The image gives your agents `git`, `gh`, `curl`, Python with `pip`, `jq`, `rg`, `pdftotext`, `file`, `zip`, and `unzip`. Packages that they install with `pip` or `bun` go in the data volume, so they survive updates. To add system tools, build your own image from this one.
 
-## Connect an iPhone or iPad
+## Connect an iPhone, iPad, or Mac
 
-If you have a TestFlight invitation, install the official app. Otherwise, build Clef from `apps/apple/Clef.xcodeproj` in Xcode. For a custom build, select the same signing team for both targets. Choose a unique bundle ID for Clef and append `.previews` to that ID for the Previews extension. To send notifications from a custom build, [configure your own relay](#push-relay-on-railway). Run Clef on iOS 18 or iPadOS 18 or later. Use Xcode 27.1 or later for fold-aware layout on iPhone Duo.
+If you have a TestFlight invitation, install the official app. Otherwise, build Clef from `apps/apple/Clef.xcodeproj` in Xcode. For a custom build, select the same signing team for both targets. Choose a unique bundle ID for Clef and append `.previews` to that ID for the Previews extension. To send notifications from a custom build, [configure your own relay](#push-relay-on-railway). Run Clef on iOS 18, iPadOS 18, or macOS 26 or later. In Xcode, choose **My Mac** as the destination to build the Mac app. Use Xcode 27.1 or later for fold-aware layout on iPhone Duo.
 
 Use a trusted HTTPS address that your device can reach. For example, with both devices on the same Tailscale network, run `tailscale serve --bg --https=8443 http://127.0.0.1:8787` on the server. Enter the resulting HTTPS address and the server's `CLEF_TOKEN` in Clef.
 
@@ -90,9 +90,9 @@ Tap **+** to take a photo, select photos, or choose files. You can send up to fo
 
 Swipe left on an agent to **Rename** or **Delete** it. Wait for any reply to finish before deleting. Deletion removes the agent from Clef on all devices. The server keeps its history and files. If you delete the last agent, Clef creates a new Chief with an empty history and blank instructions.
 
-Open **Settings** with the gear on the agent list. On a phone, go back from a conversation to see the list.
+Open **Settings** with the gear on the agent list. On a phone, go back from a conversation to see the list. On a Mac, press Command-Comma.
 
-Tap the agent’s name or avatar above the conversation to open **Agent Settings**. Choose a provider and model, adjust **Thinking** if the model supports it, edit the instructions, or pick a color for the avatar and your outgoing bubbles. Agent settings are saved on the server and apply across devices. App controls use standard iOS colors.
+Tap the agent’s name or avatar above the conversation to open **Agent Settings**. On a Mac, click the info button or press Command-I. Choose a provider and model, adjust **Thinking** if the model supports it, edit the instructions, or pick a color for the avatar and your outgoing bubbles. Agent settings are saved on the server and apply across devices. App controls use the standard system colors.
 
 Thinking can take longer and use more tokens. Clef shows the choices available for the selected model. It starts with **Off** where possible, or **Model Default** if the model requires reasoning. When switching models, choose a level for the new model or leave it at the starting value.
 
@@ -174,6 +174,8 @@ The reader handles HTML, plain text, Markdown, and JSON. It does not run page sc
 ## Reply notifications
 
 **Only the device that sent the message or set up the routine gets the alert.** If you ask a question on your iPhone, your iPad stays quiet, even if both use the same server and Apple Account. You can still read the reply on either device. If you're already looking at that chat in Clef, the app skips the banner.
+
+A Mac works differently. Clef cannot get push notifications there, so it shows its own alert for each new reply while the app is open.
 
 The official app needs no Apple credentials on your server. iOS asks for permission after your first successful send on each device. You can decline and keep chatting. If you already allowed notifications, update your server and open the updated app once on each device. Clef sets up previews without another prompt.
 

@@ -100,7 +100,7 @@ async function build(folder: string) {
   const app = join(folder, "ReactionProbe.app");
   const sdk = (await $`xcrun --sdk iphonesimulator --show-sdk-path`.text()).trim();
   const sources = [
-    ...new Bun.Glob("apps/apple/Clef/*.swift").scanSync(),
+    ...new Bun.Glob("apps/apple/Clef/**/*.swift").scanSync(),
   ].filter((path) => !path.endsWith("/ClefApp.swift"));
   await Bun.write(
     `${app}/Info.plist`,
@@ -143,6 +143,16 @@ async function inspect(device: string) {
     assert(match, `Missing ${text}`);
     return match;
   };
+}
+
+async function waitFor(device: string, label: string) {
+  const deadline = Date.now() + 5000;
+  while (Date.now() < deadline) {
+    const labels = await $`axe describe-ui --udid ${device}`.text();
+    if (labels.includes(JSON.stringify(label))) return;
+    await Bun.sleep(200);
+  }
+  assert.fail(`${label} did not appear`);
 }
 
 async function checkHeart(device: string, badge: Element["frame"]) {
@@ -209,6 +219,7 @@ async function checkUpdates(device: string) {
   assert.deepEqual(choices, []);
   await tap("Last");
   await tap("Send");
+  await tap("Don’t Allow");
   assert.deepEqual(choices, [
     {
       text: "Last",
@@ -281,8 +292,11 @@ async function check(device: string) {
 
   const tap = (label: string) =>
     $`axe tap --udid ${device} --label ${label} --wait-timeout 5 --post-delay 0.9`;
-  const hold = () =>
-    $`axe tap --udid ${device} --value ${answer.text} --hold 0.8 --wait-timeout 15 --post-delay 0.6`;
+  const hold = async () => {
+    await $`axe tap --udid ${device} --value ${answer.text} --hold 0.8 --wait-timeout 15`;
+    await waitFor(device, "Reply");
+    await Bun.sleep(600);
+  };
   const original = (await inspect(device))(answer.text).frame;
   await hold();
   const menu = await inspect(device);

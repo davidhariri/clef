@@ -1,8 +1,7 @@
 import SwiftUI
 
-let minimumReplyHeight: CGFloat = 40
 let bubbleGutter: CGFloat = 48
-let transcriptMargin: CGFloat = 16
+let transcriptWidth: CGFloat = 720
 private let typingWidth: CGFloat = 57
 
 struct ComposerMotion {
@@ -80,7 +79,7 @@ private struct ReplyExpansion: ViewModifier, Animatable {
                             .opacity(1 - progress * 2)
                     }
                 }
-                .background(Color(.systemGray6).opacity(min(1, (1 - progress) * 2)))
+                .background(Color.incomingBubble.opacity(min(1, (1 - progress) * 2)))
                 .clipShape(OpeningPill(trailing: toEdge ? transcriptMargin : -bubbleGutter, progress: progress))
         }
     }
@@ -95,7 +94,7 @@ private struct OpeningPill: Shape {
     func path(in rect: CGRect) -> Path {
         let width = typingWidth + (rect.width + trailing - typingWidth) * progress * (2 - progress)
         let height = minimumReplyHeight + (rect.height - minimumReplyHeight) * progress
-        return RoundedRectangle(cornerRadius: 20, style: .continuous).path(in: CGRect(x: 0, y: 0, width: width, height: height))
+        return RoundedRectangle(cornerRadius: bubbleRadius, style: .continuous).path(in: CGRect(x: 0, y: 0, width: width, height: height))
     }
 }
 
@@ -141,8 +140,7 @@ struct BubbleFlights: ViewModifier {
 
                     if frame.intersects(CGRect(origin: .zero, size: geometry.size)) {
                         Text(bubble.text)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 10)
+                            .padding(bubblePadding)
                             .frame(width: frame.width, height: frame.height)
                             .transition(.asymmetric(insertion: .modifier(
                                 active: Flight(tint: bubble.tint, origin: origin, frame: frame, progress: 0),
@@ -170,9 +168,9 @@ private struct Flight: ViewModifier, Animatable {
     }
 
     func body(content: Content) -> some View {
-        let startX = direction == .leftToRight ? origin.minX - 14 : origin.maxX + 14 - frame.width
-        let startBottom = origin.maxY + 10
-        let startHeight = min(frame.height, origin.height + 20)
+        let startX = direction == .leftToRight ? origin.minX - bubblePadding.leading : origin.maxX + bubblePadding.leading - frame.width
+        let startBottom = origin.maxY + bubblePadding.bottom
+        let startHeight = min(frame.height, origin.height + bubblePadding.top + bubblePadding.bottom)
         let travel = progress * (1.5 - 0.5 * progress)
         let x = startX + (frame.minX - startX) * travel
         let bottom = startBottom + (frame.maxY - startBottom) * travel
@@ -182,7 +180,7 @@ private struct Flight: ViewModifier, Animatable {
             .foregroundStyle(progress < 0.22 ? Color.primary : tint.foreground)
             .frame(height: height, alignment: .bottom)
             .background(tint.color.opacity(min(1, progress * 3.5)))
-            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: bubbleRadius, style: .continuous))
             .position(x: x + frame.width / 2, y: bottom - height / 2)
     }
 }

@@ -168,7 +168,7 @@ struct Routines: View {
             }
         }
         .navigationTitle("Routines")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
         .task(id: phase) { if phase == .active { await load() } }
         .refreshable { await load() }
     }
@@ -231,6 +231,7 @@ struct RoutineReview: View {
             NavigationStack {
                 RoutineDetails(api: api, id: id, reviewing: true)
             }
+            .sheetSize()
         }
     }
 }
@@ -266,7 +267,7 @@ struct RoutineDetails: View {
         }
         .disabled(saving)
         .navigationTitle("Routine")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(saving)
         .toolbar {
             if reviewing {

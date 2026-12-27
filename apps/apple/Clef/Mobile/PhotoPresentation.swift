@@ -1,8 +1,9 @@
+#if os(iOS)
 import AVFoundation
 import SwiftUI
 
 struct PhotoPresentation: UIViewControllerRepresentable {
-    let thumbnail: UIImage?
+    let thumbnail: CGImage?
     let radius: CGFloat
     var playback: PicturePlayback? = nil
     let load: @MainActor () async throws -> MessageAttachment
@@ -16,7 +17,7 @@ struct PhotoPresentation: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ controller: Source, context: Context) {
-        (controller.view as? UIImageView)?.image = thumbnail
+        (controller.view as? UIImageView)?.image = thumbnail.map(UIImage.init(cgImage:))
     }
 
     final class Source: UIViewController {
@@ -34,7 +35,7 @@ struct PhotoPresentation: UIViewControllerRepresentable {
         required init?(coder: NSCoder) { nil }
 
         override func loadView() {
-            let source = UIImageView(image: preview.thumbnail)
+            let source = UIImageView(image: preview.thumbnail.map(UIImage.init(cgImage:)))
             source.contentMode = .scaleAspectFill
             source.clipsToBounds = true
             view = source
@@ -66,7 +67,8 @@ struct PhotoPresentation: UIViewControllerRepresentable {
             viewer.modalPresentationStyle = .fullScreen
             let options = UIViewController.Transition.ZoomOptions()
             options.dimmingColor = .black
-            if let size = preview.thumbnail?.size {
+            if let thumbnail = preview.thumbnail {
+                let size = CGSize(width: thumbnail.width, height: thumbnail.height)
                 options.alignmentRectProvider = { context in
                     let image = AVMakeRect(aspectRatio: size, insideRect: context.zoomedViewController.view.bounds)
                     return AVMakeRect(aspectRatio: context.sourceView.bounds.size, insideRect: image)
@@ -79,12 +81,12 @@ struct PhotoPresentation: UIViewControllerRepresentable {
 }
 
 private struct PhotoPreview: View {
-    let thumbnail: UIImage?
+    let thumbnail: CGImage?
     let playback: PicturePlayback?
     let load: @MainActor () async throws -> MessageAttachment
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var image: UIImage?
+    @State private var image: CGImage?
     @State private var original: URL?
     @State private var source: URL?
     @State private var showControls = true
@@ -120,7 +122,7 @@ private struct PhotoPreview: View {
                     }
                     Spacer()
                     if let image {
-                        let item = Image(uiImage: image)
+                        let item = Image(decorative: image, scale: 1)
                         if let original {
                             ShareLink(item: original, preview: SharePreview("Picture", image: item)) {
                                 control("square.and.arrow.up", label: "Share picture")
@@ -185,7 +187,7 @@ private struct PhotoPreview: View {
 }
 
 private struct ZoomablePhoto: UIViewRepresentable {
-    let image: UIImage
+    let image: CGImage
     let toggleControls: () -> Void
 
     func makeUIView(context: Context) -> PhotoScrollView {
@@ -193,7 +195,7 @@ private struct ZoomablePhoto: UIViewRepresentable {
     }
 
     func updateUIView(_ view: PhotoScrollView, context: Context) {
-        if view.photo.image !== image { view.photo.image = image }
+        if view.photo.image?.cgImage !== image { view.photo.image = UIImage(cgImage: image) }
     }
 
     final class PhotoScrollView: UIScrollView, UIScrollViewDelegate {
@@ -201,8 +203,8 @@ private struct ZoomablePhoto: UIViewRepresentable {
         let toggleControls: () -> Void
         private var viewport: CGSize = .zero
 
-        init(image: UIImage, toggleControls: @escaping () -> Void) {
-            photo = UIImageView(image: image)
+        init(image: CGImage, toggleControls: @escaping () -> Void) {
+            photo = UIImageView(image: UIImage(cgImage: image))
             self.toggleControls = toggleControls
             super.init(frame: .zero)
             photo.contentMode = .scaleAspectFit
@@ -262,3 +264,4 @@ private struct ZoomablePhoto: UIViewRepresentable {
         func viewForZooming(in scrollView: UIScrollView) -> UIView? { photo }
     }
 }
+#endif

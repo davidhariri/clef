@@ -37,8 +37,10 @@ struct NewRoutine: View {
                 TextField("Shell script (optional)", text: $script, axis: .vertical)
                     .font(.body.monospaced())
                     .lineLimit(2...10)
+                    #if os(iOS)
                     .keyboardType(.asciiCapable)
                     .textInputAutocapitalization(.never)
+                    #endif
                     .autocorrectionDisabled()
                     .privacySensitive()
             } header: {
@@ -52,7 +54,7 @@ struct NewRoutine: View {
         }
         .disabled(saving)
         .navigationTitle("New Routine")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(saving)
         .interactiveDismissDisabled(saving || !name.isEmpty || !prompt.isEmpty || !script.isEmpty)
         .toolbar {

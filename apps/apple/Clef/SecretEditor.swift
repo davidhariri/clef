@@ -81,10 +81,12 @@ struct SecretEditor: View {
                 }
             }
             .disabled(action != nil)
+            #if os(iOS)
             .textInputAutocapitalization(.never)
+            #endif
             .autocorrectionDisabled()
             .navigationTitle(secret == nil ? "New Secret" : "Edit Secret")
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }.disabled(action != nil)
@@ -113,6 +115,7 @@ struct SecretEditor: View {
                 if let action { await perform(action) }
             }
         }
+        .sheetSize()
         .interactiveDismissDisabled(action != nil || !value.isEmpty || !name.isEmpty || !collection.isEmpty)
     }
 

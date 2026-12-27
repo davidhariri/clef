@@ -152,7 +152,7 @@ async function build(folder: string) {
   const app = join(folder, "NerdProbe.app");
   const sdk = (await $`xcrun --sdk iphonesimulator --show-sdk-path`.text()).trim();
   const sources = [
-    ...new Bun.Glob("apps/apple/Clef/*.swift").scanSync(),
+    ...new Bun.Glob("apps/apple/Clef/**/*.swift").scanSync(),
   ].filter((path) => !path.endsWith("/ClefApp.swift"));
   await Bun.write(
     `${app}/Info.plist`,

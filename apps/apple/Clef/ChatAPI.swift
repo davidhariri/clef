@@ -1,6 +1,6 @@
 import SwiftUI
 
-struct Conversation: Decodable, Identifiable, Sendable {
+struct Conversation: Decodable, Equatable, Identifiable, Sendable {
     let id: String
     var title: String?
     var tint: ChatTint?
@@ -608,6 +608,12 @@ struct ChatAPI: Sendable {
         }
         if status == 409 { throw ChatError.modelUnavailable }
         try Self.check(response, expected: 202)
+    }
+
+    func snapshot() async throws -> Snapshot {
+        let (data, response) = try await Self.session.data(for: Self.request(connection, id: id))
+        try Self.check(response, expected: 200)
+        return try JSONDecoder().decode(Snapshot.self, from: data)
     }
 
     func listen(nerdMode: Bool, _ receive: @MainActor @Sendable (Snapshot) -> Void) async throws {

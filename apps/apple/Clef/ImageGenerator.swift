@@ -9,7 +9,7 @@ struct ImageGenerator: View {
     @State private var prompt = ""
     @State private var confirming = false
     @State private var generation: Task<Void, Never>?
-    @State private var result: UIImage?
+    @State private var result: CGImage?
     @State private var failure: String?
 
     private var description: String { prompt.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -19,13 +19,13 @@ struct ImageGenerator: View {
         NavigationStack {
             Group {
                 if let result {
-                    preview(Image(uiImage: result))
+                    preview(Image(decorative: result, scale: 1))
                 } else {
                     editor
                 }
             }
             .navigationTitle(result == nil ? "Generate Image" : "Generated Image")
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(result == nil ? "Close" : "Done") { dismiss() }
@@ -38,6 +38,7 @@ struct ImageGenerator: View {
                 Text("OpenAI will charge the server’s API account for one 1024 × 1024 image using \(model). This isn’t included in a ChatGPT plan.")
             }
         }
+        .sheetSize()
         .interactiveDismissDisabled(generation != nil || !prompt.isEmpty)
         .onAppear { focused = result == nil && generation == nil }
         .onDisappear { generation?.cancel() }

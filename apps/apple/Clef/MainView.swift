@@ -1,0 +1,185 @@
+import SwiftUI
+
+struct RootView: View {
+    static let window = "chat"
+
+    let server: Server
+
+    var body: some View {
+        if let connection = server.connection {
+            MainView(server: server, connection: connection)
+                .id(connection)
+        } else {
+            NavigationStack { ConnectionView(connected: server.connect) }
+                .formStyle(.grouped)
+                #if os(macOS)
+                .frame(minWidth: 480, minHeight: 400)
+                #endif
+        }
+    }
+}
+
+private struct MainView: View {
+    let server: Server
+    let connection: Connection
+    @State private var chat: ChatSession
+    @State private var columns = NavigationSplitViewVisibility.all
+    @State private var compactColumn = NavigationSplitViewColumn.detail
+    @State private var editor = AgentEditor()
+    @Environment(\.scenePhase) private var phase
+    #if os(macOS)
+    @Environment(\.openSettings) private var openSettings
+    #else
+    @State private var showingSettings = false
+    @Environment(\.horizontalSizeClass) private var width
+    #endif
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let notifications = ReplyNotifications.shared
+
+    init(server: Server, connection: Connection) {
+        self.server = server
+        self.connection = connection
+        _chat = State(initialValue: ChatSession(server: server, connection: connection))
+    }
+
+    var body: some View {
+        ZStack {
+            if !server.paused || chat.agentID != nil {
+                columnsView
+                    .opacity(server.paused ? 0 : 1)
+                    .disabled(server.paused)
+                    .accessibilityHidden(server.paused)
+            }
+
+            if server.paused { disconnected }
+        }
+        #if os(macOS)
+        .focusedSceneValue(chat)
+        .focusedSceneValue(editor)
+        #else
+        .sheet(isPresented: $showingSettings) { SettingsView(server: server) }
+        #endif
+        .sheet(item: $editor.configuring) { agent in
+            AgentSettingsView(api: ChatAPI(connection: connection, id: agent.id), agentName: agent.name) { tint in
+                server.update(agent.id, tint: tint)
+                editor.configuring = nil
+            }
+        }
+        .onChange(of: reduceMotion, initial: true) { chat.reduceMotion = reduceMotion }
+        .onChange(of: server.agents.map(\.id)) { chat.agentsChanged() }
+        .onChange(of: server.paused ? nil : chat.agentID, initial: true) { _, id in
+            if server.paused { editor.configuring = nil }
+            notifications.visibleChat = id
+        }
+        .onChange(of: nerdMode) { if !nerdMode { chat.hideDiagnostics() } }
+        .task(id: server.reachable) {
+            if server.reachable { await connection.remember() }
+        }
+        .task(id: active) {
+            if active { await notifications.connect(connection) }
+        }
+        .task(id: active ? notifications.target : nil) { await openNotification() }
+        .task(id: stream) { await chat.follow(stream) }
+    }
+
+    private var active: Bool {
+        #if os(macOS)
+        !server.paused && phase != .background
+        #else
+        !server.paused && phase == .active
+        #endif
+    }
+
+    private var nerdMode: Bool { Preferences.shared.nerdMode }
+
+    private var stream: ChatSession.Stream {
+        ChatSession.Stream(agent: chat.agentID, active: active, nerdMode: nerdMode)
+    }
+
+    private var columnsView: some View {
+        NavigationSplitView(columnVisibility: $columns, preferredCompactColumn: $compactColumn) {
+            AgentList(server: server, editor: editor, selection: selection, open: chat.agentID,
+                      lastMessageID: chat.lastMessageID, created: open)
+                #if os(macOS)
+                .navigationSplitViewColumnWidth(min: 200, ideal: 260, max: 400)
+                #else
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) { settingsButton }
+                }
+                .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 400)
+                #endif
+        } detail: {
+            ChatView(chat: chat, openSettings: showSettings) { editor.configuring = chat.agent }
+                #if os(macOS)
+                .frame(minWidth: 400, minHeight: 480)
+                #endif
+        }
+        .navigationSplitViewStyle(.balanced)
+    }
+
+    private var selection: Binding<String?> {
+        Binding { compact ? nil : chat.agentID } set: { id in
+            guard let id else { return }
+            chat.select(id)
+            compactColumn = .detail
+        }
+    }
+
+    private var compact: Bool {
+        #if os(macOS)
+        false
+        #else
+        width == .compact
+        #endif
+    }
+
+    private var disconnected: some View {
+        NavigationStack {
+            ContentUnavailableView {
+                Label("Disconnected", systemImage: "network.slash")
+            } description: {
+                Text(server.error?.errorDescription ?? connection.server.absoluteString)
+            } actions: {
+                Button(server.reconnecting ? "Reconnecting…" : "Reconnect", action: server.reconnect)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(server.reconnecting)
+            }
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) { settingsButton }
+            }
+        }
+    }
+
+    private var settingsButton: some View {
+        Button("Settings", systemImage: "gearshape", action: showSettings)
+    }
+
+    private func showSettings() {
+        #if os(macOS)
+        openSettings()
+        #else
+        showingSettings = true
+        #endif
+    }
+
+    private func open(_ agent: Conversation) {
+        chat.select(agent.id, created: true)
+        compactColumn = .detail
+    }
+
+    private func openNotification() async {
+        guard active, let id = notifications.target,
+              let agents = try? await ChatAPI.conversations(connection), !Task.isCancelled, !server.paused else { return }
+
+        notifications.target = nil
+        guard agents.contains(where: { $0.id == id }) else { return }
+
+        server.receive(agents)
+        #if os(iOS)
+        showingSettings = false
+        #endif
+        chat.activityDetail = nil
+        chat.select(id)
+        compactColumn = .detail
+    }
+}

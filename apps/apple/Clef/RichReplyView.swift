@@ -76,7 +76,7 @@ private struct ReplyOptions: View {
                 Spacer(minLength: 0)
             }
             .padding(8)
-            .frame(minHeight: 44)
+            .frame(minHeight: targetSize)
             .contentShape(Rectangle())
         }
         .buttonStyle(ChoiceButtonStyle())
@@ -193,16 +193,15 @@ private struct ReplyPhoto: View {
             }
             .overlay {
                 if let photo, let thumbnail = photo.thumbnail {
+                    #if os(iOS)
                     if presenting {
                         PhotoPresentation(thumbnail: thumbnail, radius: 0, load: { photo }) { presenting = false }
                     } else {
-                        GeometryReader { geometry in
-                            Image(uiImage: thumbnail)
-                                .resizable()
-                                .scaledToFill()
-                                .frame(width: geometry.size.width, height: geometry.size.height)
-                        }
+                        filled(thumbnail)
                     }
+                    #else
+                    filled(thumbnail).modifier(QuickLookPresentation(presenting: $presenting) { photo })
+                    #endif
                 }
             }
             .clipped()
@@ -216,6 +215,15 @@ private struct ReplyPhoto: View {
         .onDisappear {
             cancel()
             if !presenting { photo = nil }
+        }
+    }
+
+    private func filled(_ thumbnail: CGImage) -> some View {
+        GeometryReader { geometry in
+            Image(decorative: thumbnail, scale: 1)
+                .resizable()
+                .scaledToFill()
+                .frame(width: geometry.size.width, height: geometry.size.height)
         }
     }
 

@@ -18,7 +18,7 @@ struct AgentExchangeBubble: ViewModifier {
             .font(.subheadline)
             .foregroundStyle(.primary)
             .background {
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                RoundedRectangle(cornerRadius: bubbleRadius, style: .continuous)
                     .strokeBorder(Color.primary.opacity(0.45), lineWidth: 1)
             }
     }
@@ -41,7 +41,7 @@ struct ContactedAgent: View {
             }
             .font(.footnote)
             .foregroundStyle(.secondary)
-            .frame(minHeight: 44)
+            .frame(minHeight: targetSize)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -60,8 +60,6 @@ struct IncomingAgentMessage: View {
     let open: (Conversation) -> Void
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
-
         VStack(alignment: .trailing, spacing: 0) {
             Button { if let agent { open(agent) } } label: {
                 HStack(spacing: 6) {
@@ -71,7 +69,7 @@ struct IncomingAgentMessage: View {
                 }
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-                .frame(minHeight: 44)
+                .frame(minHeight: targetSize)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -82,13 +80,14 @@ struct IncomingAgentMessage: View {
             .accessibilityHint(agent == nil ? "" : "Opens this agent’s chat")
 
             Text(AttributedString.reply(text))
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
+                .padding(bubblePadding)
                 .frame(minHeight: minimumReplyHeight)
                 .modifier(AgentExchangeBubble())
-                .contentShape(.contextMenuPreview, shape)
+                #if os(iOS)
+                .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: bubbleRadius, style: .continuous))
+                #endif
                 .contextMenu {
-                    Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = text }
+                    Button("Copy", systemImage: "doc.on.doc") { Clipboard.copy(text) }
                 }
                 .accessibilityLabel(reference.name)
                 .accessibilityValue(Text(AttributedString.reply(text)))

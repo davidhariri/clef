@@ -1,22 +1,33 @@
 import SwiftUI
 import UserNotifications
 
+#if os(macOS)
+typealias PlatformApplicationDelegate = NSApplicationDelegate
+#else
+typealias PlatformApplicationDelegate = UIApplicationDelegate
+#endif
+
 @MainActor @Observable
 final class ReplyNotifications {
     static let shared = ReplyNotifications()
     private let center = UNUserNotificationCenter.current()
     private var asking = false
     private var connection: Connection?
+    #if os(iOS)
     private var token: Data?
     private var update: Task<Void, Never>?
     private var subscription: Task<Void, Error>?
     private var readyUntil: TimeInterval = 0
     private var pendingRemoval = false
+    #endif
     private(set) var permission: UNAuthorizationStatus?
     private(set) var failed = false
     var target: String?
     var visibleChat: String?
 
+    #if os(macOS)
+    var installation: String? { nil }
+    #else
     private let id: String = {
         let key = "pushInstallation"
         if let value = UserDefaults.standard.string(forKey: key) { return value }
@@ -29,6 +40,7 @@ final class ReplyNotifications {
     var installation: String? {
         permission == .denied ? nil : id
     }
+    #endif
 
     var status: String {
         switch permission {
@@ -59,12 +71,14 @@ final class ReplyNotifications {
         connection = nil
         visibleChat = nil
         target = nil
+        failed = false
+        #if os(iOS)
         update?.cancel()
         update = nil
         readyUntil = 0
-        failed = false
         pendingRemoval = false
         setSubscription(current, handle: nil)
+        #endif
     }
 
     func connect(_ current: Connection) async {
@@ -81,7 +95,14 @@ final class ReplyNotifications {
 
         let previous = permission
         permission = status
-        if status == .denied {
+        #if os(iOS)
+        await updateSubscription(for: current, previous: previous)
+        #endif
+    }
+
+    #if os(iOS)
+    private func updateSubscription(for current: Connection, previous: UNAuthorizationStatus?) async {
+        if permission == .denied {
             readyUntil = 0
             update?.cancel()
             update = nil
@@ -95,7 +116,7 @@ final class ReplyNotifications {
                     return
                 }
             }
-        } else if status != .notDetermined {
+        } else if permission != .notDetermined {
             UIApplication.shared.registerForRemoteNotifications()
             subscribe()
         }
@@ -145,9 +166,15 @@ final class ReplyNotifications {
             }
         }
     }
+    #endif
 }
 
-final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+final class NotificationDelegate: NSObject, PlatformApplicationDelegate, UNUserNotificationCenterDelegate {
+    #if os(macOS)
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        UNUserNotificationCenter.current().delegate = self
+    }
+    #else
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
         return true
@@ -160,6 +187,7 @@ final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCen
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
         ReplyNotifications.shared.registrationFailed()
     }
+    #endif
 
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
@@ -186,22 +214,35 @@ final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCen
 
 struct NotificationSettings: View {
     private let notifications = ReplyNotifications.shared
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         Section {
             LabeledContent("Reply notifications", value: notifications.status)
             if notifications.permission == .notDetermined {
                 Button("Enable Notifications") { notifications.sent() }
-            } else if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
-                Button("Open Notification Settings") { UIApplication.shared.open(url) }
+            } else if let url = systemSettings {
+                Button("Open Notification Settings") { openURL(url) }
             }
         } footer: {
+            #if os(macOS)
+            Text("Clef alerts you to replies while it’s open on this Mac. Alerts can show the agent’s name and part of the reply.")
+            #else
             if notifications.failed {
                 Text("iOS allows notifications, but Clef couldn’t finish setup. Open Clef again to retry.")
             } else {
                 Text("Alerts can show the agent’s name and part of the reply. Choose when to show previews in Settings → Notifications → Clef → Show Previews.")
             }
+            #endif
         }
         .task { await notifications.refresh() }
+    }
+
+    private var systemSettings: URL? {
+        #if os(macOS)
+        URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(Bundle.main.bundleIdentifier ?? "")")
+        #else
+        URL(string: UIApplication.openNotificationSettingsURLString)
+        #endif
     }
 }

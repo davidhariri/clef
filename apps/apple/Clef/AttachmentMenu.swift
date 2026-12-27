@@ -1,4 +1,3 @@
-import AVFoundation
 import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
@@ -20,7 +19,7 @@ final class DraftAttachments {
     var remaining: Int { AttachmentInfo.maxCount - files.count }
 
     func cache(_ file: MessageAttachment, message: Snapshot.Message, index: Int) {
-        let cost = file.data.count + (file.thumbnail.map { Int($0.size.width * $0.size.height) * 4 } ?? 0)
+        let cost = file.data.count + (file.thumbnail.map { $0.width * $0.height * 4 } ?? 0)
         previews.setObject(file, forKey: "\(message.displayID):\(index)" as NSString, cost: cost)
     }
 
@@ -34,6 +33,10 @@ final class DraftAttachments {
 
     func clear() {
         files = []
+    }
+
+    func add(_ urls: [URL]) {
+        add(count: urls.count) { try await AttachmentProcessor.shared.file(urls[$0]) }
     }
 
     func add(count: Int, load: @escaping @Sendable (Int) async throws -> MessageAttachment) {
@@ -64,20 +67,25 @@ final class DraftAttachments {
 
 struct AttachmentMenu: View {
     @Bindable var attachments: DraftAttachments
+    #if os(iOS)
     @State private var camera = false
+    #endif
     @State private var photos = false
     @State private var files = false
     @State private var selection: [PhotosPickerItem] = []
 
     var body: some View {
         Menu {
-            Button("Camera", systemImage: "camera") { Task { await openCamera() } }
+            #if os(iOS)
+            Button("Camera", systemImage: "camera") { camera = true }
+            #endif
             Button("Photos", systemImage: "photo.on.rectangle") { photos = true }
             Button("Files", systemImage: "folder") { files = true }
         } label: {
             ComposerIcon(name: "plus").foregroundStyle(.primary)
         }
         .menuOrder(.fixed)
+        .menuIndicator(.hidden)
         .buttonStyle(.plain)
         .accessibilityLabel("Add attachment")
         .disabled(attachments.preparing || attachments.remaining == 0)
@@ -96,72 +104,20 @@ struct AttachmentMenu: View {
         .fileImporter(isPresented: $files, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
             switch result {
             case .success(let urls):
-                attachments.add(count: urls.count) { index in
-                    try await AttachmentProcessor.shared.file(urls[index])
-                }
+                attachments.add(urls)
             case .failure:
                 attachments.error = .unreadable
             }
         }
-        .fullScreenCover(isPresented: $camera) {
-            PhotoCamera { image in
-                camera = false
-                if let image {
-                    attachments.add(count: 1) { _ in try await AttachmentProcessor.shared.photo(image) }
-                }
-            }
-            .ignoresSafeArea()
-        }
+        #if os(iOS)
+        .modifier(CameraCapture(presenting: $camera, attachments: attachments))
+        #endif
         .alert("Couldn’t add attachment", isPresented: Binding(
             get: { attachments.error != nil }, set: { if !$0 { attachments.error = nil } }
         )) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(attachments.error?.localizedDescription ?? "")
-        }
-    }
-
-    private func openCamera() async {
-        guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
-            attachments.error = .camera
-            return
-        }
-        guard await AVCaptureDevice.requestAccess(for: .video) else {
-            attachments.error = .permission
-            return
-        }
-        camera = true
-    }
-}
-
-private struct PhotoCamera: UIViewControllerRepresentable {
-    let finish: (UIImage?) -> Void
-
-    func makeCoordinator() -> Coordinator { Coordinator(finish: finish) }
-
-    func makeUIViewController(context: Context) -> UIImagePickerController {
-        let picker = UIImagePickerController()
-        picker.sourceType = .camera
-        picker.mediaTypes = [UTType.image.identifier]
-        picker.cameraCaptureMode = .photo
-        picker.delegate = context.coordinator
-        return picker
-    }
-
-    func updateUIViewController(_ controller: UIImagePickerController, context: Context) {}
-
-    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
-        let finish: (UIImage?) -> Void
-
-        init(finish: @escaping (UIImage?) -> Void) {
-            self.finish = finish
-        }
-
-        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { finish(nil) }
-
-        func imagePickerController(_ picker: UIImagePickerController,
-                                   didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
-            finish(info[.originalImage] as? UIImage)
         }
     }
 }

@@ -74,7 +74,7 @@ function transcript() {
 async function build(app: string) {
   const sdk = (await $`xcrun --sdk iphonesimulator --show-sdk-path`.text()).trim();
   const sources = [
-    ...new Bun.Glob("apps/apple/Clef/*.swift").scanSync(),
+    ...new Bun.Glob("apps/apple/Clef/**/*.swift").scanSync(),
   ].filter((path) => !path.endsWith("/ClefApp.swift"));
   await Bun.write(
     `${app}/Info.plist`,
@@ -124,22 +124,22 @@ async function record(device: string, file: string, gesture: () => Promise<void>
 
 async function positions(file: string) {
   const frames =
-    await $`ffmpeg -v error -i ${file} -vf scale=233:339,format=rgb24,crop=166:250:14:40 -fps_mode passthrough -f rawvideo -`.arrayBuffer();
+    await $`ffmpeg -v error -i ${file} -vf scale=233:339,format=rgb24,crop=166:260:14:30 -fps_mode passthrough -f rawvideo -`.arrayBuffer();
   const pixels = new Uint8Array(frames);
   const stride = 166 * 3;
   const results: number[] = [];
 
-  for (let frame = 0; frame < pixels.length; frame += 250 * stride) {
+  for (let frame = 0; frame < pixels.length; frame += 260 * stride) {
     let bottom = 0;
     let ink = 0;
-    for (let y = 0; y < 250; y++) {
+    for (let y = 0; y < 260; y++) {
       const row = frame + y * stride;
       for (let x = 0; x < 130; x++) {
         if (pixels[row + x * 3 + 1] < 180) ink++;
       }
 
       const bubble = row + 98 * 3;
-      if (pixels[bubble] < 70 && pixels[bubble + 2] > 155) bottom = (y + 40) * 2;
+      if (pixels[bubble] < 70 && pixels[bubble + 2] > 155) bottom = (y + 30) * 2;
     }
     assert(ink > 100, `Blank transcript at frame ${results.length}`);
     results.push(bottom);
@@ -151,7 +151,7 @@ async function positions(file: string) {
 
 async function check(device: string, folder: string) {
   await swipe(device, 146, 542, 0.14);
-  await $`axe tap --udid ${device} -x 340 -y 544`;
+  await $`axe tap --udid ${device} --label 'Jump to latest message' --wait-timeout 5`;
   await Bun.sleep(1200);
 
   const drag = `${folder}/drag.mp4`;

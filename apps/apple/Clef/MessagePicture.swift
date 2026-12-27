@@ -31,7 +31,7 @@ struct MessagePicture: View {
     @State private var failed = false
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: bubbleRadius, style: .continuous)
         let file = file ?? draft.attachments.cached(message, index: 0)
         let still = playback.frame ?? file?.thumbnail
 
@@ -40,19 +40,15 @@ struct MessagePicture: View {
                 .aspectRatio(picture.shape, contentMode: .fit)
                 .overlay {
                     ZStack {
+                        #if os(iOS)
                         if presenting {
-                            PhotoPresentation(thumbnail: still, radius: 20, playback: playback, load: load) { presenting = false }
-                        } else if let still {
-                            Image(uiImage: still)
-                                .resizable()
-                                .scaledToFill()
-                        } else if failed {
-                            Image(systemName: "photo")
-                                .font(.title2)
-                                .foregroundStyle(.secondary)
+                            PhotoPresentation(thumbnail: still, radius: bubbleRadius, playback: playback, load: load) { presenting = false }
                         } else {
-                            PictureShimmer(active: visible && api != nil)
+                            content(still)
                         }
+                        #else
+                        content(still)
+                        #endif
                     }
                     .animation(.easeOut(duration: 0.25), value: still == nil)
                 }
@@ -64,7 +60,12 @@ struct MessagePicture: View {
         .frame(maxWidth: picture.displayWidth)
         .accessibilityLabel(["Picture", picture.url?.host()].compactMap { $0 }.joined(separator: " from "))
         .accessibilityValue(still == nil ? (failed ? "Couldn’t load" : "Loading") : "")
+        #if os(macOS)
+        .modifier(QuickLookPresentation(presenting: $presenting, load: load))
+        .help(picture.url?.host() ?? "")
+        #else
         .accessibilityHint("Opens full screen")
+        #endif
         .onScrollVisibilityChange(threshold: 0.05) { visible = $0 }
         .task(id: visible && api != nil && !presenting) {
             guard visible, api != nil, !presenting, self.file == nil else { return }
@@ -83,6 +84,26 @@ struct MessagePicture: View {
             guard !presenting else { return }
             self.file = nil
             playback.frame = nil
+        }
+    }
+
+    @ViewBuilder
+    private func content(_ still: CGImage?) -> some View {
+        if let still {
+            Image(decorative: still, scale: 1)
+                .resizable()
+                .scaledToFill()
+        } else if failed {
+            ViewThatFits {
+                VStack(spacing: 6) {
+                    Image(systemName: "photo").font(.title2)
+                    Text("Couldn’t load").font(.footnote).fixedSize()
+                }
+                Image(systemName: "photo").font(.title2)
+            }
+            .foregroundStyle(.secondary)
+        } else {
+            PictureShimmer(active: visible && api != nil)
         }
     }
 

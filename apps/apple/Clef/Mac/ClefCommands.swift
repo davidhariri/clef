@@ -1,0 +1,43 @@
+#if os(macOS)
+import SwiftUI
+
+struct ClefCommands: Commands {
+    @FocusedValue(ChatSession.self) private var chat
+    @FocusedValue(AgentEditor.self) private var editor
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some Commands {
+        SidebarCommands()
+
+        CommandGroup(replacing: .newItem) {
+            Button("New Agent…", systemImage: "plus") { editor?.create() }
+                .keyboardShortcut("n")
+                .disabled(editor == nil || chat?.server.paused != false || chat?.server.agents.isEmpty != false)
+            Button("New Window", systemImage: "macwindow.badge.plus") { openWindow(id: RootView.window) }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
+        }
+
+        CommandMenu("Agent") {
+            Group {
+                Button("Agent Settings…", systemImage: "info.circle") { editor?.configuring = chat?.agent }
+                    .keyboardShortcut("i")
+                Button("Rename…", systemImage: "pencil") {
+                    if let agent = chat?.agent { editor?.rename(agent) }
+                }
+                Button("Delete…", systemImage: "trash") { editor?.deleting = chat?.agent }
+            }
+            .disabled(editor == nil || chat?.agent == nil || chat?.server.paused != false)
+
+            Divider()
+
+            Button("Stop All Work", systemImage: "stop.circle") {
+                if let chat, let work = chat.activeWork { chat.stopAll(work.id) }
+            }
+            .keyboardShortcut(".")
+            .disabled(chat?.activeWork == nil)
+        }
+
+        CommandGroup(replacing: .help) {}
+    }
+}
+#endif

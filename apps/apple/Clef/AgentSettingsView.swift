@@ -50,7 +50,7 @@ struct AgentSettingsView: View {
             }
             .disabled(saving)
             .navigationTitle(agentName)
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }.disabled(saving)
@@ -79,6 +79,7 @@ struct AgentSettingsView: View {
                 if saving { await save() }
             }
         }
+        .sheetSize()
         .interactiveDismissDisabled(saving || draft != saved)
     }
 

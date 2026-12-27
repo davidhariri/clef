@@ -1,9 +1,9 @@
 import ImageIO
-import UIKit
+import SwiftUI
 
 @MainActor @Observable
 final class PicturePlayback {
-    var frame: UIImage?
+    var frame: CGImage?
     @ObservationIgnored private var index = 0
 
     func play(_ file: MessageAttachment) async {
@@ -32,14 +32,14 @@ private actor PictureFrames {
         count = CGImageSourceGetCount(source)
     }
 
-    func next(_ index: Int) -> (image: UIImage, duration: Duration)? {
+    func next(_ index: Int) -> (image: CGImage, duration: Duration)? {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceThumbnailMaxPixelSize: AttachmentProcessor.pictureSide,
             kCGImageSourceShouldCacheImmediately: true
         ]
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, index, options as CFDictionary) else { return nil }
-        return (UIImage(cgImage: image), duration(index))
+        return (image, duration(index))
     }
 
     private func duration(_ index: Int) -> Duration {

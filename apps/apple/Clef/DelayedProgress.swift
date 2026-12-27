@@ -9,7 +9,7 @@ struct DelayedProgress: View {
         ProgressView()
             .controlSize(size)
             .padding(3)
-            .background(Color(.systemBackground), in: Circle())
+            .background(Color.surface, in: Circle())
             .opacity(visible ? 1 : 0)
             .task {
                 do { try await Task.sleep(for: delay) } catch { return }

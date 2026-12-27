@@ -118,11 +118,12 @@ struct ActivitySheet: View {
                         }
                     }
                     .navigationTitle("Activity")
-                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbarTitleDisplayMode(.inline)
                 }
             }
             .toolbar { done }
         }
+        .sheetSize()
         .presentationDragIndicator(.visible)
     }
 
@@ -174,11 +175,11 @@ private struct ActivityInspection: View {
         }
         .onChange(of: showResult) { copied = false }
         .navigationTitle(message.activityTitle)
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .primaryAction) {
                 Button(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc") {
-                    UIPasteboard.general.string = content
+                    Clipboard.copy(content ?? "")
                     copied = true
                 }
                 .disabled(content?.isEmpty != false)

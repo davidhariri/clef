@@ -2,13 +2,13 @@ import SwiftUI
 
 struct MessageCard: ViewModifier {
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: bubbleRadius, style: .continuous)
 
         content
-            .background(Color(.secondarySystemGroupedBackground), in: shape)
+            .background(Color.card, in: shape)
             .clipShape(shape)
             .overlay {
-                shape.strokeBorder(Color(.separator).opacity(0.8)).allowsHitTesting(false)
+                shape.strokeBorder(.separator.opacity(0.8)).allowsHitTesting(false)
             }
     }
 }
@@ -91,7 +91,7 @@ struct MessageActionCard: View {
         } else {
             Text(action)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color(.systemBackground))
+                .foregroundStyle(Color.surface)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 7)
                 .background(Color.primary, in: Capsule())

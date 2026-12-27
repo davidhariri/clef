@@ -15,14 +15,14 @@ struct ReplyFocus: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .padding(.horizontal, 48)
-                .frame(maxWidth: .infinity, minHeight: 44)
+                .frame(maxWidth: .infinity, minHeight: targetSize)
                 .overlay(alignment: .trailing) {
                     Button(action: cancel) {
                         Image(systemName: "xmark.circle.fill")
                             .symbolRenderingMode(.hierarchical)
                             .font(.title2)
                             .foregroundStyle(.secondary)
-                            .frame(width: 44, height: 44)
+                            .frame(width: targetSize, height: targetSize)
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
@@ -64,7 +64,7 @@ struct QuotedMessage: View {
             .multilineTextAlignment(.leading)
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
-            .frame(minWidth: 44, minHeight: 44)
+            .frame(minWidth: targetSize, minHeight: targetSize)
             .background(.quaternary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(alignment: .leading) {
                 Capsule().fill(Color.accentColor).frame(width: 3).padding(.vertical, 9)
@@ -78,6 +78,7 @@ struct QuotedMessage: View {
         if original.text.isEmpty, let files = original.attachments { return files.map(\.name).joined(separator: ", ") }
         if original.text.isEmpty, original.picture != nil { return "Picture" }
         let text = String(original.text.prefix(240))
-        return original.role == "user" ? text : String(AttributedString.reply(text).characters)
+        let plain = original.role == "user" ? text : String(AttributedString.reply(text).characters)
+        return plain.split(whereSeparator: \.isNewline).joined(separator: " ")
     }
 }

@@ -1,33 +1,26 @@
-import AVFoundation
 import SwiftUI
-import VisionKit
 
 struct ConnectionView: View {
     var server: URL?
     let connected: (Connection) -> Void
     @State private var address = ""
     @State private var token = ""
-    @State private var scanning = false
     @State private var checking = false
     @State private var error: String?
 
     var body: some View {
         Form {
-            if DataScannerViewController.isSupported {
-                Section {
-                    Button("Scan QR Code", systemImage: "qrcode.viewfinder") {
-                        scanning = true
-                    }
-                } footer: {
-                    Text("Scan the code on your server computer to fill in both fields. If you use Tailscale, connect to it first.")
-                }
-            }
+            #if os(iOS)
+            ScanCode(read: readCode)
+            #endif
 
             Section {
-                TextField("https://server.example.com", text: serverAddress)
+                TextField("Address", text: serverAddress, prompt: Text(verbatim: "https://server.example.com"))
+                    #if os(iOS)
                     .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
                     .keyboardType(.URL)
+                    #endif
+                    .autocorrectionDisabled()
                     .accessibilityLabel("Server address")
                 SecureField("Access token", text: $token)
                     .privacySensitive()
@@ -53,27 +46,12 @@ struct ConnectionView: View {
         }
         .disabled(checking)
         .navigationTitle(server == nil ? "Connect to Clef" : "Change Server or Token")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
         .onAppear {
             if address.isEmpty { address = server?.absoluteString ?? "" }
         }
         .task(id: checking) {
             if checking { await connect() }
-        }
-        .sheet(isPresented: $scanning) {
-            NavigationStack {
-                CodeScanner { value in
-                    scanning = false
-                    readCode(value)
-                }
-                .navigationTitle("Scan Clef QR Code")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") { scanning = false }
-                    }
-                }
-            }
         }
     }
 
@@ -86,6 +64,7 @@ struct ConnectionView: View {
         }
     }
 
+    #if os(iOS)
     private func readCode(_ value: String?) {
         guard let value else {
             error = "Check camera access in Settings or enter your server details manually."
@@ -107,6 +86,7 @@ struct ConnectionView: View {
         token = connection.token
         error = nil
     }
+    #endif
 
     private func connect() async {
         error = nil
@@ -120,73 +100,6 @@ struct ConnectionView: View {
             connected(connection)
         } catch {
             if !Task.isCancelled { self.error = (error as? ChatError ?? .unavailable).errorDescription }
-        }
-    }
-}
-
-private struct CodeScanner: UIViewControllerRepresentable {
-    let finish: (String?) -> Void
-
-    func makeCoordinator() -> Coordinator { Coordinator(finish: finish) }
-
-    func makeUIViewController(context: Context) -> DataScannerViewController {
-        let scanner = DataScannerViewController(
-            recognizedDataTypes: [.barcode(symbologies: [.qr])],
-            isHighlightingEnabled: true
-        )
-        scanner.delegate = context.coordinator
-        let coordinator = context.coordinator
-        Task { @MainActor in
-            guard await AVCaptureDevice.requestAccess(for: .video),
-                  DataScannerViewController.isAvailable else {
-                coordinator.complete(nil)
-                return
-            }
-
-            do { try scanner.startScanning() }
-            catch { coordinator.complete(nil) }
-        }
-
-        return scanner
-    }
-
-    func updateUIViewController(_ scanner: DataScannerViewController, context: Context) {}
-
-    static func dismantleUIViewController(_ scanner: DataScannerViewController, coordinator: Coordinator) {
-        coordinator.finish = nil
-        scanner.stopScanning()
-    }
-
-    final class Coordinator: NSObject, DataScannerViewControllerDelegate {
-        var finish: ((String?) -> Void)?
-
-        init(finish: @escaping (String?) -> Void) {
-            self.finish = finish
-        }
-
-        func complete(_ value: String?) {
-            finish?(value)
-            finish = nil
-        }
-
-        func dataScanner(
-            _ dataScanner: DataScannerViewController,
-            didAdd addedItems: [RecognizedItem],
-            allItems: [RecognizedItem]
-        ) {
-            for case .barcode(let code) in addedItems {
-                if let value = code.payloadStringValue {
-                    complete(value)
-                    return
-                }
-            }
-        }
-
-        func dataScanner(
-            _ dataScanner: DataScannerViewController,
-            becameUnavailableWithError error: DataScannerViewController.ScanningUnavailable
-        ) {
-            complete(nil)
         }
     }
 }
