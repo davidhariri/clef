@@ -8,7 +8,6 @@ import {
   type Provider,
 } from "@earendil-works/pi-ai";
 import {
-  ConversationBusy,
   type ConversationHandle,
   type ConversationId,
   configure,
@@ -20,7 +19,6 @@ import {
   GenerationTask,
   type Harness,
   hook,
-  InboxDoc,
   LiveDoc,
   type Registry,
   type Storage,
@@ -30,6 +28,7 @@ import {
   type Tx,
 } from "@earendil-works/pi-durable";
 import type { Notifications } from "../notifications/index.ts";
+import { submitWhenIdle } from "./idle-input.ts";
 import { messageState } from "./message-state.ts";
 import { reportKey } from "./private-input.ts";
 import { messageText, reportPrefix } from "./snapshot.ts";
@@ -150,18 +149,11 @@ async function submitReport(
   context: Context,
 ) {
   const content = `${reportPrefix}\nGive one verified answer to the original brief, respecting later user messages and changes of direction. Do not use tools or invent missing results.\n${data}`;
-  for (;;) {
-    await main.waitForIdle(context);
-    const inbox = await harness.snapshot(InboxDoc, main.id, context);
-    const pending = inbox?.items.findLast((item) => item.mode === "steer");
-    if (pending) {
-      const question = await harness.submission(pending.id, context);
-      await question?.wait(context);
-      continue;
-    }
-
-    try {
-      return await main.submit(
+  return submitWhenIdle(
+    harness,
+    main,
+    () =>
+      main.submit(
         {
           type: "input",
           requestId: reportKey + id,
@@ -169,11 +161,9 @@ async function submitReport(
           content,
         },
         context,
-      );
-    } catch (error) {
-      if (!(error instanceof ConversationBusy)) throw error;
-    }
-  }
+      ),
+    context,
+  );
 }
 
 function reporter(harness: Harness, limits: Extension, storage: Storage, push: Notifications) {

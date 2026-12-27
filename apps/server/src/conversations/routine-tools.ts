@@ -86,7 +86,7 @@ function output(text: string, routineId?: string) {
 }
 
 const outcomes = {
-  on: "Saved and on. Confirm the schedule in one short sentence.",
+  on: "It is on. Confirm the schedule in one short sentence.",
   paused: "Saved. It is still paused.",
   approval:
     "Saved, but off until the user approves the script. Ask them to tap View Routine and turn it on.",
@@ -122,7 +122,8 @@ function revised(item: RoutineInput, changes: Record<string, unknown>) {
     ...item,
     ...changes,
   };
-  if ("intervalMinutes" in changes && !("dailyTime" in changes)) {
+  const interval = changes.intervalMinutes ?? item.intervalMinutes;
+  if (interval !== item.intervalMinutes && !("dailyTime" in changes)) {
     delete merged.dailyTime;
     delete merged.timeZone;
   }
@@ -229,15 +230,12 @@ export function routineTools(
         return output(outcomes[result], created);
       }
 
-      const retired: Retired = {
-        tasks: [],
-        runs: [],
-      };
+      const retired: Retired = [];
       const result = await api.commit(
         (tx) => manager.edit(tx, agent, id, (item) => revised(item, changes), retired),
         context,
       );
-      manager.retire(retired, agent);
+      manager.retire(retired);
       return output(outcomes[result], id);
     },
   });
@@ -268,7 +266,6 @@ export function routineTools(
       ],
       additionalProperties: false,
     },
-    replay: "safe",
     prepareArguments(value): Control {
       const { id, action, ...rest } = fields(value);
       if (
@@ -284,15 +281,12 @@ export function routineTools(
     async execute({ id, action }: Control, api, context) {
       if (!(await directInput(api, context))) throw new Error("Only available for direct requests");
       const agent = String(api.conversationId);
-      const retired: Retired = {
-        tasks: [],
-        runs: [],
-      };
+      const retired: Retired = [];
       const result = await api.commit(
         (tx) => manager.control(tx, agent, id, action, retired),
         context,
       );
-      manager.retire(retired, agent);
+      manager.retire(retired);
       return output(outcomes[result]);
     },
   });

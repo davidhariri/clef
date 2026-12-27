@@ -14,15 +14,17 @@ import { HttpError } from "../http/index.ts";
 import type { Notifications } from "../notifications/index.ts";
 import type { Catalog } from "./catalog.ts";
 import { type Device, messageState } from "./message-state.ts";
-import { routineRequestId, routineTask, startRun } from "./routine-run.ts";
+import { routineTask, startRun } from "./routine-run.ts";
 import {
   createRoutine,
   findRoutine,
+  finishRun,
   needsApproval,
   nextRun,
   type Routine,
   type RoutineDraft,
   type RoutineInput,
+  removeRoutine,
   routineName,
   routineState,
 } from "./routine-state.ts";
@@ -48,14 +50,20 @@ type Change =
       id: string;
     };
 
-export type Retired = {
-  tasks: TaskId<null>[];
-  runs: NonNullable<Routine["run"]>[];
-};
+export type Retired = TaskId<null>[];
 
 export type RoutineManager = ReturnType<typeof routines>;
 
 const wakeInterval = 60_000;
+
+function retimed(item: RoutineInput, next: RoutineInput) {
+  return (
+    item.intervalMinutes !== next.intervalMinutes ||
+    item.dailyTime !== next.dailyTime ||
+    item.timeZone !== next.timeZone ||
+    item.script !== next.script
+  );
+}
 
 function checkZone(item: Routine, { enabled, timeZone }: RoutineToggle) {
   if (!timeZone) return;
@@ -69,8 +77,8 @@ function checkZone(item: Routine, { enabled, timeZone }: RoutineToggle) {
 }
 
 function approveScript(item: Routine, reviewed: string | undefined) {
-  if (item.script === undefined) return;
-  if (reviewed !== undefined && reviewed !== item.script)
+  if (item.script === undefined || !needsApproval(item)) return;
+  if (reviewed !== item.script)
     throw new HttpError(409, "script_changed", "Review the latest script before enabling it");
   item.approvedScript = item.script;
 }
@@ -84,7 +92,7 @@ export function routines(
   preflight: Preflight,
   push: Notifications,
 ) {
-  const job = routineTask(storage, catalog, mutate, preflight, push);
+  const job = routineTask(harness, storage, catalog, mutate, preflight, push);
   registry.install(
     defineExtension({
       name: "routines",
@@ -113,13 +121,15 @@ export function routines(
     );
   }
 
+  function endRun(item: Routine, retired: Retired) {
+    if (!item.run) return;
+    retired.push(item.run.task);
+    finishRun(item, item.run.id, "stopped");
+  }
+
   function pause(item: Routine, retired: Retired) {
-    if (item.task !== undefined && item.task !== item.run?.task) retired.tasks.push(item.task);
-    if (item.run && item.status === "checking") retired.tasks.push(item.run.task);
-    else if (item.run)
-      retired.runs.push({
-        ...item.run,
-      });
+    if (item.task !== undefined && item.task !== item.run?.task) retired.push(item.task);
+    if (!item.run?.sent) endRun(item, retired);
     delete item.task;
     item.nextAt = null;
   }
@@ -163,11 +173,7 @@ export function routines(
   async function remove(tx: Tx, item: Routine, retired: Retired) {
     const state = await tx.doc(routineState);
     pause(item, retired);
-    state.items.splice(
-      state.items.findIndex((entry) => entry.id === item.id),
-      1,
-    );
-    state.deleted.push(item.id);
+    removeRoutine(state, item.id);
   }
 
   async function apply(tx: Tx, agent: string, change: Change, retired: Retired) {
@@ -230,7 +236,8 @@ export function routines(
       ),
     );
     const active = item.nextAt !== null;
-    if (active) pause(item, retired);
+    const rescheduled = retimed(item, next);
+    if (active && rescheduled) pause(item, retired);
     if (next.timeZone !== timeZone) delete item.localTime;
     for (const key of [
       "name",
@@ -242,25 +249,13 @@ export function routines(
     Object.assign(item, next);
 
     if (!active) return needsApproval(item) ? ("approval" as const) : ("paused" as const);
-    return activate(tx, item, device);
+    return rescheduled ? activate(tx, item, device) : ("on" as const);
   }
 
-  async function retire({ tasks, runs }: Retired, agent: string) {
-    const conversationId = Number(agent) as ConversationId;
-    for (const run of runs) {
-      const submission = await storage.submissionByRequest(
-        conversationId,
-        routineRequestId(run.id),
-        context,
-      );
-      if (submission) await harness.abortSubmission(submission.id, context, conversationId);
-      else await harness.abortTask(run.task, context);
-    }
-    await Promise.all(tasks.map((id) => harness.abortTask(id, context)));
-  }
-
-  function retireLater(retired: Retired, agent: string) {
-    void retire(retired, agent).catch(() => console.warn("Routine cleanup unavailable"));
+  function retire(tasks: Retired) {
+    void Promise.all(tasks.map((id) => harness.abortTask(id, context))).catch(() =>
+      console.warn("Routine cleanup unavailable"),
+    );
   }
 
   async function items(agent: string) {
@@ -285,6 +280,56 @@ export function routines(
       name: routineName(routine),
       needsApproval: needsApproval(routine),
     };
+  }
+
+  async function releaseParked() {
+    const { tasks } = await harness.inspect(context);
+    const parked = tasks.filter(
+      ({ record, state }) =>
+        record.kind === job.definition.name &&
+        state.kind === "blocked" &&
+        state.reason === "restart_limit",
+    );
+    await Promise.all(parked.map(({ record }) => harness.abortTask(record.id, context)));
+  }
+
+  async function endedTasks() {
+    const all = (await harness.snapshot(routineState, context))?.items ?? [];
+    const ids = new Set<TaskId<null>>();
+    for (const { task, run } of all) {
+      if (task !== undefined) ids.add(task);
+      if (run) ids.add(run.task);
+    }
+
+    const ended = new Set<TaskId<null>>();
+    for (const id of ids) {
+      const task = await harness.getTask(id, context);
+      if (!task || task.state.status === "terminal") ended.add(id);
+    }
+    return ended;
+  }
+
+  async function repair() {
+    await releaseParked();
+    const ended = await endedTasks();
+    if (!ended.size) return;
+
+    await harness.commit(async (tx) => {
+      for (const item of (await tx.doc(routineState)).items) {
+        if (item.run && ended.has(item.run.task)) finishRun(item, item.run.id, "interrupted");
+        if (item.nextAt === null || item.task === undefined || !ended.has(item.task)) continue;
+        item.task = await createTask(tx, item, false);
+      }
+    }, context);
+  }
+
+  async function maintain() {
+    try {
+      await repair();
+      harness.resume();
+    } catch {
+      console.warn("Routine repair unavailable");
+    }
   }
 
   async function adopt() {
@@ -318,24 +363,33 @@ export function routines(
       }
       return "done" as const;
     },
-    retire: retireLater,
+    retire,
+    async stop(agent: string) {
+      const retired: Retired = [];
+      await harness.commit(async (tx) => {
+        for (const item of (await tx.doc(routineState)).items) {
+          if (item.agent !== agent || !item.run) continue;
+          const scheduled = item.task === item.run.task;
+          endRun(item, retired);
+          if (scheduled) item.task = await createTask(tx, item, false);
+        }
+      }, context);
+      retire(retired);
+    },
     async start() {
       await adopt();
-      clock = setInterval(() => harness.resume(), wakeInterval);
+      await repair();
+      clock = setInterval(() => void maintain(), wakeInterval);
     },
     async cancel(agent: string) {
       const { tasks } = await harness.inspect(context);
-      retireLater(
-        {
-          runs: [],
-          tasks: tasks
-            .filter(
-              ({ record }) =>
-                record.kind === job.definition.name && String(record.conversationId) === agent,
-            )
-            .map(({ record }) => record.id as TaskId<null>),
-        },
-        agent,
+      retire(
+        tasks
+          .filter(
+            ({ record }) =>
+              record.kind === job.definition.name && String(record.conversationId) === agent,
+          )
+          .map(({ record }) => record.id as TaskId<null>),
       );
     },
     close() {
@@ -346,12 +400,9 @@ export function routines(
         if (!catalog.has(agent))
           throw new HttpError(404, "not_found", "Conversation was not found");
         if (change) {
-          const retired: Retired = {
-            tasks: [],
-            runs: [],
-          };
+          const retired: Retired = [];
           await harness.commit((tx) => apply(tx, agent, change, retired), context);
-          retireLater(retired, agent);
+          retire(retired);
         }
 
         return (await items(agent)).map(describe);

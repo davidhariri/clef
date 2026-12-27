@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
   AgentDoc,
+  type ConversationId,
   createRegistry,
   type EntryId,
   Harness,
@@ -215,6 +216,18 @@ export async function openConversations(options: ConversationOptions): Promise<C
   );
 }
 
+async function abortBackground(harness: Harness, id: ConversationId) {
+  const { tasks } = await harness.inspect(BACKGROUND_CONTEXT);
+  const work = tasks
+    .filter(
+      ({ record }) =>
+        record.conversationId === id && record.background && record.kind !== routineTaskName,
+    )
+    .map(({ record }) => record.id);
+  await Promise.all(work.map((task) => harness.abortTask(task, BACKGROUND_CONTEXT)));
+  return work;
+}
+
 export type Mutate = <T>(id: string, operation: () => Promise<T>) => Promise<T>;
 
 function conversationMutations(): Mutate {
@@ -287,11 +300,11 @@ function createConversations(
 
     await conversation.commit(async (tx) => {
       const state = await tx.doc(messageState, conversation.id);
-      if (state.device?.timeZone === timeZone && state.device?.installation === installation)
-        return;
+      const zone = timeZone ?? state.device?.timeZone;
+      if (state.device?.timeZone === zone && state.device?.installation === installation) return;
       state.device = {
-        ...(timeZone && {
-          timeZone,
+        ...(zone && {
+          timeZone: zone,
         }),
         ...(installation && {
           installation,
@@ -447,18 +460,16 @@ function createConversations(
           return false;
         }
 
-        const { tasks } = await harness.inspect(BACKGROUND_CONTEXT);
-        const work = tasks
-          .filter(
-            ({ record }) =>
-              record.conversationId === conversation.id &&
-              record.background &&
-              record.kind !== routineTaskName,
-          )
-          .map(({ record }) => record.id);
-        await Promise.all(work.map((task) => harness.abortTask(task, BACKGROUND_CONTEXT)));
+        await schedule.stop(id);
+        const running = await abortBackground(harness, conversation.id);
         await conversation.abort(BACKGROUND_CONTEXT);
-        await Promise.all(work.map((task) => harness.waitForTask(task, BACKGROUND_CONTEXT)));
+        const late = await abortBackground(harness, conversation.id);
+        await Promise.all(
+          [
+            ...running,
+            ...late,
+          ].map((task) => harness.waitForTask(task, BACKGROUND_CONTEXT)),
+        );
 
         return true;
       });

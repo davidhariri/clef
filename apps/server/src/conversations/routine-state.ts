@@ -44,6 +44,7 @@ export type Routine = RoutineDraft & {
     id: string;
     task: TaskId<null>;
     checked?: true;
+    sent?: true;
   };
   history?: {
     at: number;
@@ -60,7 +61,7 @@ export const routineState = defineDoc<RoutineState>({
   kind: "clef.routines",
   version: 1,
   scope: "session",
-  checkpointWhen: () => false,
+  checkpointWhen: (_, __, { deltasSinceBase }) => deltasSinceBase >= 256,
   initial: () => ({
     items: [],
     deleted: [],
@@ -68,6 +69,7 @@ export const routineState = defineDoc<RoutineState>({
 });
 
 const maximumHistory = 20;
+const maximumDeleted = 256;
 
 export function routineName({ name, prompt }: Pick<RoutineInput, "name" | "prompt">) {
   if (name) return name;
@@ -119,6 +121,14 @@ function sameSchedule(item: Routine, change: RoutineDraft) {
   );
 }
 
+export function removeRoutine(state: RoutineState, id: string) {
+  state.items = state.items.filter((item) => item.id !== id);
+  state.deleted = [
+    ...state.deleted,
+    id,
+  ].slice(-maximumDeleted);
+}
+
 export function findRoutine(state: RoutineState, agent: string, id: string) {
   const item = state.items.find((entry) => entry.id === id && entry.agent === agent);
   if (!item) throw new HttpError(404, "not_found", "Routine was not found");
@@ -133,7 +143,13 @@ export function createRoutine(
 ) {
   const own = state.items.filter((entry) => entry.agent === agent);
   const item = own.find((entry) => entry.id === change.id);
-  if (item && sameSchedule(item, change) && item.script === change.script) return;
+  if (
+    item &&
+    sameSchedule(item, change) &&
+    item.script === change.script &&
+    item.name === change.name
+  )
+    return;
   if (state.deleted.includes(change.id) || state.items.some((entry) => entry.id === change.id)) {
     throw new HttpError(409, "routine_conflict", "Use a new routine ID");
   }

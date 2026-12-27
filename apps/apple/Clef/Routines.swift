@@ -82,7 +82,7 @@ enum RoutineError: LocalizedError {
 
 enum RoutineChange: Sendable {
     case create(UUID, name: String?, prompt: String, minutes: Int, dailyTime: String?, script: String?)
-    case enable(UUID, script: String?, installation: String?, timeZone: String?)
+    case enable(UUID, confirmScript: Bool, script: String?, installation: String?, timeZone: String?)
     case pause(UUID)
     case test(UUID)
     case delete(UUID)
@@ -101,15 +101,13 @@ enum RoutineChange: Sendable {
             body["name"] = name
             body["script"] = script
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        case let .enable(id, script, installation, timeZone):
+        case let .enable(id, confirmScript, script, installation, timeZone):
             request.setValue(installation, forHTTPHeaderField: "X-Clef-Installation")
             request.url?.append(component: id.uuidString)
             request.httpMethod = "PATCH"
             var body: [String: Any] = ["enabled": true]
-            if let script {
-                body["confirmScript"] = true
-                body["script"] = script
-            }
+            if confirmScript { body["confirmScript"] = true }
+            body["script"] = script
             body["timeZone"] = timeZone
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
         case .pause(let id):
@@ -240,7 +238,7 @@ struct RoutineDetails: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var phase
     @State private var revision = 0
-    @State private var confirmScript = false
+    @State private var reviewed: Routine?
     @State private var confirmDelete = false
     @State private var saving = false
     @State private var failure: String?
@@ -310,10 +308,10 @@ struct RoutineDetails: View {
             history(routine)
             Button("Delete Routine", role: .destructive) { confirmDelete = true }
         }
-        .alert("Run this script on your server?", isPresented: $confirmScript) {
+        .alert("Run this script on your server?", isPresented: Binding(get: { reviewed != nil }, set: { if !$0 { reviewed = nil } }), presenting: reviewed) { routine in
             Button("Cancel", role: .cancel) {}
             Button("Enable Routine") { enable(routine) }
-        } message: {
+        } message: { _ in
             Text("Before each run, the script runs in the agent’s workspace with the server user’s permissions. It can change files outside the workspace and access the network. The agent sees what it prints. Only enable scripts you trust.")
         }
         .alert("Delete Routine?", isPresented: $confirmDelete) {
@@ -363,14 +361,15 @@ struct RoutineDetails: View {
     private func enabled(_ routine: Routine) -> Binding<Bool> {
         Binding { routine.nextAt != nil } set: { value in
             if !value { change(.pause(routine.id)) }
-            else if routine.needsApproval ?? (routine.script != nil) { confirmScript = true }
+            else if routine.needsApproval ?? (routine.script != nil) { reviewed = routine }
             else { enable(routine) }
         }
     }
 
     private func enable(_ routine: Routine) {
         let local = routine.dailyTime != nil && routine.timeZone == nil
-        change(.enable(routine.id, script: routine.script, installation: ReplyNotifications.shared.installation,
+        change(.enable(routine.id, confirmScript: routine.script != nil,
+                       script: routine.needsApproval == nil ? nil : routine.script, installation: ReplyNotifications.shared.installation,
                        timeZone: local ? TimeZone.current.identifier : nil))
     }
 

@@ -1,7 +1,8 @@
-import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
+import { Database } from "bun:sqlite";
+import { afterEach, beforeEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type RunningServer, startServer } from "../../../apps/server/src/index.ts";
@@ -214,9 +215,13 @@ async function create(script?: string, key: string = randomUUID()) {
 }
 
 async function enable(key: string) {
+  const { script } = (await list()).find((item: { id: string }) => item.id === key);
   const result = await request(`${path}/${key}`, "PATCH", {
     enabled: true,
-    confirmScript: true,
+    ...(script && {
+      confirmScript: true,
+      script,
+    }),
   });
   expect(result.status).toBe(200);
   return (await result.json()).routines.find((item: { id: string }) => item.id === key).nextAt;
@@ -471,7 +476,7 @@ test("pause cancels a preflight, delete survives restart and removing an agent c
       })
     ).status,
   ).toBe(200);
-  expect((await status(key, "interrupted")).nextAt).toBeNull();
+  expect((await status(key, "stopped")).nextAt).toBeNull();
   await enable(key);
   expect((await request(`${path}/${key}`, "DELETE")).status).toBe(200);
   expect(
@@ -1070,4 +1075,256 @@ test("a run cannot manage routines or send direct updates, but still sees the sa
   expect(await (await request(chat)).text()).not.toContain("Unsolicited update");
   expect(JSON.stringify(call(0).tools)).toMatch(/list_routines.*save_routine.*control_routine/);
   expect(call(-1).messages.at(-1).content).toContain("direct requests");
+});
+
+function breakClock() {
+  return spyOn(Temporal.Instant, "fromEpochMilliseconds").mockImplementation(() => {
+    throw new Error("Unexpected clock failure");
+  });
+}
+
+test("an unexpected error fails one run and leaves the schedule working", async () => {
+  const scripted = await create("echo ready");
+  await enable(scripted);
+  await rm(workspace, {
+    recursive: true,
+    force: true,
+  });
+  await writeFile(workspace, "Not a folder");
+  await request(`${path}/${scripted}/test`, "POST");
+  const failed = await status(scripted, "error");
+  expect(failed.history).toHaveLength(1);
+  expect(calls).toHaveLength(0);
+
+  await rm(workspace);
+  await restart(failed.nextAt + 1);
+  expect((await status(scripted, "done")).history).toHaveLength(2);
+  expect(calls).toHaveLength(1);
+});
+
+test("an unexpected error while sending a run is recorded and the next test works", async () => {
+  const { routineId: id } = await save(joke, "Set this up", {
+    timeZone,
+  });
+  const clock = breakClock();
+  try {
+    await request(`${path}/${id}/test`, "POST");
+    await status(id, "error");
+  } finally {
+    clock.mockRestore();
+  }
+  await request(`${path}/${id}/test`, "POST");
+  expect((await status(id, "done")).history).toHaveLength(2);
+});
+
+test("a routine whose task died is revived by the clock without a restart", async () => {
+  const { routineId: id } = await save(joke, "Set this up", {
+    timeZone,
+  });
+  const [{ nextAt }] = await list();
+  const sent = calls.length;
+  await server.close();
+  const database = new Database(join(directory, "conversations.sqlite"));
+  database.run(
+    `UPDATE tasks SET status = 'terminal', record = json_set(json_remove(record, '$.memos'), '$.state',
+      json('{"status":"terminal","outcome":{"status":"faulted","error":{"message":"Lost"}}}'))
+      WHERE kind = 'clef.routine'`,
+  );
+  database.close();
+  setSystemTime(nextAt + 1);
+  await start();
+  const revived = await status(id, "done");
+  expect(revived.nextAt).toBeGreaterThan(nextAt);
+  expect(calls).toHaveLength(sent + 1);
+});
+
+test("a schedule error is retried and overlapping clock ticks never repeat a run", async () => {
+  const { routineId: id } = await save(joke, "Set this up", {
+    timeZone,
+  });
+  const [{ nextAt }] = await list();
+  const sent = calls.length;
+  const timers = spyOn(globalThis, "setInterval");
+  const clock = breakClock();
+  try {
+    await restart(nextAt + 1);
+    await Bun.sleep(100);
+  } finally {
+    clock.mockRestore();
+  }
+  expect((await list())[0].nextAt).toBe(nextAt);
+  expect(calls).toHaveLength(sent);
+
+  const tick = timers.mock.calls.find(([, delay]) => delay === 60_000)?.[0];
+  timers.mockRestore();
+  if (typeof tick !== "function") throw new Error("No routine clock");
+  setSystemTime(nextAt + 61_000);
+  tick();
+  tick();
+  await status(id, "done");
+  tick();
+  await Bun.sleep(100);
+  expect(calls).toHaveLength(sent + 1);
+});
+
+async function pause(key: string) {
+  expect(
+    (
+      await request(`${path}/${key}`, "PATCH", {
+        enabled: false,
+      })
+    ).status,
+  ).toBe(200);
+}
+
+async function holdReply() {
+  const release = Promise.withResolvers<void>();
+  hold = release.promise;
+  await request(`${chat}/messages`, "POST", {
+    text: "First",
+  });
+  for (let i = 0; i < 200 && !calls.length; i++) await Bun.sleep(10);
+  return release.resolve;
+}
+
+for (const order of [
+  "message first",
+  "routine first",
+])
+  test(`a waiting run never shares a turn with a user message: ${order}`, async () => {
+    const key = await create();
+    const release = await holdReply();
+    const ask = () =>
+      request(`${chat}/messages`, "POST", {
+        text: "Please set up a joke",
+      });
+    if (order === "message first") await ask();
+    await request(`${path}/${key}/test`, "POST");
+    await Bun.sleep(50);
+    if (order === "routine first") await ask();
+    responses.push(
+      answer("First reply"),
+      tool("save_routine", {
+        name: "Joke",
+        prompt: "Tell a joke",
+        intervalMinutes: 60,
+      }),
+      answer("It is on"),
+      answer("Routine result"),
+    );
+    release();
+    await status(key, "done");
+    expect(await list()).toHaveLength(2);
+    expect(calls).toHaveLength(4);
+    expect(lastText(call(1))).toContain("Please set up a joke");
+    expect(calls[2]).not.toContain("[Scheduled routine");
+    expect(lastText(call(3))).toContain("[Scheduled routine");
+    const { messages } = await (await request(chat)).json();
+    expect(messages.map(({ text }: { text: string }) => text)).toEqual([
+      "First",
+      "First reply",
+      "Please set up a joke",
+      "It is on",
+      prompt,
+      "Routine result",
+    ]);
+  });
+
+test("a model failure is reported as an error, not as stopped", async () => {
+  const key = await create();
+  globalThis.fetch = mockOllama(
+    async () =>
+      Response.json(
+        {
+          error: {
+            message: "bad request",
+          },
+        },
+        {
+          status: 400,
+        },
+      ),
+    http,
+  );
+  await request(`${path}/${key}/test`, "POST");
+  await status(key, "error");
+});
+
+test("Stop All Work ends a run during its check script and keeps the schedule", async () => {
+  const key = await create("sleep 0.5; echo ready");
+  const due = await enable(key);
+  await restart(due + 1);
+  const { nextAt } = await status(key, "checking");
+  expect((await request(`${chat}/stop`, "POST")).status).toBeLessThan(300);
+  expect((await status(key, "stopped")).nextAt).toBe(nextAt);
+  await Bun.sleep(800);
+  expect(calls).toHaveLength(0);
+  await restart(nextAt + 1);
+  await status(key, "done");
+  expect(calls).toHaveLength(1);
+});
+
+test("pausing lets a started reply finish and records it", async () => {
+  const key = await create();
+  await enable(key);
+  const release = Promise.withResolvers<void>();
+  hold = release.promise;
+  await request(`${path}/${key}/test`, "POST");
+  for (let i = 0; i < 200 && !calls.length; i++) await Bun.sleep(10);
+  await Bun.sleep(50);
+  await pause(key);
+  release.resolve();
+  expect((await status(key, "done")).nextAt).toBeNull();
+});
+
+test("editing the job keeps the clock time and the next run", async () => {
+  const { routineId: id } = await save(joke, "Set this up", {
+    timeZone,
+  });
+  const [before] = await list();
+  setSystemTime(Date.now() + 60_000);
+  await save(
+    {
+      id,
+      prompt: "Tell a better joke",
+      intervalMinutes: 1440,
+    },
+    "Better jokes please",
+  );
+  expect((await list())[0]).toEqual({
+    ...before,
+    prompt: "Tell a better joke",
+  });
+});
+
+test("a script cannot be approved without the text the user reviewed", async () => {
+  const key = await create("echo safe");
+  await enable(key);
+  await save(
+    {
+      id: key,
+      script: "echo changed",
+    },
+    "Change it",
+  );
+  const result = await request(`${path}/${key}`, "PATCH", {
+    enabled: true,
+    confirmScript: true,
+  });
+  expect(result.status).toBe(409);
+  expect((await list())[0]).toMatchObject({
+    nextAt: null,
+    needsApproval: true,
+  });
+});
+
+test("a message without a zone keeps the zone the device sent before", async () => {
+  await send("Hello", randomUUID(), {
+    timeZone,
+  });
+  await save(joke);
+  expect((await list())[0]).toMatchObject({
+    timeZone,
+    nextAt: expect.any(Number),
+  });
 });

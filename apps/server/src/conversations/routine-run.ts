@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Context } from "@earendil-works/chord";
 import {
   defineTask,
+  type Harness,
   type NextTaskState,
   type Storage,
   type TaskId,
@@ -11,6 +12,8 @@ import type { Preflight } from "../coding/index.ts";
 import { HttpError } from "../http/index.ts";
 import type { Notifications } from "../notifications/index.ts";
 import type { Catalog } from "./catalog.ts";
+import { submitWhenIdle } from "./idle-input.ts";
+import { messageState } from "./message-state.ts";
 import {
   finishRun,
   needsApproval,
@@ -49,6 +52,8 @@ type Phase =
 type Next = NextTaskState<Phase, null>;
 type Runtime = TaskRuntime<Job, Phase, null, object>;
 
+const retryDelay = 60_000;
+
 const finished: Next = {
   status: "terminal",
   outcome: {
@@ -63,6 +68,10 @@ const waiting: Next = {
     phase: "wait",
   },
 };
+
+function report(message: string, error: unknown) {
+  console.warn(message, error instanceof Error ? error.name : typeof error);
+}
 
 function find(state: RoutineState, { id, agent }: Job) {
   return state.items.find((item) => item.id === id && item.agent === agent);
@@ -123,6 +132,7 @@ function offsetMinutes(timeZone: string | undefined, now: number) {
 }
 
 export function routineTask(
+  harness: Harness,
   storage: Storage,
   catalog: Catalog,
   mutate: Mutate,
@@ -136,8 +146,8 @@ export function routineTask(
     }, context);
   }
 
-  async function claim(runtime: Runtime, input: Job, context: Context) {
-    await runtime.commit(async (tx) => {
+  function claim(runtime: Runtime, input: Job, context: Context) {
+    return runtime.commit(async (tx) => {
       const item = find(await tx.doc(routineState), input);
       if (!item) return finished;
       if (input.once) return runPhase(item, runtime.taskId);
@@ -196,6 +206,45 @@ export function routineTask(
     }, context);
   }
 
+  async function send(
+    runtime: Runtime,
+    input: Job,
+    run: string,
+    output: string | undefined,
+    context: Context,
+  ) {
+    const conversation = await available(input.agent);
+    const state = await runtime.snapshot(routineState, context);
+    const item = state && find(state, input);
+    if (!conversation || item?.run?.id !== run) return;
+
+    const device = (await runtime.snapshot(messageState, runtime.conversationId, context))?.device;
+    const zone = item.timeZone ?? device?.timeZone;
+    const sent = await conversation.submit(
+      {
+        type: "input",
+        content: userContent(instruction(item, output), offsetMinutes(zone, runtime.now())),
+        entry: {
+          kind: routineEntry.kind,
+          data: {
+            name: routineName(item),
+          },
+        },
+        requestId: `clef:routine\n${run}`,
+        whenBusy: "reject",
+      },
+      context,
+    );
+    if (item.installation) push.watch(sent, item.installation);
+
+    await runtime.commit(async (tx) => {
+      const current = find(await tx.doc(routineState), input)?.run;
+      if (current?.id === run) current.sent = true;
+      return undefined;
+    }, context);
+    return sent;
+  }
+
   async function submit(
     runtime: Runtime,
     input: Job,
@@ -210,44 +259,63 @@ export function routineTask(
     >,
     context: Context,
   ) {
-    const submission = await mutate(input.agent, async () => {
-      const conversation = await available(input.agent);
-      const state = await runtime.snapshot(routineState, context);
-      const item = state && find(state, input);
-      if (!conversation || item?.run?.id !== run) return;
+    const conversation = await available(input.agent);
+    if (!conversation) return finish(runtime, input, run, "unavailable", context);
 
-      const requestId = routineRequestId(run);
-      const sent = await conversation.submit(
-        {
-          type: "input",
-          content: userContent(
-            instruction(item, output),
-            offsetMinutes(item.timeZone, runtime.now()),
-          ),
-          entry: {
-            kind: routineEntry.kind,
-            data: {
-              name: routineName(item),
-            },
-          },
-          requestId,
-          whenBusy: "followUp",
-        },
-        context,
-      );
-      if (item.installation) push.watch(sent, item.installation);
-      return sent;
-    });
+    const submission = await submitWhenIdle(
+      harness,
+      conversation,
+      () => mutate(input.agent, () => send(runtime, input, run, output, context)),
+      context,
+    );
     if (!submission) return finish(runtime, input, run, "unavailable", context);
 
     const settled = await submission.wait(context);
-    if (settled.status !== "done" || settled.type !== "input")
+    if (settled.status === "unanswered" && settled.reason === "aborted")
       return finish(runtime, input, run, "stopped", context);
 
-    const answer = await storage.entry(runtime.conversationId, settled.answer, context);
+    const answer =
+      settled.status === "done" && settled.type === "input"
+        ? await storage.entry(runtime.conversationId, settled.answer, context)
+        : undefined;
     const message = answer?.entry.model?.[0];
     const failed = message?.role !== "assistant" || message.stopReason === "error";
     return finish(runtime, input, run, failed ? "error" : "done", context);
+  }
+
+  async function guard(
+    runtime: Runtime,
+    input: Job,
+    run: string,
+    context: Context,
+    work: () => Promise<void>,
+  ) {
+    try {
+      await work();
+    } catch (error) {
+      if (runtime.signal.aborted) throw error;
+      report("Routine run failed", error);
+      await finish(runtime, input, run, "error", context);
+    }
+  }
+
+  async function wait(runtime: Runtime, input: Job, context: Context) {
+    try {
+      await claim(runtime, input, context);
+    } catch (error) {
+      if (runtime.signal.aborted) throw error;
+      report("Routine schedule failed", error);
+      await runtime.commit(
+        () => ({
+          status: "sleeping",
+          until: runtime.now() + retryDelay,
+          checkpoint: {
+            phase: "wait",
+          },
+        }),
+        context,
+      );
+    }
   }
 
   return defineTask<Job, Phase, null>({
@@ -257,11 +325,15 @@ export function routineTask(
       phase: "wait",
     }),
     phases: {
-      wait: ({ input }, runtime, context) => claim(runtime, input, context),
+      wait: ({ input }, runtime, context) => wait(runtime, input, context),
       check: ({ input, state }, runtime, context) =>
-        check(runtime, input, state.checkpoint.run, context),
+        guard(runtime, input, state.checkpoint.run, context, () =>
+          check(runtime, input, state.checkpoint.run, context),
+        ),
       submit: ({ input, state }, runtime, context) =>
-        submit(runtime, input, state.checkpoint, context),
+        guard(runtime, input, state.checkpoint.run, context, () =>
+          submit(runtime, input, state.checkpoint, context),
+        ),
     },
     async abort({ input }, runtime, context) {
       await runtime.commit(async (tx) => {
@@ -276,10 +348,6 @@ export function routineTask(
       }, context);
     },
   });
-}
-
-export function routineRequestId(run: string) {
-  return `clef:routine\n${run}`;
 }
 
 export type RoutineTask = ReturnType<typeof routineTask>;
