@@ -589,6 +589,20 @@ struct ChatAPI: Sendable {
         return try await AttachmentProcessor.shared.picture(data, info: info)
     }
 
+    func siteIcon(entry: String, host: String) async throws -> CGImage? {
+        guard !entry.isEmpty, entry.allSatisfy({ $0.isASCII && $0.isNumber }) else { throw ChatError.unavailable }
+
+        var request = Self.request(connection, id: id, action: "messages")
+        request.url?.append(component: entry)
+        request.url?.append(component: "icons")
+        request.url?.append(component: host)
+        request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
+        let (data, response) = try await Self.session.data(for: request)
+        if [404, 502].contains((response as? HTTPURLResponse)?.statusCode) { return nil }
+        try Self.check(response, expected: 200)
+        return try? await AttachmentProcessor.shared.icon(data)
+    }
+
     func send(_ input: MessageInput, key: UUID, installation: String?) async throws {
         var request = Self.request(connection, id: id, action: "messages")
         request.httpMethod = "POST"

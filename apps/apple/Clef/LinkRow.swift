@@ -1,0 +1,91 @@
+import SwiftUI
+
+struct LinkRow: View {
+    let links: MessageLinks
+    let ring: Color
+    let api: ChatAPI?
+    let open: () -> Void
+    @ScaledMetric(relativeTo: .footnote) private var size: CGFloat = 20
+
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: 8) {
+                HStack(spacing: -size * 0.3) {
+                    ForEach(links.sites.prefix(3)) { page in
+                        SiteIcon(page: page, entry: links.entry, size: size, api: api)
+                            .background(Circle().fill(ring).padding(-2))
+                    }
+                }
+                Text(links.count)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.top, 6)
+            .padding(.bottom, bubblePadding.bottom)
+            .padding(.trailing, bubblePadding.trailing)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(LinkRowPress())
+        .padding(.bottom, 2 - bubblePadding.bottom)
+        .padding(.trailing, -bubblePadding.trailing)
+        .accessibilityLabel(links.count)
+        .accessibilityHint("Shows the pages in this message")
+    }
+}
+
+private struct LinkRowPress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.5 : 1)
+    }
+}
+
+struct LinkSheet: View {
+    let links: MessageLinks
+    let api: ChatAPI?
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @ScaledMetric(relativeTo: .body) private var size: CGFloat = 28
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                ForEach(links.pages) { page in
+                    Button { openURL(page.url) } label: { row(page) }
+                        .buttonStyle(.plain)
+                        .accessibilityRemoveTraits(.isButton)
+                        .accessibilityAddTraits(.isLink)
+                        .accessibilityHint("Open in browser")
+                }
+            }
+            .navigationTitle(links.count.capitalized)
+            .toolbarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .sheetSize(height: min(460, 170 + 52 * CGFloat(links.pages.count)))
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func row(_ page: MessageLinks.Page) -> some View {
+        HStack(spacing: 12) {
+            SiteIcon(page: page, entry: links.entry, size: size, api: api)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: page.title)
+                    .fontWeight(.medium)
+                    .lineLimit(2)
+                Text(verbatim: page.address)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            Spacer(minLength: 0)
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}

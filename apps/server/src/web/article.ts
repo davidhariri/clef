@@ -30,6 +30,24 @@ function photoHint(head: ParentNode, url: string) {
   return candidates[0] ? `\nPicture: ${candidates[0]}` : "";
 }
 
+function iconSize(link: Element) {
+  if (/apple-touch-icon/i.test(link.getAttribute("rel") ?? "")) return 180;
+  return Number.parseInt(link.getAttribute("sizes") ?? "", 10) || 0;
+}
+
+export function pageIcons(html: string, url: string) {
+  const { document } = parseHTML(html.split(/<\/head>|<body[\s>]/i, 1)[0] ?? "");
+  return Array.from(document.querySelectorAll("link[rel][href]"))
+    .filter(
+      (link) =>
+        /(?:^|\s)(?:icon|apple-touch-icon(?:-precomposed)?)(?:\s|$)/i.test(
+          link.getAttribute("rel") ?? "",
+        ) && !/svg/i.test(`${link.getAttribute("type")} ${link.getAttribute("href")}`),
+    )
+    .sort((first, second) => iconSize(second) - iconSize(first))
+    .flatMap((link) => publicPicture(link.getAttribute("href"), url));
+}
+
 export function article(html: string, url: string) {
   if (html.split("<", 60_001).length > 60_000) {
     throw new Error("Page too complex. Try another source.");

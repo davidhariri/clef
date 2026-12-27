@@ -9,7 +9,7 @@ import type { ConversationSnapshot } from "../../../apps/server/src/conversation
 import { type RunningServer, startServer } from "../../../apps/server/src/index.ts";
 import { jpeg } from "./fixtures/jpeg.ts";
 import { mockOllama } from "./fixtures/ollama.ts";
-import { pictures } from "./fixtures/pictures.ts";
+import { ico, pictures } from "./fixtures/pictures.ts";
 
 const http = globalThis.fetch;
 const token = randomUUID();
@@ -764,6 +764,66 @@ test("turning off Internet access stops a picture that is still loading", async 
     const { messages } = await completed();
     expect(messages.at(-1)?.text).toBe("Internet access was turned off");
     expect(JSON.stringify(messages)).not.toContain("picture");
+  } finally {
+    worker.mockRestore();
+  }
+});
+
+test("a site icon loads through the server, only for a site linked in that message", async () => {
+  const worker = offlineWorker();
+  try {
+    responses.push(
+      answer(
+        "The [river](https://news.example.com/river) is open. [Map](http://plain.example.com/map), [notes](https://bare.example.com/), [home](https://localhost/x).",
+      ),
+    );
+    await send();
+    const row = (await completed()).messages.at(-1);
+    const icon = (site: string, entry = row?.id) => read(`${chat}/messages/${entry}/icons/${site}`);
+
+    expect((await icon(host)).status).toBe(403);
+    expect(worker).not.toHaveBeenCalled();
+    await permission(true);
+
+    for (const site of [
+      "other.example.com",
+      "example.com",
+      "localhost",
+    ])
+      expect((await icon(site)).status).toBe(404);
+    expect((await icon(host, (await snapshot()).messages[0]?.id)).status).toBe(404);
+    const path = `${chat}/messages/${row?.id}/icons/${host}`;
+    expect((await read(path, "Bearer other")).status).toBe(401);
+    expect((await read(path.replace(chat, "/v1/conversations/2"))).status).toBe(404);
+    expect((await load(path)).status).toBe(405);
+    expect(worker).not.toHaveBeenCalled();
+
+    const [listed, again, favicon, missing] = await Promise.all([
+      icon(host),
+      icon(host),
+      icon("plain.example.com"),
+      icon("bare.example.com"),
+    ]);
+    expect(listed.status).toBe(200);
+    expect(listed.headers.get("content-type")).toBe("image/png");
+    expect(listed.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(await new Bun.Image(await listed.arrayBuffer()).metadata()).toMatchObject({
+      width: 3,
+      height: 2,
+    });
+    expect(again.status).toBe(200);
+    expect(favicon.headers.get("content-type")).toBe("image/x-icon");
+    expect(Buffer.from(await favicon.arrayBuffer()).toString("base64")).toBe(ico);
+    expect(missing.status).toBe(502);
+    expect(worker).toHaveBeenCalledTimes(3);
+
+    expect((await icon(host)).status).toBe(200);
+    expect(worker).toHaveBeenCalledTimes(3);
+    expect((await icon("bare.example.com")).status).toBe(502);
+    expect(worker).toHaveBeenCalledTimes(4);
+
+    await permission(false);
+    expect((await icon(host)).status).toBe(403);
   } finally {
     worker.mockRestore();
   }

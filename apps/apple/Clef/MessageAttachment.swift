@@ -266,6 +266,31 @@ actor AttachmentProcessor {
         return MessageAttachment(name: "Picture.\(suffix)", type: info.type, data: data, thumbnail: still, source: source)
     }
 
+    func icon(_ data: Data) throws -> CGImage {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let kind = CGImageSourceGetType(source) as String?, [UTType.png, .ico].map(\.identifier).contains(kind) else {
+            throw AttachmentError.unsupported
+        }
+        let sizes = (0..<min(16, CGImageSourceGetCount(source))).map { index in
+            let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any]
+            return properties?[kCGImagePropertyPixelWidth] as? Int ?? 0
+        }
+        guard let largest = sizes.indices.max(by: { sizes[$0] < sizes[$1] }), (1...1024).contains(sizes[largest]),
+              let image = CGImageSourceCreateImageAtIndex(source, largest, nil) else { throw AttachmentError.unreadable }
+
+        let side = 96
+        let bounds = CGRect(x: 0, y: 0, width: side, height: side)
+        let fitted = image.fitted(in: bounds)
+        guard let shape = CGContext.square(side), let canvas = CGContext.square(side) else { throw AttachmentError.unreadable }
+        shape.draw(image, in: fitted)
+
+        canvas.setFillColor(CGColor(gray: 1, alpha: 1))
+        canvas.fill(bounds)
+        canvas.draw(image, in: shape.fillsCorners(side: side) ? fitted : image.fitted(in: bounds.insetBy(dx: 15, dy: 15)))
+        guard let result = canvas.makeImage() else { throw AttachmentError.unreadable }
+        return result
+    }
+
     func export(_ file: MessageAttachment) throws -> URL {
         let digest = SHA256.hash(data: file.data).prefix(8).map { String(format: "%02x", $0) }.joined()
         let folder = URL.temporaryDirectory.appending(components: "Attachments", digest)
@@ -273,5 +298,29 @@ actor AttachmentProcessor {
         let url = folder.appending(component: file.name)
         try file.data.write(to: url, options: .atomic)
         return url
+    }
+}
+
+private extension CGImage {
+    func fitted(in bounds: CGRect) -> CGRect {
+        let scale = min(bounds.width / CGFloat(width), bounds.height / CGFloat(height))
+        let size = CGSize(width: CGFloat(width) * scale, height: CGFloat(height) * scale)
+        return CGRect(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2, width: size.width, height: size.height)
+    }
+}
+
+private extension CGContext {
+    static func square(_ side: Int) -> CGContext? {
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                                space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        context?.interpolationQuality = .high
+        return context
+    }
+
+    func fillsCorners(side: Int) -> Bool {
+        guard let pixels = data?.assumingMemoryBound(to: UInt8.self) else { return false }
+        let last = side - 1
+        return [(0, 0), (last, 0), (0, last), (last, last)].allSatisfy { x, y in pixels[(y * side + x) * 4 + 3] > 128 }
     }
 }

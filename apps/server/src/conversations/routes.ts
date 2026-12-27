@@ -19,6 +19,8 @@ const attachmentPath =
   /^\/v1\/conversations\/([1-9]\d*)\/messages\/([1-9]\d*)\/attachments\/([0-3])$/;
 const picturePath = /^\/v1\/conversations\/([1-9]\d*)\/messages\/([1-9]\d*)\/picture$/;
 const photoPath = /^\/v1\/conversations\/([1-9]\d*)\/messages\/([1-9]\d*)\/photos\/([0-4])$/;
+const iconPath =
+  /^\/v1\/conversations\/([1-9]\d*)\/messages\/([1-9]\d*)\/icons\/([a-z0-9.-]{1,253})$/;
 const maximumUploadBytes = 6 * 1024 * 1024;
 const reactionPath = /^\/v1\/conversations\/([1-9]\d*)\/messages\/([^/]+)\/reaction$/;
 const maximumMessageCharacters = 32_000;
@@ -80,6 +82,13 @@ export async function handleConversationRequest(
   if (picture?.[1] && picture[2]) {
     const [, id, entry] = picture;
     await sendFile(() => conversations.picture(id, Number(entry)), request, response);
+    return true;
+  }
+
+  const icon = iconPath.exec(path);
+  if (icon?.[1] && icon[2] && icon[3]) {
+    const [, id, entry, host] = icon;
+    await sendFile(() => conversations.icon(id, Number(entry), host), request, response);
     return true;
   }
 

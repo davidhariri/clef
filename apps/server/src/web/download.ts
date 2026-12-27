@@ -4,6 +4,8 @@ import ipaddr from "ipaddr.js";
 
 export const photoLimit = 1024 * 1024;
 export const pictureLimit = 8 * 1024 * 1024;
+export const iconLimit = 256 * 1024;
+const iconSide = 96;
 const pictureFormats = [
   "jpeg",
   "png",
@@ -260,6 +262,12 @@ export function download(url: string, limit: number, signal: AbortSignal) {
   }));
 }
 
+async function readBytes(body: ReadableStream<Uint8Array>, limit: number) {
+  const chunks: Uint8Array[] = [];
+  for await (const chunk of readChunks(body, limit)) chunks.push(chunk);
+  return Buffer.concat(chunks);
+}
+
 async function readPicture(response: Response) {
   if (!response.ok || !response.body) {
     throw new Error(`Picture returned HTTP ${response.status}. Try another one.`);
@@ -269,9 +277,7 @@ async function readPicture(response: Response) {
     throw new Error("Picture too large. Choose one under 8 MB.");
   }
 
-  const chunks: Uint8Array[] = [];
-  for await (const chunk of readChunks(response.body, pictureLimit)) chunks.push(chunk);
-  const bytes = Buffer.concat(chunks);
+  const bytes = await readBytes(response.body, pictureLimit);
   const info = await new Bun.Image(bytes, {
     maxPixels: 40_000_000,
   })
@@ -293,4 +299,45 @@ export function downloadPicture(url: string) {
   return follow(url, AbortSignal.timeout(15_000), readPicture, {
     accept: pictureTypes,
   });
+}
+
+async function readIcon(response: Response) {
+  if (!response.ok || !response.body) {
+    throw new Error(`Icon returned HTTP ${response.status}`);
+  }
+
+  const bytes = await readBytes(response.body, iconLimit);
+  if (bytes.readUInt32BE(0) === 0x00000100) return bytes;
+
+  return new Bun.Image(bytes, {
+    maxPixels: 4_000_000,
+  })
+    .resize(iconSide, iconSide, {
+      fit: "inside",
+      withoutEnlargement: true,
+    })
+    .png()
+    .buffer();
+}
+
+export async function downloadIcon(host: string) {
+  remaining = 6;
+  const signal = AbortSignal.timeout(8_000);
+  const home = `https://${host}/`;
+  const listed = await download(home, 2_000_000, signal).then(
+    async ({ text, url }) => (await import("./article.ts")).pageIcons(text, url),
+    () => [],
+  );
+
+  for (const source of [
+    ...listed.slice(0, 2),
+    `${home}favicon.ico`,
+  ]) {
+    const icon = await follow(source, signal, readIcon, {
+      accept: "image/*",
+    }).catch(() => undefined);
+    if (icon) return icon;
+  }
+
+  throw new Error("Icon unavailable");
 }

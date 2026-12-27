@@ -31,6 +31,7 @@ import { helperOwner } from "./helper-state.ts";
 import { installHelpers } from "./helpers.ts";
 import { installImageGeneration } from "./image-generation.ts";
 import { type Selection, selectedAgents } from "./mentions.ts";
+import { linksTo } from "./message-links.ts";
 import { messageState, receiptExtension } from "./message-state.ts";
 import { messageTarget } from "./message-target.ts";
 import { selectModels, temporaryChatGPTSessionHeaders } from "./model.ts";
@@ -82,6 +83,7 @@ export type Conversations = {
   list(): Promise<ConversationSummary[]>;
   attachment(id: string, entry: number, index: number): Promise<StoredFile | undefined>;
   picture(id: string, entry: number): Promise<StoredFile | undefined>;
+  icon(id: string, entry: number, host: string): Promise<StoredFile | undefined>;
   greet(id: string, utcOffsetMinutes: number): Promise<boolean>;
   send(id: string, input: MessageInput, requestId: string): Promise<string | undefined>;
   react(id: string, entryId: string, reaction: string | null): Promise<void>;
@@ -446,6 +448,22 @@ function createConversations(
             type: picture.type,
           }
         : undefined;
+    },
+    async icon(id, entry, host) {
+      const conversation = await catalog.get(id);
+      if (!conversation || !Number.isSafeInteger(entry)) return;
+
+      const record = await storage.entry(conversation.id, entry as EntryId, BACKGROUND_CONTEXT);
+      const message = record?.entry.model?.[0];
+      const text =
+        message?.role === "assistant" ? messageText(message) : sentMessage(message)?.text;
+      if (!text || !catalog.has(id) || !linksTo(text, host)) return;
+
+      const bytes = await web.icon(host);
+      return {
+        bytes,
+        type: bytes[0] === 0 ? "image/x-icon" : "image/png",
+      };
     },
     react(id, entryId, reaction) {
       return mutate(id, async () => {

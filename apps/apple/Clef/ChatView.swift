@@ -20,6 +20,7 @@ struct ChatView: View {
                 return true
             }
             #endif
+            .sheet(item: $chat.links) { LinkSheet(links: $0, api: chat.api) }
             .sheet(item: $chat.activityDetail) { detail in
                 if let row = TranscriptRow.make(chat.messages).first(where: { $0.id == detail.id }) {
                     switch row {

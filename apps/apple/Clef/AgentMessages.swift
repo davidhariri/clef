@@ -80,6 +80,7 @@ struct IncomingAgentMessage: View {
             .accessibilityHint(agent == nil ? "" : "Opens this agent’s chat")
 
             Text(AttributedString.reply(text))
+                .tint(.primary)
                 .padding(bubblePadding)
                 .frame(minHeight: minimumReplyHeight)
                 .modifier(AgentExchangeBubble())

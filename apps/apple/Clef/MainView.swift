@@ -179,6 +179,7 @@ private struct MainView: View {
         showingSettings = false
         #endif
         chat.activityDetail = nil
+        chat.links = nil
         chat.select(id)
         compactColumn = .detail
     }

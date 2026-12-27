@@ -9,6 +9,7 @@ import {
 } from "@earendil-works/pi-durable";
 import { HttpError, readJson, sendJson } from "../http/index.ts";
 import { codeMode, runWebTask } from "./codemode.ts";
+import { openIcons } from "./icons.ts";
 
 const permissions = defineDoc<{
   internet: boolean;
@@ -45,6 +46,7 @@ export const webExtension = defineExtension({
 export async function openWeb(harness: Harness, registry: Registry) {
   let enabled = (await harness.snapshot(permissions, BACKGROUND_CONTEXT))?.internet === true;
   let active = new AbortController();
+  const icons = openIcons();
 
   function install() {
     registry.install(
@@ -112,6 +114,18 @@ export async function openWeb(harness: Harness, registry: Registry) {
         ...info,
         bytes: output.subarray(end + 1),
       };
+    },
+    async icon(host: string) {
+      const denied = new HttpError(403, "internet_disabled", "Internet access is off");
+      if (!enabled) throw denied;
+
+      const permission = active.signal;
+      try {
+        return await icons.get(host, permission);
+      } catch {
+        if (permission.aborted) throw denied;
+        throw new HttpError(502, "icon_unavailable", "Icon unavailable");
+      }
     },
     async set(internet: boolean) {
       await harness.commit(async (tx) => {

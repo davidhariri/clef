@@ -1,7 +1,7 @@
 import dns from "node:dns/promises";
 import { jpeg } from "./jpeg.ts";
 import { mockOllama } from "./ollama.ts";
-import { pictures } from "./pictures.ts";
+import { ico, pictures } from "./pictures.ts";
 
 const address = "93.184.216.34";
 Object.assign(dns, {
@@ -38,7 +38,14 @@ Object.assign(dns, {
       ];
     }
 
-    if (host !== "news.example.com" && host !== "mcp.exa.ai") {
+    if (
+      ![
+        "news.example.com",
+        "plain.example.com",
+        "bare.example.com",
+        "mcp.exa.ai",
+      ].includes(host)
+    ) {
       throw new Error("Unexpected host");
     }
 
@@ -119,6 +126,31 @@ async function webPicture(path: string, headers: Headers) {
     case "/slow":
       await Bun.sleep(5000);
       return new Response(Buffer.from(pictures.gif ?? "", "base64"));
+  }
+}
+
+function siteIcon(host: string, path: string) {
+  const page = {
+    headers: {
+      "content-type": "text/html",
+    },
+  };
+  switch (`${host}${path}`) {
+    case "news.example.com/":
+      return new Response(
+        `<head><link rel="icon" href="/icon.svg"><link rel="shortcut icon" sizes="16x16" href="/missing">
+<link rel="apple-touch-icon" href="/png?touch"></head><body>News</body>`,
+        page,
+      );
+    case "plain.example.com/":
+      return new Response("Not for robots", {
+        status: 403,
+      });
+    case "plain.example.com/favicon.ico":
+      return new Response(Buffer.from(ico, "base64"));
+    case "bare.example.com/":
+    case "bare.example.com/favicon.ico":
+      return new Response("<html><body>No icon here</body></html>", page);
   }
 }
 
@@ -246,6 +278,9 @@ globalThis.fetch = mockOllama(
           return new Response(bytes, photo);
       }
     }
+
+    const icon = siteIcon(host ?? "", input.pathname);
+    if (icon) return icon;
 
     return (
       (await webPicture(input.pathname, new Headers(options.headers))) ?? webPage(input.pathname)

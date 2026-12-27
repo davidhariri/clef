@@ -119,7 +119,7 @@ The server measures the time from the first nonempty output to the end of each m
 
 The final usage row can include `turnLatencyMs`. The server measures the time from the placement of the user message in the chat to the end of the final model call. This includes tool execution. It excludes time in the input queue and delivery to the device.
 
-The Internet access switch in Settings controls web search, page reading, pictures, and link card photos for all agents on the server. The app requests notification permission after the first accepted message. Settings shows the permission on this device and links to iOS Settings. Cancellation from the app is planned.
+The Internet access switch in Settings controls web search, page reading, pictures, link card photos, and site icons for all agents on the server. The app requests notification permission after the first accepted message. Settings shows the permission on this device and links to iOS Settings. Cancellation from the app is planned.
 
 When the app reconnects, it requests a complete server snapshot. It does not try to repair state from a partial local transcript.
 
@@ -161,6 +161,7 @@ POST   /v1/conversations/:id/messages
 PUT    /v1/conversations/:id/messages/:entryId/reaction
 GET    /v1/conversations/:id/messages/:entryId/attachments/:index
 GET    /v1/conversations/:id/messages/:entryId/picture
+GET    /v1/conversations/:id/messages/:entryId/icons/:host
 POST   /v1/conversations/:id/messages/:entryId/photos/:index
 POST   /v1/conversations/:id/greeting
 POST   /v1/conversations/:id/stop
@@ -240,6 +241,8 @@ A message with choices or a form ends the turn, unless the agent sets `final` to
 An agent can send one web picture with `send_message`. The server downloads the picture before it sends the message. The web worker accepts a JPEG, PNG, GIF, or WebP file of up to 8 MiB and 40 million pixels from a public HTTPS address. It checks each redirect. It reads the size and the format from the file, not from the response headers. If the download fails, the server does not send the message and gives the reason to the agent. The server keeps pictures in `pictures.sqlite`, not in model context. It keeps up to 1 GiB and deletes the oldest pictures first. When the user deletes an agent, the server deletes its pictures. A saved picture does not need Internet access.
 
 The user can request a photo from a link card. The app sends the displayed host in `X-Clef-Photo-Host`. The server checks it against the saved message and link index. The web worker requests only that public HTTPS JPEG. It rejects redirects. The server limits the response to 1 MiB and 1,600 pixels on each axis. The app keeps the photo in memory. Turning off Internet access stops active downloads.
+
+The app shows the links of a completed answer in one row at the bottom of the bubble. The row has the icons of up to three sites. The app requests each icon from the server without a tap. It never contacts the site. The server accepts only a host that the saved message links to. The web worker reads the home page of that host to find an icon, then tries `/favicon.ico`. It checks each redirect and makes no more than six requests. It limits an icon to 256 KiB. It changes each icon to a PNG file of up to 96 pixels, but keeps an ICO file as it is. The server downloads two icons at a time, separate from the agent web tasks. It keeps up to 200 icons in memory. Icons need Internet access. If an icon is not available, the app shows the first letter of the site.
 
 A Pi session document stores up to 16 routines per agent. The agent manages routines with `list_routines`, `save_routine` and `control_routine`. These tools operate only on a direct request from the user. They stay in the tool list for all chat turns to keep the prompt prefix stable. The server refuses them when a different input starts the turn. A new routine starts immediately, but a new or changed script keeps it off. Only the user can approve a script. The approval includes the script text that the user saw. `list_routines` returns short prompt excerpts. It omits scripts and installation IDs. Only a successful `save_routine` result can add a `routineId` to a completed reply.
 

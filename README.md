@@ -76,7 +76,9 @@ While working, an agent can send updates, links or a private form, or ask a ques
 
 Agents can show a picture or a moving GIF from the web when Internet access is on. The server downloads it once and keeps it with the chat. Tap it to open it full screen, share the original, or visit the site it came from.
 
-Some messages include choices or a row of links. A choice adds text to your draft without sending it. Tap another to switch, or tap the same one again to undo. Swipe across links to compare sources. For a card with **Load photo**, check the host before you tap. The server needs Internet access. It downloads the photo only on request and does not follow redirects.
+Links in an answer are underlined. To see them all, tap the row of site icons at the bottom of the message.
+
+Some messages include choices or link cards. A choice adds text to your draft without sending it. Tap another to switch, or tap the same one again to undo. Swipe across the cards to compare sources. For a card with **Load photo**, check the host before you tap. The server needs Internet access. It downloads the photo only on request and does not follow redirects.
 
 Your agents can message each other. The agent you are talking to decides whom to ask and writes its own message. A line such as “Messaged Scout 4” appears in your chat, and you can keep chatting while it waits. The other agent answers as itself, with its own memory, instructions, and tools. The answer comes back by itself, and your agent tells you what matters. Tap the line to open the other chat and read the whole exchange. Agents can go back and forth a few times. Then they must check with you.
 
@@ -231,5 +233,5 @@ Every request requires `Authorization: Bearer <token>`. Check the server with `G
 16. `GET /v1/secrets` returns metadata. `POST` accepts `collection`, `name`, and `value`. Only for a private form, include `requestedBy` (the requesting agent ID) to share save status. Use `PUT /v1/secrets/:uuid` with only `value` to replace it. Use the new ID for further changes. Use `DELETE` to remove it.
 17. When settings include `imageModel`, `POST /v1/conversations/:id/images` accepts a UUID `Idempotency-Key`, `prompt`, `model` equal to that ID, and `confirmCost: true`. The response is one JPEG.
 18. To load a saved link card’s photo, show the host from `imageUrl` and wait for a tap. Send `POST /v1/conversations/:id/messages/:entryId/photos/:index` with that host in `X-Clef-Photo-Host`, the zero-based link index, and no body. Internet access must be on.
-19. When a message includes `picture`, get its bytes from `GET /v1/conversations/:id/messages/:entryId/picture`. The `picture` object has the media `type`, `width`, `height`, and `source` address. This works when Internet access is off.
+19. When a message includes `picture`, get its bytes from `GET /v1/conversations/:id/messages/:entryId/picture`. The `picture` object has the media `type`, `width`, `height`, and `source` address. This works when Internet access is off. For a site that the message links to, get its icon from `GET /v1/conversations/:id/messages/:entryId/icons/:host`. The response is PNG or ICO. This needs Internet access.
 20. In a snapshot, a `setting` row shows a change that the agent made to itself. `setting` is `color`, `thinking`, `remember`, or `forget`, and `text` is the new value.

@@ -54,9 +54,9 @@ extension Color {
 
 extension View {
     @ViewBuilder
-    func sheetSize() -> some View {
+    func sheetSize(height: CGFloat = 460) -> some View {
         #if os(macOS)
-        formStyle(.grouped).frame(width: 480, height: 460)
+        formStyle(.grouped).frame(width: 480, height: height)
         #else
         self
         #endif

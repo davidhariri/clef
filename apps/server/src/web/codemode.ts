@@ -1,13 +1,14 @@
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { defineTool } from "@earendil-works/pi-durable";
-import { photoLimit, pictureLimit } from "./download.ts";
+import { iconLimit, photoLimit, pictureLimit } from "./download.ts";
 
 const worker = fileURLToPath(new URL("./worker.ts", import.meta.url));
 const outputLimits = {
   code: 65_536,
   photo: photoLimit,
   picture: pictureLimit + 1024,
+  icon: iconLimit,
 };
 let running = 0;
 
@@ -17,11 +18,12 @@ export function runWebTask(
   signal: AbortSignal,
 ): Promise<Buffer> {
   signal.throwIfAborted();
-  if (running >= 3) {
+  const share = task === "icon" ? 0 : 1;
+  if (share && running >= 3) {
     throw new Error("Internet access is busy. Try again later.");
   }
 
-  running++;
+  running += share;
   return new Promise<Buffer>((resolve, reject) => {
     const child = execFile(
       process.execPath,
@@ -54,7 +56,7 @@ export function runWebTask(
       }),
     );
   }).finally(() => {
-    running--;
+    running -= share;
   });
 }
 

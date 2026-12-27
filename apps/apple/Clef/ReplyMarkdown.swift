@@ -23,7 +23,11 @@ extension AttributedString {
         }
 
         for (url, range) in result.runs[\.link] {
-            if let url, !["https", "http"].contains(url.scheme?.lowercased() ?? "") || url.host == nil {
+            guard let url else { continue }
+
+            if ["https", "http"].contains(url.scheme?.lowercased() ?? ""), url.host != nil {
+                result[range].underlineStyle = Text.LineStyle.single
+            } else {
                 result[range].link = nil
             }
         }

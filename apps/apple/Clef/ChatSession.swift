@@ -37,6 +37,7 @@ final class ChatSession {
     var motion = ComposerMotion()
     var highlighted: String?
     var activityDetail: ActivityDetail?
+    var links: MessageLinks?
     @ObservationIgnored var reduceMotion = false
     @ObservationIgnored private var drafts: [String: MessageDraft] = [:]
     @ObservationIgnored private var recent = RecentChats()
@@ -154,6 +155,7 @@ final class ChatSession {
 
     private func open(_ id: String, created: Bool = false) {
         activityDetail = nil
+        links = nil
         highlighted = nil
         draft = drafts.removeValue(forKey: id) ?? MessageDraft(previews: draft.attachments.previews)
         draft.focusOnOpen = created

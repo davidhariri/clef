@@ -4,7 +4,13 @@ import {
   InlineCodemodeSandbox,
   loadQuickJSWasm,
 } from "@earendil-works/pi-codemode";
-import { download, downloadPhoto, downloadPicture, searchRequest } from "./download.ts";
+import {
+  download,
+  downloadIcon,
+  downloadPhoto,
+  downloadPicture,
+  searchRequest,
+} from "./download.ts";
 import { searchPages } from "./search.ts";
 
 const maximumOutput = 12_000;
@@ -87,6 +93,12 @@ const input = JSON.parse(readFileSync(0, "utf8"));
 if (typeof input.photo === "string") {
   try {
     process.stdout.write(await downloadPhoto(input.photo));
+  } catch {
+    process.exitCode = 1;
+  }
+} else if (typeof input.icon === "string") {
+  try {
+    process.stdout.write(await downloadIcon(input.icon));
   } catch {
     process.exitCode = 1;
   }
