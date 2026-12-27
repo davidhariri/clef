@@ -48,7 +48,12 @@ struct AgentList: View {
             if server.agents.isEmpty && server.loading { ProgressView("Loading agents") }
             if server.saving { ProgressView("Saving") }
         }
+        #if os(iOS)
+        .navigationTitle("Agents")
+        .toolbarTitleDisplayMode(.large)
+        #else
         .toolbarTitleDisplayMode(.inline)
+        #endif
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("New Agent", systemImage: newAgentIcon, action: editor.create)
