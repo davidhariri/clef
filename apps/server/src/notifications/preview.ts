@@ -1,16 +1,15 @@
 import { createCipheriv, randomBytes } from "node:crypto";
 import type { ConversationId, EntryId } from "@earendil-works/pi-durable";
 
+type Preview = {
+  title: string;
+  body: string;
+};
+
 export type ReadPreview = (
   conversation: ConversationId,
   answer: EntryId,
-) => Promise<
-  | {
-      title: string;
-      body: string;
-    }
-  | undefined
->;
+) => Promise<Preview | undefined>;
 
 function excerpt(value: string, limit: number) {
   const text = value.trim().replace(/\s+/gu, " ");
@@ -24,15 +23,9 @@ function excerpt(value: string, limit: number) {
     .trimEnd()}…`;
 }
 
-export async function encryptedPreview(
-  read: ReadPreview,
-  conversation: ConversationId,
-  answer: EntryId,
-  key: string,
-) {
+export function encryptedPreview(reply: Preview, conversation: ConversationId, key: string) {
   try {
-    const reply = await read(conversation, answer);
-    if (!reply?.body.trim()) {
+    if (!reply.body.trim()) {
       return;
     }
 

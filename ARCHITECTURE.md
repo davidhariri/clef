@@ -209,11 +209,15 @@ sequenceDiagram
     A-->>U: Short reply
     U->>A: More chat
     A-->>U: Reply
+    H-->>A: Question
+    A->>H: Answer, or ask the user
     H-->>A: Private report when the agent is idle
     A-->>U: Result
 ```
 
-Each result is a separate report. It does not wait for other helpers. If one answer covers two messages, the server reports it one time. User messages have priority. The task waits for the agent to be idle and for queued questions to settle. It then submits a private report with a stable request ID. The report contains untrusted data. It cannot authorize tools. The agent uses the latest conversation to prepare one reply. The app shows the reply, not the report. An unexpected error becomes a failure report.
+Each result is a separate report. It does not wait for other helpers. If one answer covers two messages, the server reports it one time. User messages have priority. The task waits for the agent to be idle and for queued questions to settle. It then submits a private report with a stable request ID. The report contains untrusted data. It cannot authorize tools, with one exception. The agent uses the latest conversation to prepare one reply. The app shows the reply, not the report. An unexpected error becomes a failure report.
+
+A helper can talk only to the agent that started it. To ask for help, it ends its work with a question. The agent can use the `helper` tool to answer the helper that sent the report. The server rejects all other tools and all other helpers in that turn. The answer ends the turn. The app does not show it, and the server does not send a push notification. After three answers without a user request, the agent must ask the user.
 
 The snapshot includes the number of helpers at work. `total` has the same value for older apps. This does not change the foreground status. Stop cancels the foreground reply, the helpers, and the commands that they run. It does not undo file changes. The user must stop active work or wait for it to finish before deleting the agent or changing its model.
 

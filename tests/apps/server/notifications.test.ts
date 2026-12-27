@@ -57,7 +57,10 @@ test("follow-ups keep the first installation across retries, acknowledgment and 
         },
       },
       () => true,
-      async () => undefined,
+      async () => ({
+        title: "Agent",
+        body: "Answer",
+      }),
     );
   let push = open();
   try {

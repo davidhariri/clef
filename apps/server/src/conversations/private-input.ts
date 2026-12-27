@@ -13,6 +13,8 @@ import { greetingSignal, isGreeting, userContent } from "./snapshot.ts";
 
 export const reportKey = "clef:helper-report\n";
 
+export const helperToolName = "helper";
+
 function greetingRequestId(id: ConversationId) {
   return `clef:greeting\n${id}`;
 }
@@ -83,9 +85,13 @@ export function privateInputExtension(harness: Harness) {
         },
       }),
       hook(ToolTask, {
-        async beforeTool(_, { conversationId }) {
+        async beforeTool(call, { conversationId }) {
           const request = await currentRequest(harness, conversationId);
-          if (request === greetingRequestId(conversationId) || request?.startsWith(reportKey)) {
+          const report = request?.startsWith(reportKey);
+          if (report && call.name === helperToolName && call.arguments.action === "send")
+            return undefined;
+
+          if (report || request === greetingRequestId(conversationId)) {
             return {
               block: "Tools are unavailable for this request",
             };

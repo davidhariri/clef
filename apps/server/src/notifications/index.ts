@@ -85,14 +85,12 @@ export function notifications(
       return;
     }
 
+    const reply = await readPreview(result.conversationId, result.answer).catch(() => null);
+    if (reply === undefined) return;
+
     const preview =
-      typeof device?.previewKey === "string"
-        ? await encryptedPreview(
-            readPreview,
-            result.conversationId,
-            result.answer,
-            device.previewKey,
-          )
+      reply && typeof device.previewKey === "string"
+        ? encryptedPreview(reply, result.conversationId, device.previewKey)
         : undefined;
 
     if (

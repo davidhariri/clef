@@ -21,14 +21,17 @@ import { messageText, offsetMinutes, reportPrefix, userContent } from "./snapsho
 
 export const helperTaskName = "clef.helper";
 
+export const maximumReplies = 3;
+
 const maximumReport = 16_000;
 const graceAfterRestart = 60_000;
 
-type Job = {
+export type HelperJob = {
   helper: string;
   conversation: ConversationId;
   message: string;
   origin: SubmissionId;
+  replies?: number;
   expires: number;
 };
 
@@ -47,7 +50,7 @@ type Phase =
     };
 
 type Next = NextTaskState<Phase, null>;
-type Runtime = TaskRuntime<Job, Phase, null, object>;
+type Runtime = TaskRuntime<HelperJob, Phase, null, object>;
 
 const finished: Next = {
   status: "terminal",
@@ -69,6 +72,13 @@ function reportNext(outcome: Outcome): Next {
 
 function warn(message: string, error: unknown) {
   console.warn(message, error instanceof Error ? error.name : typeof error);
+}
+
+function reportInstruction({ helper, replies = 0 }: HelperJob) {
+  const ending =
+    "Tell the user what matters from this helper, respecting later user messages and changes of direction. If it needs a decision, ask the user. If it failed or is incomplete, say so. It may have changed files.";
+  if (replies >= maximumReplies) return `${ending} Do not use tools or invent missing results.`;
+  return `If the helper asks for help and this chat already gives the answer, call helper once with action send and name ${helper} to answer it, and write nothing else. The user does not see that exchange. Never guess, and never approve spending, sharing or deleting for the user. Otherwise: ${ending} Do not use other tools or invent missing results.`;
 }
 
 function quoted(value: object) {
@@ -96,7 +106,7 @@ export function helperTask(harness: Harness, storage: Storage, push: Notificatio
     };
   }
 
-  async function ask(id: TaskId<null>, input: Job, runtime: Runtime, context: Context) {
+  async function ask(id: TaskId<null>, input: HelperJob, runtime: Runtime, context: Context) {
     const child = await runtime.conversation(input.conversation, context);
     if (!child) throw new Error("Missing helper");
 
@@ -137,7 +147,7 @@ export function helperTask(harness: Harness, storage: Storage, push: Notificatio
     };
   }
 
-  async function deliver(id: TaskId<null>, input: Job, runtime: Runtime, context: Context) {
+  async function deliver(id: TaskId<null>, input: HelperJob, runtime: Runtime, context: Context) {
     const { entry, outcome } = await ask(id, input, runtime, context);
     await runtime.commit(async (tx) => {
       const { helpers } = await tx.doc(helperState, runtime.conversationId);
@@ -163,7 +173,7 @@ export function helperTask(harness: Harness, storage: Storage, push: Notificatio
 
   async function report(
     id: TaskId<null>,
-    input: Job,
+    input: HelperJob,
     outcome: Outcome,
     runtime: Runtime,
     context: Context,
@@ -191,7 +201,7 @@ export function helperTask(harness: Harness, storage: Storage, push: Notificatio
             type: "input",
             requestId: reportKey + id,
             whenBusy: "reject",
-            content: `${reportPrefix}\nTell the user what matters from this helper, respecting later user messages and changes of direction. If it needs a decision, ask the user. If it failed or is incomplete, say so. It may have changed files. Do not use tools or invent missing results.\n${data}`,
+            content: `${reportPrefix}\n${reportInstruction(input)}\n${data}`,
           },
           context,
         );
@@ -205,7 +215,7 @@ export function helperTask(harness: Harness, storage: Storage, push: Notificatio
     }, context);
   }
 
-  return defineTask<Job, Phase, null>({
+  return defineTask<HelperJob, Phase, null>({
     name: helperTaskName,
     version: 1,
     initial: () => ({

@@ -393,6 +393,93 @@ test("an idle helper remembers its work and uses the agent's current model", asy
   expect(JSON.stringify(children[1])).toContain("Which budget should I use?");
 });
 
+function reportsTo(name: string, message: string) {
+  return tool("helper", {
+    action: "send",
+    name,
+    message,
+  });
+}
+
+test("an agent answers its helper without a message or alert to the user", async () => {
+  chats.push.register("synthetic-installation", "original", null);
+  helpers.set(task, answer("Which budget should I use?"));
+  helpers.set("Use 500", answer("Pick B"));
+  const final = pending();
+  replies.unshift(start(task), answer("Working"), reportsTo("worker", "Use 500"));
+  await send("Pick one. My budget is 500.");
+  await final.started;
+  const waiting = await chats.get("1", false);
+  expect(waiting?.messages.map((row) => row.text)).toEqual([
+    "Pick one. My budget is 500.",
+    "Working",
+  ]);
+  expect((await chats.list())[0]?.lastMessage).toBe("Working");
+  expect(alerts).toHaveLength(1);
+
+  final.finish(answer("Pick B"));
+  await completed();
+  await until(() => alerts.length === 2);
+  expect(calls).toHaveLength(4);
+  expect(children).toHaveLength(2);
+  expect(JSON.stringify(children[1])).toContain("Which budget should I use?");
+  expect(calls[2].messages.at(-1)?.content).toContain("call helper once with action send");
+  const report = calls[3].messages.at(-1)?.content;
+  expect(report).toContain("Pick B");
+  expect(report).toContain('"brief":"');
+  expect(report).toContain("My budget is 500.");
+  expect(calls[3].messages.slice(0, calls[2].messages.length)).toEqual(calls[2].messages);
+  expect(calls[3].tools).toEqual(calls[0].tools);
+  expect((await chats.get("1", false))?.messages.at(-1)?.text).toBe("Pick B");
+  await Bun.sleep(50);
+  expect(alerts).toHaveLength(2);
+});
+
+test("an agent and its helper cannot keep talking without the user", async () => {
+  helpers.set("Question", () => Promise.resolve(answer("And then?")));
+  replies.push(start("Question"), answer("Working"));
+  for (let round = 0; round < 4; round++) replies.push(reportsTo("worker", "Question again"));
+  replies.push(answer("I need you"));
+  await send();
+  await until(async () => (await chats.get("1", false))?.messages.at(-1)?.text === "I need you");
+  expect(children).toHaveLength(4);
+  expect(calls).toHaveLength(7);
+  expect(calls[5].messages.at(-1)?.content).toContain("Do not use tools");
+  expect(calls[6].messages.at(-1)?.content).toContain("Ask the user now");
+  await completed();
+
+  replies.push(reportsTo("worker", "Question from the user"), answer("Passed on"), answer("End"));
+  await send("Tell it to continue");
+  await until(async () => (await chats.get("1", false))?.messages.at(-1)?.text === "End");
+  expect(children).toHaveLength(5);
+});
+
+test("a report lets the agent answer only the helper that sent it", async () => {
+  const other = pending("Compare B");
+  helpers.set("Compare A", answer("Private A"));
+  replies.push(startAll("Compare A", "Compare B"), answer("Checking"));
+  replies.push(
+    reportsTo("worker-2", "Do something else"),
+    tool("helper", {
+      action: "stop",
+      name: "worker-2",
+    }),
+    start("Nested", "nested"),
+    answer("A is ready"),
+  );
+  await send();
+  const signal = await other.started;
+  await until(async () => (await chats.get("1", false))?.messages.at(-1)?.text === "A is ready");
+  expect(calls[3].messages.at(-1)?.content).toContain("Reply only to the helper that reported");
+  expect(calls[4].messages.at(-1)?.content).toContain("Tools are unavailable");
+  expect(calls[5].messages.at(-1)?.content).toContain("Tools are unavailable");
+  expect(signal.aborted).toBe(false);
+  expect(children).toHaveLength(2);
+  replies.push(answer("B is ready"));
+  other.finish(answer("Private B"));
+  await completed();
+});
+
 test("the agent can check on helpers and stop just one", async () => {
   const first = pending("Compare A");
   const second = pending("Compare B");
