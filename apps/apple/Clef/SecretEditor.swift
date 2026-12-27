@@ -1,9 +1,9 @@
 import SwiftUI
 
 struct AddRequestedSecret: View {
-    let api: ChatAPI
+    let api: ChatAPI?
     let request: SecretRequest
-    @State private var presenting = false
+    @State private var presenting: ChatAPI?
     @State private var saved = false
 
     var body: some View {
@@ -14,9 +14,10 @@ struct AddRequestedSecret: View {
             action: saved ? "Saved" : "Add",
             label: saved ? "Secret Saved" : "Add Secret",
             finished: saved
-        ) { presenting = true }
+        ) { presenting = api }
+        .disabled(api == nil)
         .privacySensitive()
-        .sheet(isPresented: $presenting) {
+        .sheet(item: $presenting) { api in
             SecretEditor(connection: api.connection, secret: nil, collections: [], requested: (api.id, request)) { _ in
                 saved = true
             }

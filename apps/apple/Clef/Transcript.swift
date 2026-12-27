@@ -128,13 +128,13 @@ struct Transcript: View {
                 RichReplyView(reply: rich, draft: chat.draft, message: message, tint: chat.tint, api: chat.api)
             }
 
-            if let id = message.routineId, !outgoing, message.state == "complete", let api = chat.api {
-                RoutineReview(api: api, id: id)
+            if let id = message.routineId, !outgoing, message.state == "complete" {
+                RoutineReview(api: chat.api, id: id)
                     .padding(.trailing, bubbleGutter)
             }
 
-            if let request = message.secretRequest, !outgoing, message.state == "complete", let api = chat.api {
-                AddRequestedSecret(api: api, request: request)
+            if let request = message.secretRequest, !outgoing, message.state == "complete" {
+                AddRequestedSecret(api: chat.api, request: request)
                     .padding(.trailing, bubbleGutter)
             }
 

@@ -194,7 +194,7 @@ final class NoRedirects: NSObject, URLSessionTaskDelegate {
     }
 }
 
-struct ChatAPI: Sendable {
+struct ChatAPI: Sendable, Identifiable {
     private static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpShouldSetCookies = false

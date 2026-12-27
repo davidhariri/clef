@@ -210,9 +210,9 @@ struct RoutineLabel: View {
 }
 
 struct RoutineReview: View {
-    let api: ChatAPI
+    let api: ChatAPI?
     let id: UUID
-    @State private var reviewing = false
+    @State private var reviewing: ChatAPI?
     @State private var name: String?
 
     var body: some View {
@@ -222,12 +222,13 @@ struct RoutineReview: View {
             detail: name ?? "Schedule and details",
             action: "View",
             label: "View Routine"
-        ) { reviewing = true }
-        .task(id: reviewing) {
-            guard !reviewing, let items = try? await api.routines(), !Task.isCancelled else { return }
+        ) { reviewing = api }
+        .disabled(api == nil)
+        .task(id: api != nil && reviewing == nil) {
+            guard reviewing == nil, let items = try? await api?.routines(), !Task.isCancelled else { return }
             name = items.first { $0.id == id }?.title
         }
-        .sheet(isPresented: $reviewing) {
+        .sheet(item: $reviewing) { api in
             NavigationStack {
                 RoutineDetails(api: api, id: id, reviewing: true)
             }
