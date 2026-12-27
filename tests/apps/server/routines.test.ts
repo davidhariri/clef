@@ -22,13 +22,14 @@ let path: string;
 let workspace: string;
 let hold: Promise<void> | undefined;
 
-async function start(modelId = "ollama/example") {
+async function start(modelId = "ollama/example", providerKey?: string) {
   server = await startServer({
     dataDirectory: directory,
     host: "127.0.0.1",
     port: 0,
     modelId,
     token,
+    providerKey,
   });
 }
 
@@ -845,6 +846,27 @@ test("without a known zone a daily routine stays off for review", async () => {
     nextAt: null,
   });
   expect(call(1).messages.at(-1).content).toContain("time zone is unknown");
+});
+
+test("a check script gets the saved secret it names and its output hides the value", async () => {
+  await server.close();
+  await start(undefined, randomUUID().replaceAll("-", "").repeat(2));
+  const value = randomUUID();
+  const saved = await request("/v1/secrets", "POST", {
+    collection: "Mail",
+    name: "Token",
+    value,
+  });
+  expect(saved.status).toBe(200);
+
+  const key = await create(
+    'test -n "$MAIL_TOKEN" && echo "size $(printf %s "$MAIL_TOKEN" | wc -c) value $MAIL_TOKEN" || exit 2',
+  );
+  await enable(key);
+  expect((await request(`${path}/${key}/test`, "POST")).ok).toBe(true);
+  await status(key, "done");
+  expect(lastText(call(0))).toContain("size 36 value [secret]");
+  expect(calls.join("")).not.toContain(value);
 });
 
 test("a script stays off until approved, and a changed script needs approval again", async () => {

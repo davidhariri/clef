@@ -35,7 +35,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const providers = openProviders(options.dataDirectory, options.providerKey);
   const secrets = secretStore(options.dataDirectory, options.providerKey);
   const conversations = await openConversations({
-    secretSaved: secrets.savedFor,
+    secrets,
     providers,
     dataDirectory: options.dataDirectory,
     modelId: options.modelId ?? defaultModel,

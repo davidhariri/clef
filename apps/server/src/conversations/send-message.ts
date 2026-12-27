@@ -147,7 +147,7 @@ export function sendMessageTool(
       "Add image to show a picture or moving GIF from the web in the chat. Use the direct public HTTPS address of a JPEG, PNG, GIF or WebP from the user or a page you read, never a guess. It needs Internet access. Leave out text to show just the picture. You cannot see it, so do not describe it. Each message holds one picture. To show several, set final to false on every one except the last.",
       ...(saved
         ? [
-            "Add secret to proactively offer the private Add Secret form when a task calls for a secret, or to check a prior save through your form. It takes public labels only. Storage does not grant access or connect a service. Never ask for the value in chat.",
+            "Add secret to proactively offer the private Add Secret form when a task calls for a secret, or to check a prior save through your form. It takes public labels only. Once saved, list_secrets gives the variable that commands can use. Never ask for the value in chat.",
           ]
         : []),
       "A message with options, secret or just an image ends your turn, so call no other tool with it. Set final to false to keep working after it. Other messages do not end your turn unless you set final to true. For a plain answer, just reply.",
@@ -209,7 +209,7 @@ export function sendMessageTool(
           output: [
             {
               type: "text",
-              text: "Saved through your form. You cannot read or use it. No message was sent.",
+              text: "Saved through your form. list_secrets gives the variable for your commands. No message was sent.",
             },
           ],
         };

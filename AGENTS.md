@@ -32,7 +32,7 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing system boundaries.
 - Do not persist provider credentials without encryption. Keep them out of logs, model context, and workspace files.
 - Deny external network tools by default. Validate and authorize direct and nested tool actions.
 - Give agents the base `read`, `write`, `edit`, and `bash` tools. Run them as the server user from a separate workspace for each agent.
-- Give shell commands a clean environment. Do not pass server secrets to tools. Treat the client token as authority to act with the server user's operating-system permissions.
+- Give shell commands a clean environment. Do not pass server secrets to tools. Give a command only the saved user secrets that it names, and hide their values in its output. Treat the client token as authority to act with the server user's operating-system permissions.
 - Keep Clef's Pi and MCP configuration under the Clef directory. Do not load another Pi installation's user configuration.
 - Run model-written JavaScript only in Pi Codemode's restricted runtime.
 - Bound output and resource use before enabling code execution.

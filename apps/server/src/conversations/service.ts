@@ -102,7 +102,7 @@ export type Conversations = {
 };
 
 export type ConversationOptions = {
-  secretSaved: SecretStore["savedFor"];
+  secrets: Pick<SecretStore, "available" | "forCommand" | "savedFor">;
   providers: Providers;
   dataDirectory: string;
   modelId: string;
@@ -123,7 +123,7 @@ export async function openConversations(options: ConversationOptions): Promise<C
 
   const storage = await openNodeSqliteStorage(join(options.dataDirectory, "conversations.sqlite"));
   const registry = createRegistry();
-  const coding = await codingEnvironment(options.dataDirectory);
+  const coding = await codingEnvironment(options.dataDirectory, options.secrets.forCommand);
   registry.install(coding.extension);
   const harness: Harness = await Harness.open(
     storage,
@@ -218,7 +218,7 @@ export async function openConversations(options: ConversationOptions): Promise<C
 
   const schedule = routines(harness, storage, registry, catalog, mutate, coding.preflight, push);
   const pictures = openPictures(options.dataDirectory, web.picture);
-  registry.install(reviewTools(storage, catalog.has, schedule, options.secretSaved, pictures.save));
+  registry.install(reviewTools(storage, catalog.has, schedule, options.secrets, pictures.save));
   await schedule.start();
   await helpers.recover(catalog.chats().map(({ id }) => id as ConversationId));
   harness.resume();

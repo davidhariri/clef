@@ -2,13 +2,14 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/chord/context";
 import { defineExtension, type EnvTarget } from "@earendil-works/pi-durable";
-import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import {
   createBashTool,
   createEditTool,
   createReadTool,
   createWriteTool,
 } from "@earendil-works/pi-durable/tools";
+import type { SecretStore } from "../secrets/index.ts";
+import { SecretExecutionEnv } from "./environment.ts";
 
 function inherited(name: string) {
   const value = process.env[name];
@@ -19,7 +20,7 @@ function inherited(name: string) {
     : {};
 }
 
-export async function codingEnvironment(directory: string) {
+export async function codingEnvironment(directory: string, secrets: SecretStore["forCommand"]) {
   const home = join(directory, "home");
   const config = join(directory, "pi");
   const sessions = join(directory, "pi-sessions");
@@ -71,9 +72,7 @@ export async function codingEnvironment(directory: string) {
       mode: 0o700,
     });
 
-    return new NodeExecutionEnv({
-      cwd: workspace,
-    });
+    return new SecretExecutionEnv(workspace, secrets);
   }
 
   async function preflight(

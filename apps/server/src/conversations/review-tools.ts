@@ -9,6 +9,7 @@ import {
 } from "@earendil-works/pi-durable";
 import type { SecretStore } from "../secrets/index.ts";
 import { directInput } from "./direct-input.ts";
+import { listSecretsTool } from "./list-secrets.ts";
 import type { FetchPicture } from "./pictures.ts";
 import { routineTools, withoutRoutineScripts } from "./routine-tools.ts";
 import type { RoutineManager } from "./routines.ts";
@@ -20,7 +21,7 @@ export function reviewTools(
   storage: Storage,
   isAgent: (id: string) => boolean,
   manager: RoutineManager,
-  saved: SecretStore["savedFor"],
+  { savedFor, available }: Pick<SecretStore, "available" | "savedFor">,
   fetchPicture: FetchPicture,
 ) {
   const direct: DirectInput = async (api, context) =>
@@ -30,7 +31,12 @@ export function reviewTools(
 
   const tools = [
     ...routineTools(direct, manager),
-    sendMessageTool(direct, saved, fetchPicture),
+    sendMessageTool(direct, savedFor, fetchPicture),
+    ...(available
+      ? [
+          listSecretsTool(available),
+        ]
+      : []),
   ];
   return defineExtension({
     name: "review-tools",

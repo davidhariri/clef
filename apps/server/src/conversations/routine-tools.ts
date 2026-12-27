@@ -198,7 +198,7 @@ export function routineTools(
           type: "string",
           maxLength: 4096,
           description:
-            "Optional shell script that runs before each run, in your workspace. Exit 0 to run the job; anything it prints to stdout is given to you with the prompt. Exit 1 to skip quietly without calling the model. Limits: 10 seconds, 16 KiB. The user must approve each new or changed script. When editing, an empty string removes it.",
+            "Optional shell script that runs before each run, in your workspace. Exit 0 to run the job; anything it prints to stdout is given to you with the prompt. Exit 1 to skip quietly without calling the model. Limits: 10 seconds, 16 KiB. To use a saved secret, name its variable from list_secrets. The user must approve each new or changed script. When editing, an empty string removes it.",
         },
       },
       additionalProperties: false,

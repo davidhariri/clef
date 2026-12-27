@@ -436,3 +436,204 @@ test("saved secrets stay out of model requests, the shell environment and chat s
   }
   throw new Error("No completed reply");
 });
+
+function modelReply(delta: object, finish: string) {
+  const event = JSON.stringify({
+    id: "example",
+    object: "chat.completion.chunk",
+    created: 100,
+    model: "example",
+    choices: [
+      {
+        index: 0,
+        delta: {
+          role: "assistant",
+          ...delta,
+        },
+        finish_reason: finish,
+      },
+    ],
+  });
+  return new Response(`data: ${event}\n\ndata: [DONE]\n\n`, {
+    headers: {
+      "content-type": "text/event-stream",
+    },
+  });
+}
+
+type Call = [
+  name: string,
+  args: object,
+];
+
+function toolReply([name, args]: Call) {
+  return modelReply(
+    {
+      tool_calls: [
+        {
+          index: 0,
+          id: randomUUID(),
+          type: "function",
+          function: {
+            name,
+            arguments: JSON.stringify(args),
+          },
+        },
+      ],
+    },
+    "tool_calls",
+  );
+}
+
+async function runTools(calls: Call[]) {
+  const requests: string[] = [];
+  globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
+    requests.push(await new Request(input, init).text());
+    const call = calls[requests.length - 1];
+    if (call) return toolReply(call);
+    return modelReply(
+      {
+        content: "Done",
+      },
+      "stop",
+    );
+  }, http);
+
+  const chat = "/v1/conversations/1";
+  const sent = await request(
+    "POST",
+    {
+      text: "Use the secret",
+    },
+    `${chat}/messages`,
+  );
+  expect(sent.status).toBe(202);
+
+  for (let attempt = 0; attempt < 400; attempt++) {
+    const snapshot = await (await request("GET", undefined, `${chat}?nerd=1&tools=paired`)).text();
+    expect(snapshot).not.toContain(secret.value.trim());
+    if (JSON.parse(snapshot).status === "idle" && requests.length > calls.length) {
+      const messages: {
+        role: string;
+        content: unknown;
+      }[] = JSON.parse(requests.at(-1) ?? "{}").messages;
+      return {
+        results: messages
+          .filter(({ role }) => role === "tool")
+          .slice(-calls.length)
+          .map(({ content }) => JSON.stringify(content)),
+        everything: `${snapshot}${requests.join("")}`,
+      };
+    }
+    await Bun.sleep(10);
+  }
+  throw new Error("No completed reply");
+}
+
+const variable = "TEST_ACCOUNTS_SYNTHETIC_SECRET";
+
+function shell(command: string): Call {
+  return [
+    "bash",
+    {
+      command,
+    },
+  ];
+}
+
+const list: Call = [
+  "list_secrets",
+  {},
+];
+
+test("commands get only the saved secrets they name, and their output hides the values", async () => {
+  await result(await request("POST", secret));
+  await result(
+    await request("POST", {
+      ...labels,
+      name: "other",
+      value: "unrelated-value",
+    }),
+  );
+  const { results, everything } = await runTools([
+    list,
+    shell(`printf %s "$${variable}" | wc -c; printenv | grep -q unrelated || echo alone`),
+    shell(`echo "out:$${variable}"; echo "err:$${variable}" >&2`),
+    shell(
+      `v=$(echo $${variable}); printf %s "split:\${v:0:9}"; sleep 0.2; printf '%s:end' "\${v:9}"`,
+    ),
+    shell("printenv | grep -q TEST_ACC || echo unset"),
+    shell(`for i in $(seq 3000); do echo "$i" $${variable}; done`),
+  ]);
+
+  expect(results[0]).toContain(variable);
+  expect(results[0]).toContain("TEST_ACCOUNTS_OTHER");
+  expect(results[1]).toContain(String(Buffer.byteLength(secret.value)));
+  expect(results[1]).toContain("alone");
+  expect(results[2]?.match(/\[secret\]/g)).toHaveLength(2);
+  expect(results[3]).toContain("split:[secret]:end");
+  expect(results[4]).toContain("unset");
+  expect(results[5]).toContain("3000 [secret]");
+  expect(everything).not.toContain(secret.value.trim());
+  expect(everything).not.toContain("unrelated-value");
+
+  for (const file of await readdir(directory, {
+    recursive: true,
+  })) {
+    const location = join(directory, file);
+    if (!(await lstat(location)).isFile()) continue;
+    expect((await readFile(location)).includes(secret.value.trim())).toBe(false);
+  }
+});
+
+test("commands follow replaced and deleted secrets and never guess between equal variables", async () => {
+  const same = (text: string) =>
+    shell(`test "$${variable}" = "${text}" && echo same || echo different`);
+  const { secrets } = await result(await request("POST", secret));
+  await result(
+    await request(
+      "PUT",
+      {
+        value: "replacement",
+      },
+      `${route}/${secrets[0].id}`,
+    ),
+  );
+  const replaced = await runTools([
+    same("replacement"),
+  ]);
+  expect(replaced.results[0]).toContain("same");
+
+  const twins = await result(
+    await request("POST", {
+      ...secret,
+      collection: "test-accounts",
+    }),
+  );
+  const shared = await runTools([
+    same(""),
+    list,
+  ]);
+  expect(shared.results[0]).toContain("same");
+  expect(shared.results[1]).not.toContain(variable);
+
+  for (const { id } of twins.secrets) {
+    await result(await request("DELETE", undefined, `${route}/${id}`));
+  }
+  const empty = await runTools([
+    same(""),
+    list,
+  ]);
+  expect(empty.results[0]).toContain("same");
+  expect(empty.results[1]).toContain("No saved secrets");
+});
+
+test("secrets reject values that a command cannot receive", async () => {
+  await result(
+    await request("POST", {
+      ...secret,
+      value: "a\0b",
+    }),
+    400,
+  );
+});

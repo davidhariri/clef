@@ -8,6 +8,7 @@ import {
   openConversations,
 } from "../../../apps/server/src/conversations/index.ts";
 import { openProviders } from "../../../apps/server/src/providers/index.ts";
+import { secretStore } from "../../../apps/server/src/secrets/index.ts";
 import { mockOllama } from "./fixtures/ollama.ts";
 
 const http = globalThis.fetch;
@@ -30,6 +31,7 @@ let directory: string;
 function open(modelId = "ollama/default") {
   return openConversations({
     providers: openProviders(directory),
+    secrets: secretStore(directory),
     dataDirectory: directory,
     modelId,
     additionalModelIds: [

@@ -38,6 +38,16 @@ function seal(key: Buffer, domain: string, text: string) {
   ]);
 }
 
+function unseal(key: Buffer, domain: string, data: Uint8Array) {
+  const cipher = createDecipheriv("aes-256-gcm", key, data.subarray(0, 12));
+  cipher.setAAD(Buffer.from(domain));
+  cipher.setAuthTag(data.subarray(-16));
+  return Buffer.concat([
+    cipher.update(data.subarray(12, -16)),
+    cipher.final(),
+  ]).toString();
+}
+
 function readCatalog(db: DatabaseSync, key: Buffer): Entry[] {
   const rows = db
     .prepare(
@@ -49,14 +59,7 @@ function readCatalog(db: DatabaseSync, key: Buffer): Entry[] {
     throw new Error("Invalid secret catalog");
   }
 
-  const cipher = createDecipheriv("aes-256-gcm", key, data.subarray(0, 12));
-  cipher.setAAD(Buffer.from(catalog));
-  cipher.setAuthTag(data.subarray(-16));
-  const plaintext = Buffer.concat([
-    cipher.update(data.subarray(12, -16)),
-    cipher.final(),
-  ]);
-  return JSON.parse(plaintext.toString()) as Entry[];
+  return JSON.parse(unseal(key, catalog, data)) as Entry[];
 }
 
 function removeEntry(entries: Entry[], id: string) {
@@ -89,6 +92,25 @@ function changeEntries(entries: Entry[], key: Buffer, change: Change) {
     }),
     sealed: seal(key, `clef.secrets.value.v1:${id}`, change.value).toString("base64"),
   });
+}
+
+function openValue(key: Buffer, { id, sealed }: Entry) {
+  return unseal(key, `clef.secrets.value.v1:${id}`, Buffer.from(sealed, "base64"));
+}
+
+function variableName({ collection, name }: Pick<Entry, "collection" | "name">) {
+  const variable = `${collection}_${name}`.replace(/[^a-z0-9]+/gi, "_").toUpperCase();
+  return /^\d/.test(variable) ? `_${variable}` : variable;
+}
+
+function withVariables(entries: Entry[]) {
+  const named = entries.map((entry) => ({
+    entry,
+    variable: variableName(entry),
+  }));
+  return named.filter(
+    ({ variable }) => named.filter((other) => other.variable === variable).length === 1,
+  );
 }
 
 function accessCatalog(path: string, key: Buffer, change?: Change) {
@@ -153,8 +175,35 @@ export function secretStore(directory: string, providerKey?: string) {
     );
   }
 
+  function available() {
+    return withVariables(entries()).map(({ entry: { collection, name }, variable }) => ({
+      collection,
+      name,
+      variable,
+    }));
+  }
+
+  function forCommand(command: string): Record<string, string> {
+    if (!key) return {};
+    const words = new Set(command.match(/\w+/g));
+    try {
+      return Object.fromEntries(
+        withVariables(entries())
+          .filter(({ variable }) => words.has(variable))
+          .map(({ entry, variable }) => [
+            variable,
+            openValue(key, entry),
+          ]),
+      );
+    } catch {
+      return {};
+    }
+  }
+
   return {
     savedFor: key ? savedFor : undefined,
+    available: key ? available : undefined,
+    forCommand,
     manage(change?: Change) {
       return entries(change).map(({ id, collection, name }) => ({
         id,

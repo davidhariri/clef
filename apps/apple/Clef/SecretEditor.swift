@@ -66,10 +66,10 @@ struct SecretEditor: View {
                         .onSubmit { focus = nil }
                 } footer: {
                     if requested != nil {
-                        Text("Clef encrypts the value on your server. The agent can check that you saved it, but can’t read or use it. Connected devices can see both names.")
+                        Text("Clef encrypts the value on your server. Your agents can use it in their commands and scripts. Clef hides it in the output. Connected devices can see both names.")
                     } else {
                         Text(secret == nil
-                             ? "Clef encrypts the value on your server. You can replace it, but you can’t view it after saving."
+                             ? "Clef encrypts the value on your server. Your agents can use it in their commands and scripts. You can replace it, but you can’t view it after saving."
                              : "Saving replaces the value for everyone on this server. You can’t undo this.")
                     }
                 }

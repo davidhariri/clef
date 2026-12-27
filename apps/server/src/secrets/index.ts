@@ -30,7 +30,8 @@ export function secretLabels(body: unknown) {
 function secret(body: unknown, hasAgent: (id: string) => boolean, id?: string) {
   if (!body || typeof body !== "object" || !("value" in body)) throw invalid();
   const { value } = body;
-  if (typeof value !== "string" || !value.trim() || /\p{Cs}/u.test(value)) throw invalid();
+  if (typeof value !== "string" || !value.trim() || value.includes("\0") || /\p{Cs}/u.test(value))
+    throw invalid();
   if (Buffer.byteLength(value) > 4096) {
     throw new HttpError(413, "secret_too_large", "Use at most 4096 UTF-8 bytes");
   }
