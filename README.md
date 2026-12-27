@@ -46,6 +46,8 @@ docker run --rm \
 
 For Ollama, replace `-e OPENAI_API_KEY` with `-e CLEF_MODEL=ollama/llama3.2` and use your installed model name. The container must be able to reach Ollama at `host.docker.internal:11434`.
 
+The image includes `git` and `curl` for your agents. To give them more tools, build your own image from it.
+
 ## Connect an iPhone or iPad
 
 If you have a TestFlight invitation, install the official app. Otherwise, build Clef from `apps/apple/Clef.xcodeproj` in Xcode. For a custom build, select the same signing team for both targets. Choose a unique bundle ID for Clef and append `.previews` to that ID for the Previews extension. To send notifications from a custom build, [configure your own relay](#push-relay-on-railway). Run Clef on iOS 18 or iPadOS 18 or later. Use Xcode 27.1 or later for fold-aware layout on iPhone Duo.
