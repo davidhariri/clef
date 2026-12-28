@@ -176,7 +176,7 @@ export async function openConversations(options: ConversationOptions): Promise<C
   );
   const mutate = conversationMutations();
   installCustomInstructions(registry, files, catalog);
-  if (options.providers.credentials) {
+  if (options.providers.subscription) {
     registry.install(temporaryChatGPTSessionHeaders((id) => catalog.find(id)?.cacheSessionId));
   }
 

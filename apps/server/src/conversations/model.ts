@@ -1,14 +1,15 @@
-import type { Message, ModelThinkingLevel } from "@earendil-works/pi-ai";
+import type { Api, Message, Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import {
   createModels,
   createProvider,
   getSupportedThinkingLevels,
   type Models,
+  type Provider,
 } from "@earendil-works/pi-ai/models";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 import { defineExtension, GenerationTask, hook, type ModelRef } from "@earendil-works/pi-durable";
-import type { Providers } from "../providers/index.ts";
+import { keyProvider, keyProviders, type Providers } from "../providers/index.ts";
 import { measureModelTiming } from "./model-timing.ts";
 import { ollamaContext } from "./ollama-context.ts";
 import { generateImages, imageModel } from "./openai-images.ts";
@@ -51,14 +52,10 @@ export function selectModels(
   additional: readonly string[],
   providers: Providers,
 ) {
-  const { credentials } = providers;
-  const models = createModels(
-    credentials
-      ? {
-          credentials,
-        }
-      : undefined,
-  );
+  const { credentials, subscription } = providers;
+  const models = createModels({
+    credentials,
+  });
   const choices = Array.from(
     new Set([
       selection,
@@ -74,7 +71,12 @@ export function selectModels(
     models.setProvider(measureModelTiming(ollama.provider));
   }
 
-  if (providers.credentials) {
+  for (const id of keyProviders)
+    models.setProvider(
+      measureModelTiming(listedProvider(keyProvider(id), () => providers.keyModels(id))),
+    );
+
+  if (subscription) {
     models.setProvider(measureModelTiming(subscriptionProvider(providers)));
   } else if (cloud.length) {
     const provider = openaiProvider();
@@ -114,7 +116,9 @@ export function selectModels(
     const selected = modelRef(choice(selection));
     if (models.getModel(selected.provider, selected.modelId)) return selected;
 
-    const [first] = models.getModels("openai");
+    const [plan] = models.getModels("openai");
+    const keyed = keyProviders.flatMap((id) => models.getModels(id));
+    const first = plan ?? keyed.find(({ id }) => /sonnet|flash/.test(id)) ?? keyed[0];
     return first
       ? {
           provider: first.provider,
@@ -124,14 +128,18 @@ export function selectModels(
   }
 
   async function choicesWithOptions() {
-    const configured = credentials ? local : choices;
+    const configured = subscription ? local : choices;
     const [options] = await Promise.all([
       Promise.all(configured.map((entry) => modelOptions(models, entry))),
       providers.refreshModels(models),
     ]);
-    if (!credentials) return options;
 
-    const account = models.getModels("openai").map(({ provider, id, name }) =>
+    const signedIn = subscription ? models.getModels("openai") : [];
+    const keyed = keyProviders.flatMap((id) => models.getModels(id));
+    const account = [
+      ...signedIn,
+      ...keyed,
+    ].map(({ provider, id, name }) =>
       modelOptions(models, {
         provider,
         model: id,
@@ -183,22 +191,50 @@ export function temporaryChatGPTSessionHeaders(sessionFor: (id: string) => strin
   });
 }
 
+function listed<Item extends Model<Api>>(
+  catalog: readonly Item[],
+  entries: () => Providers["models"],
+) {
+  return () =>
+    entries().flatMap(({ id, name }) => {
+      const model = catalog.find((entry) => entry.id === id);
+      return model
+        ? [
+            {
+              ...model,
+              name,
+            },
+          ]
+        : [];
+    });
+}
+
+function listedProvider(provider: Provider, entries: () => Providers["models"]): Provider {
+  const available = listed(provider.getModels(), entries);
+  return {
+    ...provider,
+    auth: {
+      apiKey: {
+        name: provider.name,
+        resolve: async ({ credential }) =>
+          credential?.key
+            ? {
+                auth: {
+                  apiKey: credential.key,
+                },
+              }
+            : undefined,
+      },
+    },
+    getModels: available,
+    getAllModels: available,
+  };
+}
+
 function subscriptionProvider(providers: Providers): ReturnType<typeof openaiProvider> {
   const provider = openaiProvider();
   if (!provider.auth.oauth) throw new Error("Missing ChatGPT provider");
-  const catalog = provider.getModels();
-  const available = () => {
-    const result = [];
-    for (const { id, name } of providers.models) {
-      const model = catalog.find((entry) => entry.id === id);
-      if (model)
-        result.push({
-          ...model,
-          name,
-        });
-    }
-    return result;
-  };
+  const available = listed(provider.getModels(), () => providers.models);
 
   return {
     ...provider,

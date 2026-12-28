@@ -148,6 +148,18 @@ Homeward checks for new models when you open **Agent Settings** if the list is a
 
 Disconnecting OpenAI removes the saved session for the whole server. It does not switch agents to another provider. If Homeward cannot confirm revocation, remove access in ChatGPT settings too.
 
+### Use a Claude or Gemini API key
+
+Anthropic and Google do not let Homeward use your Claude or Google AI plan. You can use an API key from either one. The server needs `HOMEWARD_PROVIDER_KEY`, as in [Sign in with ChatGPT](#sign-in-with-chatgpt). Homeward for Mac sets it for you.
+
+1. In **Settings → Providers**, find **Claude** or **Gemini** and choose **Create an API key**.
+2. Paste the key and connect. The server checks the key with the provider and saves it encrypted in `provider-keys.sqlite`.
+3. In **Agent Settings**, select the provider and a model. Connecting does not change any agent’s selection.
+
+The provider bills the key for what your agents use. Claude Max, Ultra, and Team plans include [monthly API credits](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers) that you can claim. Without billing on a Gemini key, Google can use your chats to [improve its products](https://ai.google.dev/gemini-api/terms#unpaid-services).
+
+Every device with access to this server can use, replace, or remove the keys. Removing a key does not switch agents to another provider. To revoke it, delete it on the provider’s website too. Update Homeward on all your devices before you connect a key, because older versions cannot open **Agent Settings** when Claude or Gemini models are listed.
+
 ### Optional image generation
 
 With an OpenAI API key and an OpenAI chat model configured, add `gpt-image-2.6-flare` to `HOMEWARD_MODELS` and restart. Select that chat model, open **Agent Settings → Generate Image**, and confirm the charge. Only the image prompt goes to the image service. Save or share the result before closing it. It is not saved in chat. Cancelling may not prevent a charge. This feature is not part of Sign in with ChatGPT.

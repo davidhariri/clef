@@ -1,10 +1,16 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import type { CredentialStore } from "@earendil-works/pi-ai";
 import type { Models } from "@earendil-works/pi-ai/models";
 import { HttpError, readJson, sendJson } from "../http/index.ts";
 import { openCredentials } from "./credentials.ts";
+import { isKeyProvider, type KeyProvider } from "./key-models.ts";
+import { openKeys } from "./keys.ts";
 import { accountModels, revoke, signIn } from "./openai.ts";
 
-const path = "/v1/providers/openai";
+export { keyProvider, keyProviders } from "./key-models.ts";
+
+const root = "/v1/providers/";
+const path = `${root}openai`;
 const catalogLifetime = 5 * 60_000;
 
 function invalid() {
@@ -51,6 +57,7 @@ function callback(body: unknown) {
 export function openProviders(directory: string, key?: string) {
   const managed = Boolean(process.env.OPENAI_API_KEY?.trim());
   const store = !managed && key ? openCredentials(directory, key) : undefined;
+  const keys = key && /^[a-f0-9]{64}$/i.test(key) ? openKeys(directory, key) : undefined;
   let pending: ReturnType<typeof signIn> | undefined;
   let connecting = false;
   let checkAfter = 0;
@@ -131,28 +138,81 @@ export function openProviders(directory: string, key?: string) {
     };
   }
 
+  function keyStatus(provider: KeyProvider) {
+    if (!keys)
+      return {
+        status: "unavailable",
+      };
+    return {
+      status: keys.credential(provider) ? "connected" : "disconnected",
+    };
+  }
+
+  async function requestKey(provider: KeyProvider, req: IncomingMessage) {
+    if (req.method === "GET") return keyStatus(provider);
+    if (!keys)
+      throw new HttpError(409, "provider_conflict", "Set HOMEWARD_PROVIDER_KEY to save keys");
+
+    if (req.method === "PUT") await keys.connect(provider, await readJson(req, 16_384));
+    else if (req.method === "DELETE") keys.disconnect(provider);
+    else throw new HttpError(405, "method_not_allowed", "Method is not allowed");
+    return keyStatus(provider);
+  }
+
+  const credentials: CredentialStore = {
+    async read(id, options) {
+      return isKeyProvider(id) ? keys?.credential(id) : store?.credentials.read(id, options);
+    },
+    async list(options) {
+      return (await store?.credentials.list(options)) ?? [];
+    },
+    async modify(id, update, options) {
+      if (!store) throw new Error("Unsupported provider");
+      return store.credentials.modify(id, update, options);
+    },
+    async delete(id, options) {
+      await store?.credentials.delete(id, options);
+    },
+  };
+
+  async function refreshAccount(registry: Models) {
+    if (!store?.session || Date.now() < checkAfter) return;
+
+    checking ??= refresh(registry)
+      .catch(() => {
+        checkAfter = Date.now() + 30_000;
+      })
+      .finally(() => {
+        checking = undefined;
+      });
+    await checking;
+  }
+
   return {
-    credentials: store?.credentials,
+    credentials,
+    subscription: store !== undefined,
+    keyModels: (provider: KeyProvider) => keys?.models(provider) ?? [],
     get models() {
       return store?.session?.models ?? [];
     },
     async refreshModels(registry: Models) {
-      if (!store?.session || Date.now() < checkAfter) return;
-
-      checking ??= refresh(registry)
-        .catch(() => {
-          checkAfter = Date.now() + 30_000;
-        })
-        .finally(() => {
-          checking = undefined;
-        });
-      await checking;
+      await Promise.all([
+        refreshAccount(registry),
+        keys?.refreshModels(),
+      ]);
     },
     async close() {
       await checking;
       await store?.close();
+      await keys?.close();
     },
     async handle(req: IncomingMessage, response: ServerResponse) {
+      const provider = req.url?.startsWith(root) ? req.url.slice(root.length) : "";
+      if (isKeyProvider(provider)) {
+        response.setHeader("cache-control", "no-store");
+        sendJson(response, 200, await requestKey(provider, req));
+        return true;
+      }
       if (req.url !== path && req.url !== `${path}/sign-in` && req.url !== `${path}/callback`)
         return false;
       response.setHeader("cache-control", "no-store");

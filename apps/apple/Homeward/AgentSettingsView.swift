@@ -60,11 +60,11 @@ struct AgentSettingsView: View {
                         .disabled(saving || draft == saved)
                 }
             }
-            .alert("Use OpenAI for \(agentName)?", isPresented: $confirmSharing) {
+            .alert("Use \(recipient) for \(agentName)?", isPresented: $confirmSharing) {
                 Button("Cancel", role: .cancel) {}
-                Button("Use OpenAI") { saving = true }
+                Button("Use \(recipient)") { saving = true }
             } message: {
-                Text("Future replies will send conversation history, including attachments, and custom instructions to OpenAI.")
+                Text("Future replies will send conversation history, including attachments, and custom instructions to \(recipient).")
             }
             .alert("Couldn’t save agent settings", isPresented: Binding(
                 get: { saveError != nil },
@@ -160,8 +160,12 @@ struct AgentSettingsView: View {
         }
     }
 
+    private var recipient: String {
+        draft?.provider.recipient ?? ""
+    }
+
     private func requestSave() {
-        if draft?.provider == .openai && draft?.selection != saved?.selection {
+        if draft?.provider.recipient != nil && draft?.selection != saved?.selection {
             confirmSharing = true
         } else {
             saving = true
