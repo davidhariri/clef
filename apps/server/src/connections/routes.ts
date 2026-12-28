@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { HttpError, readJson, sendIcon, sendJson } from "../http/index.ts";
+import { searchAccount } from "../web/index.ts";
 import { connectionEndpoint, connectionName, connectionSite } from "./input.ts";
 import type { ConnectionManager } from "./manager.ts";
 import type { SavedConnection } from "./store.ts";
@@ -117,6 +118,10 @@ async function handleList(
   if (request.method === "GET")
     return {
       connections: connections.list().map((connection) => summary(connections, connection)),
+      search: {
+        ...searchAccount,
+        site: connectionSite(searchAccount.url),
+      },
     };
   if (request.method !== "POST") throw methodNotAllowed();
 

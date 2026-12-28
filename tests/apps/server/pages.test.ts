@@ -43,9 +43,15 @@ test("Pi search returns only public results with excerpts and shares the request
 });
 
 test("search reports rate limits and failures without exposing provider details", () => {
-  expect(web('return await tools.search({query:"rate limited"})')).toContain(
-    "Exa search rate limit",
-  );
+  for (const query of [
+    "rate limited",
+    "too many requests",
+  ]) {
+    expect(web(`return await tools.search({query:"${query}"})`)).toBe(
+      "Web task failed: Exa search rate limit reached. Try again later.",
+    );
+  }
+
   for (const query of [
     "unavailable",
     "blocked",
@@ -54,6 +60,18 @@ test("search reports rate limits and failures without exposing provider details"
       "Web task failed: Exa search unavailable. Try again later.",
     );
   }
+});
+
+test("a refused search sends one request and stops later searches but not page reads", () => {
+  const text = web(
+    `const failures = [];
+     for (const query of ["rate limited", "Weekly news"]) {
+       try { await tools.search({query}); } catch (error) { failures.push(error.message); }
+     }
+     return failures.join("\\n") + await tools.read({url:"https://news.example.com/start"});`,
+  );
+  expect(text.match(/Exa search rate limit reached/g)).toHaveLength(2);
+  expect(text).toContain("The river reopened");
 });
 
 test("reads the selected article locally and resolves links against the final page", () => {

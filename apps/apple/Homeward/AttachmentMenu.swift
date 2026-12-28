@@ -39,6 +39,13 @@ final class DraftAttachments {
         add(count: urls.count) { try await AttachmentProcessor.shared.file(urls[$0]) }
     }
 
+    func add(pictures: [Data?]) {
+        add(count: pictures.count) { index in
+            guard let picture = pictures[index] else { throw AttachmentError.unreadable }
+            return try await AttachmentProcessor.shared.photo(picture)
+        }
+    }
+
     func add(count: Int, load: @escaping @Sendable (Int) async throws -> MessageAttachment) {
         guard count > 0, !preparing else { return }
         guard count <= remaining else {
