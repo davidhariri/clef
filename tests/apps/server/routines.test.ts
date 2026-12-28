@@ -1291,6 +1291,7 @@ test("pausing lets a started reply finish and records it", async () => {
 });
 
 test("editing the job keeps the clock time and the next run", async () => {
+  setSystemTime(Date.parse("2027-01-05T15:00Z"));
   const { routineId: id } = await save(joke, "Set this up", {
     timeZone,
   });
