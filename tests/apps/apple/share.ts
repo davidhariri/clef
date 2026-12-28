@@ -228,8 +228,12 @@ async function connect(device: string, address: string) {
 }
 
 async function chat(device: string) {
-  await tap(device, /^Message$/);
-  await type(device, "Hello");
+  await find(device, /^Ready when you are\.$/);
+  for (let attempt = 1; !(await look(device, /^Hello$/, 1)); attempt++) {
+    assert(attempt < 5, "The message field did not accept text");
+    await tap(device, /^Message$/);
+    await type(device, "Hello");
+  }
   await tap(device, /^Send$/);
   const allow = await look(device, /^(Allow|Don.t Allow)$/, 5);
   if (allow) await tap(device, /^Don.t Allow$/);
@@ -292,8 +296,10 @@ try {
 
   const address = `https://localhost:${server.port}`;
   await connect(device, address);
-  await chat(device);
+  await find(device, /^Ready when you are\.$/);
   await shareFromApp(device, `${address}/walks`);
+  await $`xcrun simctl launch ${device} app.clef.chat`;
+  await chat(device);
   await shareFromSuggestion(device, `${address}/walks`);
 } finally {
   server.stop(true);
