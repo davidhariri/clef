@@ -5,27 +5,24 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>Homeward</title>
         <sparkle:bundleIdentifier>app.clef.chat</sparkle:bundleIdentifier>
         <item>
-            <title>0.1.79</title>
-            <pubDate>Mon, 28 Dec 2026 03:27:37 +0000</pubDate>
-            <sparkle:version>63</sparkle:version>
-            <sparkle:shortVersionString>0.1.79</sparkle:shortVersionString>
+            <title>0.1.80</title>
+            <pubDate>Mon, 28 Dec 2026 13:56:43 +0000</pubDate>
+            <sparkle:version>64</sparkle:version>
+            <sparkle:shortVersionString>0.1.80</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="markdown"><![CDATA[- Agents can change routines and connections when you react 👍 to an offer, during a routine, or when another agent asks. You still sign in to services yourself.
-- A routine's check script runs without separate approval. A routine that was already off stays off until you or its agent turns it on.
-- Web tasks can make ten requests instead of three and read longer pages.
-- Agents can message each other up to ten times before they check with you.
-- If an agent's memory file gets too long, the agent still gets the start of it and is told to shorten it. You can also open and shorten it in **Custom instructions**.
-- **Homeward no longer blocks payments itself.** Agents are told to buy only with your clear yes, which can be a request, a message or a 👍. Connect only services that you trust.
+            <description sparkle:format="markdown"><![CDATA[Homeward is now the name everywhere, including the website and the source code, which moved to new addresses.
 
-These changes are in the server. If you run the server yourself, update it too.
+- If you have Homeward for Mac from alpha 76 to 79, download this version once from https://davidhariri.github.io/homeward/. Those versions look for updates at the old address. Later updates arrive in the app again.
+- Update your server together with the app, so that signing in to connections works.
+- Your agents, chats and settings stay where they are.
 
 
 ]]></description>
-            <enclosure url="https://github.com/davidhariri/clef/releases/download/v0.1.0-alpha.79/Homeward.zip" length="72823956" type="application/octet-stream" sparkle:edSignature="ZhD5/aL47TNwK5THtTrx7BUOfb+IE6zdr2IvleuQsLpCdII6zw63zEccblfnLBGnn5rkLVmPOXMgeuoemfyDCg=="></enclosure>
+            <enclosure url="https://github.com/davidhariri/homeward/releases/download/v0.1.0-alpha.80/Homeward.zip" length="72822876" type="application/octet-stream" sparkle:edSignature="kDnjkPVKYPM9KhuD9JBHmvOxNgDSpTRsT2CpXiGdrWwyHcz97eQ08iTtmmbvuUW3A7jtsiXSGhyC1E9esOW2BQ=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: VeTKBmTennUCp0x/Rymq5f+Kv5mz+5ACzSAeGHihpr0TXecZlAFjt9jHDj6PLVlWXZD64Ny/AaGQKJU5/k3iBg==
-length: 2161
+edSignature: mnnesTBZrEullEqrvOLBI8ovXirTPGAMViSVKNJzFKrQmSHEUPYoPKbAsxZHwT6L524uqR0Rkhewm4i9gmB2AQ==
+length: 1752
 -->
