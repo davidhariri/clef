@@ -127,7 +127,8 @@ function expected({ name, inputSchema }: Tool) {
 }
 
 function explained(error: unknown, tool: Tool) {
-  return error instanceof Error && /-32602|argument|param|required|schema/i.test(error.message)
+  return error instanceof Error &&
+    /-32602|argument|param|required|schema|match|expected|invalid/i.test(error.message)
     ? new Error(`${error.message}\n${expected(tool)}`, {
         cause: error,
       })
@@ -164,6 +165,22 @@ async function toolOutput(
       "If this needs the user's own account, offer connection in send_message with signIn true.",
     );
   throw explained(new Error(reason.join("\n").trim() || "The connection reported an error."), tool);
+}
+
+function withArguments(input: unknown) {
+  if (!input || typeof input !== "object" || !("arguments" in input)) return input as UseInput;
+  if (typeof input.arguments !== "string") return input as UseInput;
+
+  try {
+    return {
+      ...input,
+      arguments: JSON.parse(input.arguments),
+    } as UseInput;
+  } catch {
+    throw new Error(
+      "arguments must be an object, not a string, with every value that the tool takes inside it.",
+    );
+  }
 }
 
 export function useConnections(connections: ConnectionManager, direct: DirectRequest) {
@@ -228,6 +245,7 @@ export function useConnections(connections: ConnectionManager, direct: DirectReq
       additionalProperties: false,
     },
     replay: "unsafe",
+    prepareArguments: withArguments,
     execute,
   });
 

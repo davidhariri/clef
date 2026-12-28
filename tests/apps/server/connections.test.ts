@@ -260,6 +260,20 @@ test("an agent connects a service when asked, uses it at once and shares it with
   );
   expect(lastResult()).toContain("wrong type");
   expect(lastResult()).toContain('"late":{"type":"boolean"}');
+  const sent = async (text: string) => {
+    await ask(
+      "Show me the open tasks",
+      tool("use_connection", {
+        connection: "Tasks",
+        tool: "list_tasks",
+        arguments: text,
+      }),
+      answer("Done."),
+    );
+    return lastResult();
+  };
+  expect(await sent('{"late":false}')).toContain("https://tasks.example.org/3");
+  expect(await sent('{"late":false')).toContain("must be an object");
 
   expect(await connections()).toEqual([
     {
