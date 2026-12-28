@@ -93,12 +93,20 @@ struct ProviderKeySection: View {
         }
     }
 
+    private var keyPrompt: Text {
+        #if os(macOS)
+        Text("API key")
+        #else
+        Text("2. Paste the key")
+        #endif
+    }
+
     @ViewBuilder
     private func controls(_ status: KeyProviderStatus.Status) -> some View {
         switch status {
         case .disconnected:
             Link("1. Create an API key", destination: provider.keyPage)
-            SecureField("2. Paste the key", text: $key)
+            SecureField("2. Paste the key", text: $key, prompt: keyPrompt)
                 .privacySensitive()
                 .opacity(scenePhase == .active ? 1 : 0)
                 #if os(iOS)
