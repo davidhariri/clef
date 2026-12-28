@@ -193,7 +193,9 @@ struct ChatView: View {
 private struct TitleGlass: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 26, *) {
-            content.contentShape(Capsule()).glassEffect(.regular.interactive(), in: Capsule())
+            content
+                .contentShape(Capsule())
+                .background { Color.clear.glassEffect(.regular.interactive(), in: Capsule()) }
         } else {
             content.contentShape(Rectangle())
         }

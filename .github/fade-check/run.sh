@@ -14,12 +14,17 @@ if [ "$DEVICE" = Mac ]; then
   grep -v Probe.swift "$F/sources" > "$F/mention"; echo tests/apps/apple/AgentMentionProbe.swift >> "$F/mention"
   xargs xcrun --sdk macosx swiftc -parse-as-library -j 3 -swift-version 6 -target arm64-apple-macos26.0 -F "$W" -Xlinker -rpath -Xlinker "$W" -o "$F/mention-probe" < "$F/mention" 2>&1 | grep -A3 error:
   "$F/mention-probe" 2>&1 | tail -5
-  for m in light dark; do
-    osascript -e "tell application \"System Events\" to tell appearance preferences to set dark mode to $([ $m = dark ] && echo true || echo false)"
-    "$A/MacOS/FadeProbe" > /dev/null 2>&1 & M=$!; sleep 15
-    screencapture -x "$S/mac-$m.png"; kill $M
+  defaults read com.apple.universalaccess reduceTransparency; system_profiler SPDisplaysDataType | head -20
+  V=apps/apple/Homeward/ChatView.swift; cp $V "$F/ChatView"
+  for v in now bare hard; do
+    cp "$F/ChatView" $V
+    [ $v = bare ] && sed -i '' '/toolbarBackgroundVisibility(.hidden, for: .windowToolbar)/d' $V
+    [ $v = hard ] && sed -i '' 's/scrollEdgeEffectStyle(.soft/scrollEdgeEffectStyle(.hard/' apps/apple/Homeward/Transcript.swift
+    xargs xcrun --sdk macosx swiftc -parse-as-library -j 3 -swift-version 6 -target arm64-apple-macos26.0 -F "$W" -Xlinker -rpath -Xlinker "$W" -o "$A/MacOS/FadeProbe" < "$F/sources" 2>&1 | grep -A3 error:
+    "$A/MacOS/FadeProbe" 2>/dev/null & M=$!; sleep 12
+    osascript -e 'tell application "System Events" to set frontmost of (first process whose unix id is '$M') to true'; sleep 3
+    screencapture -x "$S/mac-$v.png"; kill $M
   done
-  serve 1; "$A/MacOS/FadeProbe" > /dev/null 2>&1 & M=$!; sleep 15; screencapture -x "$S/mac-busy.png"; kill $M
 else
   A="$F/FadeProbe.app"; mkdir -p "$A"; plist '"UIDeviceFamily":[1,2],"UILaunchScreen":{},"UISupportedInterfaceOrientations":["UIInterfaceOrientationPortrait","UIInterfaceOrientationLandscapeLeft"],' "$A/Info.plist"
   xargs xcrun --sdk iphonesimulator swiftc -parse-as-library -j 3 -swift-version 6 -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target arm64-apple-ios18.0-simulator -o "$A/FadeProbe" < "$F/sources" 2>&1 | grep -A3 error:
@@ -35,7 +40,7 @@ else
   xcrun simctl ui "$D" appearance light; serve 1; go; shot busy
   serve; go
   axe describe-ui --udid "$D" > /dev/null 2>&1; sleep 3
-  axe tap --udid "$D" --label Message --post-delay 2 && axe type "Ask @Gar" --udid "$D"; sleep 2; shot picker
+  case $DEVICE in iPhone*) X=120 Y=806;; *) X=400 Y=1125;; esac; axe tap --udid "$D" -x $X -y $Y --post-delay 3; axe type "Ask @Gar" --udid "$D"; sleep 2; shot picker
   axe tap --udid "$D" --label "Garden, 2" --post-delay 2 || axe describe-ui --udid "$D" | grep AXLabel | sort -u
   shot mention
   xcrun simctl delete "$D"
