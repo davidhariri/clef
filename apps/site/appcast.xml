@@ -5,28 +5,21 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>Homeward</title>
         <sparkle:bundleIdentifier>app.clef.chat</sparkle:bundleIdentifier>
         <item>
-            <title>0.1.76</title>
-            <pubDate>Sun, 27 Dec 2026 19:42:33 -0500</pubDate>
-            <sparkle:version>60</sparkle:version>
-            <sparkle:shortVersionString>0.1.76</sparkle:shortVersionString>
+            <title>0.1.77</title>
+            <pubDate>Mon, 28 Dec 2026 02:00:05 +0000</pubDate>
+            <sparkle:version>61</sparkle:version>
+            <sparkle:shortVersionString>0.1.77</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="markdown"><![CDATA[- Clef is now called Homeward. Your agents, chats and settings stay where they are.
-- The Mac app can now find and install new versions. It checks once a day and asks first.
-- Phone notifications show the picture of the agent that sent the message.
-- Tap a choice to send it. The menu shows only on the latest message, and turns off while you type your own answer.
-- Agents now see your reactions and can act on them. A thumbs up can answer a question, but it never approves a purchase or a change to settings, routines or connections.
-- Routine replies now alert every device that has notifications on. Before, only the installation that turned the routine on got the alert.
+            <description sparkle:format="markdown"><![CDATA[- Signing in to services such as Shop no longer ends on an "invalid client" page. If a service doesn't accept Homeward automatically, the app says so, and an agent can set up sign-in with a client ID that the service accepts.
+- Mac, iPhone and iPad releases are now built and published automatically on GitHub.
 
-**Mac: install this version by hand once.** Quit Clef with **Quit and Stop Agents**, delete `Clef.app`, move `Homeward.app` to Applications and open it. Later versions install from the app.
-
-If you run the server yourself, update it too. The `~/.config/clef` directory and the `CLEF_` settings keep their names.
 
 ]]></description>
-            <enclosure url="https://github.com/davidhariri/clef/releases/download/v0.1.0-alpha.76/Homeward.zip" length="72868674" type="application/octet-stream" sparkle:edSignature="Ac+1qRtz/rjttGJZGGcBAoeyv+NQe+lx1/DJD/DIIe1UMed02ImoKNurFuHYzqpBhYMRoOVZgCabWvfGAHUfBA=="></enclosure>
+            <enclosure url="https://github.com/davidhariri/clef/releases/download/v0.1.0-alpha.77/Homeward.zip" length="72820071" type="application/octet-stream" sparkle:edSignature="rvNy94mUfes+hAu/tXOz+hINTJNIoM1u4LwNd/jXYvzBQB9sm5h/+7ogvlXW5H9apqkMwyQnEq5bRmDOs6ZuDQ=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: Loi611BOB0s3OmVGpoNkptuXjAtf1FYn4kWL1Klh75KQyb4XdMZqNkBOxLz5B8aHWEm5d3nCqVzKsuyExxGRDA==
-length: 2269
+edSignature: ZP9DsD7JM3kQ5zcY2YGY9tPwPeZC6ggItVg8d6qHI0BSJBBdE72M5cfrdwWalIvMksKmZcn3hAL59y4gTQCNAA==
+length: 1592
 -->
