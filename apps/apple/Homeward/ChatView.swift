@@ -20,6 +20,7 @@ struct ChatView: View {
             .toolbar { toolbar }
             #if os(macOS)
             .toolbar(removing: .title)
+            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
             .dropDestination(for: URL.self) { files, _ in
                 chat.draft.attachments.add(files.filter(\.isFileURL))
                 return true
@@ -39,7 +40,25 @@ struct ChatView: View {
     #if os(macOS)
     private var layout: some View {
         transcript(bottom: chat.motion.height)
+            .overlay(alignment: .top) { topFade }
             .overlay(alignment: .bottom) { composer }
+    }
+
+    private var topFade: some View {
+        Color.clear
+            .frame(height: 16)
+            .background {
+                ZStack {
+                    Rectangle().fill(.ultraThinMaterial)
+                    Color.surface.opacity(0.7)
+                }
+                .mask {
+                    LinearGradient(stops: [.init(color: .black, location: 0.3), .init(color: .clear, location: 1)],
+                                   startPoint: .top, endPoint: .bottom)
+                }
+                .ignoresSafeArea(edges: .top)
+            }
+            .allowsHitTesting(false)
     }
 
     @ToolbarContentBuilder

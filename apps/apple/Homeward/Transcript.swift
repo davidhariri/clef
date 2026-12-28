@@ -50,7 +50,9 @@ struct Transcript: View {
             .padding(.vertical, 8)
             .padding(.bottom, bottom)
         }
+        #if os(iOS)
         .modifier(SoftTopEdge())
+        #endif
         .defaultScrollAnchor(.bottom)
         .contentMargins(.bottom, bottom, for: .scrollIndicators)
         .modifier(TranscriptLift(replying: chat.draft.reply != nil, navigating: chat.highlighted != nil, bottom: bottom))
@@ -176,6 +178,7 @@ struct Transcript: View {
 
 }
 
+#if os(iOS)
 private struct SoftTopEdge: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 26, *) {
@@ -185,6 +188,7 @@ private struct SoftTopEdge: ViewModifier {
         }
     }
 }
+#endif
 
 private struct TranscriptLift: ViewModifier {
     let replying: Bool
