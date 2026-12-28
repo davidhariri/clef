@@ -195,7 +195,7 @@ export function createSnapshot(
     view.entries.toSorted((a, b) => b.id - a.id).map((entry) => entry.model?.[0]),
   );
   const messages = [
-    ...transcript(view, nerd, details),
+    ...transcript(view.entries, nerd, details),
     ...(nerd ? compactionRows(live) : quiet ? [] : streamingRows(live)),
   ];
 
@@ -222,7 +222,23 @@ export function createSnapshot(
   };
 }
 
-function transcript(view: ConversationView, nerd: NerdMode, details: MessageDetails) {
+export function countUnread(entries: readonly EntryRecord[], readThrough: number) {
+  const rows = transcript(entries, false, {
+    requestIds: new Map(),
+    seenThrough: 0,
+    reactions: {},
+  });
+
+  return rows.filter(
+    (row) =>
+      row.role === "assistant" &&
+      !row.agent &&
+      Number(row.id) > readThrough &&
+      Boolean(row.text || row.picture || row.error),
+  ).length;
+}
+
+function transcript(entries: readonly EntryRecord[], nerd: NerdMode, details: MessageDetails) {
   const calls: PendingCalls | undefined = nerd === "paired" ? new Map() : undefined;
   const messages: ConversationMessage[] = [];
 
@@ -236,7 +252,7 @@ function transcript(view: ConversationView, nerd: NerdMode, details: MessageDeta
     user: undefined,
   };
 
-  for (const entry of view.entries.toSorted((a, b) => a.id - b.id)) {
+  for (const entry of entries.toSorted((a, b) => a.id - b.id)) {
     if (nerd && CompactionEntry.is(entry)) {
       messages.push({
         id: String(entry.id),
