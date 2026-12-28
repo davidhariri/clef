@@ -29,6 +29,7 @@
 		};
 		CF0000000000000000000004 = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (CF0000000000000000000031);
 			path = Clef;
 			sourceTree = "<group>";
 		};
@@ -177,6 +178,11 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = Previews;
 			sourceTree = "<group>";
+		};
+		CF0000000000000000000031 = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (ChatTint.swift);
+			target = CF0000000000000000000020;
 		};
 		CF0000000000000000000022 = {
 			isa = PBXFileReference;

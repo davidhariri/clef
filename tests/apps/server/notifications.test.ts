@@ -11,7 +11,8 @@ import { mockOllama } from "./fixtures/ollama.ts";
 test("notifies only the sender without replaying retries on existing installations", () =>
   delivery(false));
 
-test("encrypts the matching title and answer for an upgraded installation", () => delivery(true));
+test("encrypts the matching title, answer and color for an upgraded installation", () =>
+  delivery(true));
 
 function answered(id: number, answer = id): Submission {
   const result = {
@@ -155,6 +156,12 @@ async function delivery(enabled: boolean) {
       });
     }
 
+    if (!url.pathname.endsWith("/chat/completions")) {
+      return new Response(null, {
+        status: 404,
+      });
+    }
+
     await answer.promise;
     const event = JSON.stringify({
       id: "example",
@@ -228,6 +235,14 @@ async function delivery(enabled: boolean) {
       })
     ).json();
     const id = conversations[0].id;
+    const colored = await request(`/v1/conversations/${id}/settings`, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({
+        tint: 0x8a2be2,
+      }),
+    });
+    expect(colored.status).toBe(200);
     const send = {
       method: "POST",
       headers: {
@@ -299,6 +314,7 @@ async function delivery(enabled: boolean) {
       expect(JSON.parse(decoded)).toEqual({
         title: "Chief",
         body: "Private answer",
+        tint: 0x8a2be2,
       });
       await expect(open("wrong-chat")).rejects.toThrow();
     } else {
