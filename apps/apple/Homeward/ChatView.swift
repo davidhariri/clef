@@ -35,23 +35,38 @@ struct ChatView: View {
                     }
                 }
             }
+            #if os(iOS)
+            .modifier(LinkBrowser(page: $chat.page))
+            #endif
     }
 
     #if os(macOS)
     private var layout: some View {
         transcript(bottom: chat.motion.height)
+            .overlay(alignment: .top) { topFade }
             .overlay(alignment: .bottom) { composer }
-            .overlay(alignment: .top) {
-                Color.line
-                    .frame(height: 1)
-                    .background(Color.surface.ignoresSafeArea(edges: .top))
+    }
+
+    private var topFade: some View {
+        Color.clear
+            .frame(height: 16)
+            .background {
+                ZStack {
+                    Rectangle().fill(.ultraThinMaterial)
+                    Color.surface.opacity(0.7)
+                }
+                .mask {
+                    LinearGradient(stops: [.init(color: .black, location: 0.3), .init(color: .clear, location: 1)],
+                                   startPoint: .top, endPoint: .bottom)
+                }
+                .ignoresSafeArea(edges: .top)
             }
+            .allowsHitTesting(false)
     }
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .navigation) { agentTitle }
-            .sharedBackgroundVisibility(.hidden)
         ToolbarSpacer(.flexible)
         if let work = chat.activeWork {
             ToolbarItem(placement: .primaryAction) { workMenu(work) }
@@ -66,19 +81,15 @@ struct ChatView: View {
         HStack(spacing: 8) {
             if let agent = chat.agent { AgentAvatar(agent: agent, size: 32) }
             VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(verbatim: chat.agentName).font(.headline).lineLimit(1)
-                    if let agent = chat.agent {
-                        Text(verbatim: agent.id).font(.subheadline).foregroundStyle(Color.quiet).fixedSize()
-                    }
-                }
+                Text(verbatim: chat.agentName).font(.headline).lineLimit(1)
                 if let label = chat.status {
                     Text(label).font(.caption).foregroundStyle(Color.quiet).lineLimit(1)
                 }
             }
             activity
         }
-        .padding(.leading, 12)
+        .padding(.leading, 4)
+        .padding(.trailing, 12)
         .homewardText()
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isHeader)
@@ -118,39 +129,28 @@ struct ChatView: View {
 
     private var agentButton: some View {
         Button { openAgentSettings([]) } label: {
-            VStack(spacing: 0) {
-                HStack(spacing: 6) {
-                    if let agent = chat.agent { AgentAvatar(agent: agent, size: 32) }
-                    HStack(alignment: .firstTextBaseline, spacing: 3) {
-                        Text(verbatim: chat.agentName)
-                            .font(.headline)
-                            .lineLimit(1)
-                        if let agent = chat.agent {
-                            Text(verbatim: agent.id)
-                                .font(.caption)
-                                .foregroundStyle(Color.quiet)
-                                .fixedSize()
-                        }
-                    }
-                    if chat.agent != nil {
-                        Image(systemName: "chevron.down")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(Color.quiet)
-                    }
-                }
-
-                if let label = chat.status {
-                    Text(label)
-                        .font(.caption)
+            HStack(spacing: 8) {
+                if let agent = chat.agent { AgentAvatar(agent: agent, size: 32) }
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(verbatim: chat.agentName)
+                        .font(.headline)
                         .lineLimit(1)
+                    if let label = chat.status {
+                        Text(label)
+                            .font(.caption)
+                            .foregroundStyle(Color.quiet)
+                            .lineLimit(1)
+                    }
                 }
             }
+            .padding(.leading, 8)
+            .padding(.trailing, 16)
             .frame(minHeight: targetSize)
-            .contentShape(Rectangle())
+            .modifier(TitleGlass())
         }
         .buttonStyle(.plain)
         .disabled(chat.agent == nil || chat.server.unreachable)
-        .accessibilityLabel("\(chat.agentName)\(chat.agent.map { " #\($0.id)" } ?? ""), agent settings")
+        .accessibilityLabel("\(chat.agentName), agent settings")
         .accessibilityValue(chat.status ?? "")
         .accessibilityAddTraits(.isHeader)
         .padding(.horizontal, 30)
@@ -209,3 +209,17 @@ struct ChatView: View {
         }
     }
 }
+
+#if os(iOS)
+private struct TitleGlass: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) {
+            content
+                .contentShape(Capsule())
+                .background { Color.clear.glassEffect(.regular.interactive(), in: Capsule()) }
+        } else {
+            content.contentShape(Rectangle())
+        }
+    }
+}
+#endif

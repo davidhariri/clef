@@ -1,9 +1,17 @@
 import SwiftUI
 
+<<<<<<< HEAD
 extension AgentReference {
     func text(number: Font) -> Text {
         Text("\(Text(verbatim: name))\(Text(verbatim: "\u{202F}\(id)").font(number).foregroundStyle(Color.quiet))")
     }
+=======
+struct AgentReference: Decodable, Equatable, Sendable {
+    let id: String
+    let name: String
+
+    var mention: String { "@\(name)\u{A0}#\(id)" }
+>>>>>>> origin/main
 }
 
 struct AgentExchangeBubble: ViewModifier {
@@ -27,7 +35,7 @@ struct ContactedAgent: View {
         Button { if let agent { open(agent) } } label: {
             HStack(spacing: 6) {
                 AgentAvatar(agent: agent ?? Conversation(reference), size: 24)
-                Text("Messaged \(reference.text(number: .caption2).fontWeight(.semibold).foregroundStyle(Color.ink))")
+                Text("Messaged \(Text(verbatim: reference.name).fontWeight(.semibold).foregroundStyle(Color.ink))")
                     .lineLimit(2)
                 if agent != nil {
                     Image(systemName: "chevron.forward").font(.caption2.weight(.semibold))
@@ -42,7 +50,7 @@ struct ContactedAgent: View {
         .disabled(agent == nil)
         .padding(.vertical, -6)
         .frame(maxWidth: .infinity)
-        .accessibilityLabel("Messaged \(reference.label)")
+        .accessibilityLabel("Messaged \(reference.name)")
         .accessibilityHint(agent == nil ? "" : "Opens this agent’s chat")
     }
 }
@@ -58,7 +66,7 @@ struct IncomingAgentMessage: View {
             Button { if let agent { open(agent) } } label: {
                 HStack(spacing: 6) {
                     AgentAvatar(agent: agent ?? Conversation(reference), size: 24)
-                    Text("From \(reference.text(number: .caption2).fontWeight(.semibold).foregroundStyle(Color.ink))")
+                    Text("From \(Text(verbatim: reference.name).fontWeight(.semibold).foregroundStyle(Color.ink))")
                         .lineLimit(2)
                 }
                 .font(.footnote)
@@ -70,10 +78,10 @@ struct IncomingAgentMessage: View {
             .disabled(agent == nil)
             .padding(.vertical, -6)
             .padding(.trailing, 5)
-            .accessibilityLabel("From \(reference.label)")
+            .accessibilityLabel("From \(reference.name)")
             .accessibilityHint(agent == nil ? "" : "Opens this agent’s chat")
 
-            Text(AttributedString.reply(text))
+            LinkedText(content: .reply(text))
                 .tint(Color.ink)
                 .padding(bubblePadding)
                 .frame(minHeight: minimumReplyHeight)

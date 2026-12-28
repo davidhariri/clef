@@ -202,6 +202,7 @@ async function tap(device: string, pattern: RegExp) {
 }
 
 async function capture(device: string, name: string) {
+  console.log("STEP", name, new Date().toISOString());
   if (process.env.SCREENSHOTS)
     await $`xcrun simctl io ${device} screenshot ${join(process.env.SCREENSHOTS, `${name}.png`)}`.quiet();
 }
@@ -279,30 +280,6 @@ try {
     await Bun.sleep(wait);
     await capture(device, name);
   };
-  const probe = async (name: string) => {
-    const all = (await elements(device))
-      .map((node) => node.AXLabel ?? node.AXValue)
-      .filter(Boolean);
-    console.log("PROBE", name, JSON.stringify(all));
-    for (const y of [
-      85,
-      200,
-      300,
-      400,
-      500,
-      600,
-    ]) {
-      const found = await $`axe describe-ui --udid ${device} --point ${`200,${y}`}`
-        .quiet()
-        .nothrow();
-      console.log(
-        "PROBE",
-        name,
-        y,
-        (found.stdout.toString() + found.stderr).replace(/\s+/g, " ").slice(0, 300),
-      );
-    }
-  };
   const page = `${address}/walks`;
   await openShareSheet(device, page);
   const log = join(folder, "log.txt");
@@ -330,7 +307,6 @@ try {
   await Bun.sleep(5000);
   await capture(device, "homeward-2");
   await at(332, 657, "homeward-3", 8000);
-  await probe("homeward");
   watch.kill();
   const lines = (await Bun.file(log).text()).split("\n");
   console.log("PROBE lines", lines.length);

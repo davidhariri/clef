@@ -53,7 +53,7 @@ struct MessageBody: View {
 
     var body: some View {
         let outgoing = message.role == "user"
-        let content = outgoing ? message.userText(tint.foreground) : .reply(message.text)
+        let content = outgoing ? message.userText : .reply(message.text)
 
         VStack(alignment: outgoing ? .trailing : .leading, spacing: 5) {
             if let items = message.attachments, !items.isEmpty {
@@ -81,7 +81,11 @@ struct MessageBody: View {
         let links = outgoing || message.state != "complete" || showLinks == nil ? nil : MessageLinks(entry: message.id, text: content)
         let text = VStack(alignment: .leading, spacing: 4) {
             if !message.text.isEmpty {
-                Text(content).tint(Color.ink)
+                if links == nil {
+                    Text(content).tint(Color.ink)
+                } else {
+                    LinkedText(content: content).tint(Color.ink)
+                }
             }
 
             if message.state == "error" {

@@ -210,6 +210,7 @@ private struct MainView: View {
         server.receive(agents)
         #if os(iOS)
         showingSettings = false
+        chat.page = nil
         #endif
         chat.activityDetail = nil
         chat.links = nil

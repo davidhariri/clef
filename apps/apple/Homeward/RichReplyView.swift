@@ -102,6 +102,10 @@ private struct ReplyLinks: View {
                         destination(link)
                     }
                     .modifier(MessageCard())
+                    #if os(iOS)
+                    .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: bubbleRadius, style: .continuous))
+                    .modifier(LinkMenu(url: link.url))
+                    #endif
                     .containerRelativeFrame(.horizontal) { width, _ in
                         if links.count == 1 { return min(380, width - bubbleGutter) }
                         return min(textSize.isAccessibilitySize ? 380 : 260, width * 0.84)
@@ -151,7 +155,7 @@ private struct ReplyLinks: View {
         .buttonStyle(MessageCardButtonStyle())
         .accessibilityRemoveTraits(.isButton)
         .accessibilityAddTraits(.isLink)
-        .accessibilityHint("Open in browser")
+        .accessibilityHint("Opens the page")
     }
 }
 
