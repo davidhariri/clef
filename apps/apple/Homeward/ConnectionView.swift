@@ -11,6 +11,22 @@ struct ConnectionView: View {
     var body: some View {
         SettingsForm {
             #if os(iOS)
+            if server == nil {
+                Section {
+                    ShareLink("Send Homeward to Your Mac", item: website)
+                } header: {
+                    Text("Start on your Mac")
+                } footer: {
+                    Text("Your agents run on your own computer. Set up Homeward there first.")
+                }
+
+                Section {
+                    Link("Get Tailscale", destination: URL(string: "https://tailscale.com/download")!)
+                } footer: {
+                    Text("Tailscale connects this device to your Mac privately, wherever you are. Install it on both and sign in to the same account.")
+                }
+            }
+
             ScanCode(read: readCode)
             #endif
 
@@ -43,16 +59,6 @@ struct ConnectionView: View {
             } footer: {
                 if let error { Text(error).foregroundStyle(.red) }
             }
-
-            #if os(iOS)
-            if server == nil {
-                Section {
-                    Link("Get Homeward for Mac", destination: website)
-                } footer: {
-                    Text("Your agents run on your own computer. Set up Homeward there first, then connect this device to it.")
-                }
-            }
-            #endif
         }
         .disabled(checking)
         .navigationTitle(server == nil ? "Connect to Homeward" : "Change Server or Token")
@@ -102,16 +108,21 @@ struct ConnectionView: View {
 
     private func connect() async {
         error = nil
+        var advice: String?
         defer { checking = false }
 
         do {
             let connection = try Connection(address: address, token: token)
+            advice = connection.unreachableAdvice
             _ = try await ChatAPI.conversations(connection)
             try Task.checkCancellation()
             try connection.save()
             connected(connection)
         } catch {
-            if !Task.isCancelled { self.error = (error as? ChatError ?? .unavailable).errorDescription }
+            guard !Task.isCancelled else { return }
+
+            let failure = error as? ChatError ?? .unavailable
+            self.error = failure == .unavailable ? advice ?? failure.errorDescription : failure.errorDescription
         }
     }
 }

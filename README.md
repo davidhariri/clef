@@ -9,7 +9,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the system design.
 
 ## Run on a Mac without setup
 
-The Mac app includes the server. [Download it](https://github.com/davidhariri/homeward/releases), open Homeward, choose **On this Mac**, then sign in with ChatGPT or pick an Ollama model. You need a Mac with Apple silicon and macOS 26 or later. Homeward tells you when there is a new version. To check now, choose **Homeward → Check for Updates…**.
+The Mac app includes the server. [Download it](https://github.com/davidhariri/homeward/releases), move it to Applications, open it, choose **On this Mac**, then sign in with ChatGPT or pick an Ollama model. You need a Mac with Apple silicon and macOS 26 or later. Homeward tells you when there is a new version. To check now, choose **Homeward → Check for Updates…**.
 
 > [!WARNING]
 > Your agents can use your files and run commands as you. To keep them in a box, [run the server with Docker](#run-with-docker) instead.
@@ -69,7 +69,7 @@ Install the iPhone and iPad beta from [TestFlight](https://testflight.apple.com/
 
 Use a trusted HTTPS address that your device can reach. For example, with both devices on the same Tailscale network, run `tailscale serve --bg --https=8443 http://127.0.0.1:8787` on the server. Enter the resulting HTTPS address and the server's `HOMEWARD_TOKEN` in Homeward.
 
-If the server runs in the Mac app, use this shorter way. Install [Tailscale](https://tailscale.com/download) on both devices and sign in to the same account. On the Mac, open **Settings → Server** and click **Connect…**. On the iPhone or iPad, tap **Scan QR Code**. To undo this, open the same page and click **Stop Sharing**.
+If the server runs in the Mac app, use this shorter way. Install [Tailscale](https://tailscale.com/download) on both devices and sign in to the same account. On the Mac, choose **File → Connect iPhone or iPad…**. On the iPhone or iPad, tap **Scan QR Code**. Your agents answer while the Mac is awake. To undo this, choose the same command and click **Stop Sharing**.
 
 For a server without the app, generate a QR code offline with this JSON format. Tap **Scan QR Code**, check the address, then tap **Connect**. Anyone who can read the code has the token. Never use an online QR generator or share the code.
 

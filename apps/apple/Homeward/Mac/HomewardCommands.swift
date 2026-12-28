@@ -21,6 +21,9 @@ struct HomewardCommands: Commands {
                 .disabled(editor == nil || chat?.server.readOnly != false || chat?.server.agents.isEmpty != false)
             Button("New Window", systemImage: "macwindow.badge.plus") { openWindow(id: RootView.window) }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
+            Divider()
+            Button("Connect iPhone or iPad…", systemImage: "iphone") { editor?.pairing = true }
+                .disabled(editor == nil || chat?.server.reachable != true || !Quit.managesServer)
         }
 
         CommandGroup(after: .appTermination) {
