@@ -136,9 +136,7 @@ struct Routines: View {
             if let items {
                 Section {
                     ForEach(items) { item in
-                        NavigationLink {
-                            RoutineDetails(api: api, id: item.id)
-                        } label: {
+                        NavigationLink(value: AgentSettingsPage.routine(item.id)) {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(verbatim: item.title).lineLimit(2).privacySensitive()
                                 Text(summary(item)).font(.subheadline).foregroundStyle(.secondary)
@@ -146,9 +144,7 @@ struct Routines: View {
                             .accessibilityElement(children: .combine)
                         }
                     }
-                    NavigationLink {
-                        NewRoutine(api: api)
-                    } label: {
+                    NavigationLink(value: AgentSettingsPage.newRoutine) {
                         Label("New Routine", systemImage: "plus").foregroundStyle(.tint)
                     }
                     .disabled(items.count >= 16)
@@ -192,19 +188,25 @@ struct Routines: View {
 
 struct RoutineLabel: View {
     let name: String
+    let open: () -> Void
 
     var body: some View {
-        Label {
-            Text(verbatim: name).lineLimit(2).privacySensitive()
-        } icon: {
-            Image(systemName: "calendar.badge.clock")
+        Button(action: open) {
+            Label {
+                Text(verbatim: name).lineLimit(2).privacySensitive()
+            } icon: {
+                Image(systemName: "calendar.badge.clock")
+            }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .frame(minHeight: targetSize)
+            .contentShape(Rectangle())
         }
-        .font(.footnote)
-        .foregroundStyle(.secondary)
+        .buttonStyle(.plain)
+        .padding(.vertical, -6)
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 6)
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel("Routine: \(name)")
+        .accessibilityHint("Opens the routine")
     }
 }
 

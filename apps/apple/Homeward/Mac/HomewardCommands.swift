@@ -30,7 +30,7 @@ struct HomewardCommands: Commands {
 
         CommandMenu("Agent") {
             Group {
-                Button("Agent Settings…", systemImage: "info.circle") { editor?.configuring = chat?.agent }
+                Button("Agent Settings…", systemImage: "info.circle") { editor?.configure(chat?.agent) }
                     .keyboardShortcut("i")
                 Button("Rename…", systemImage: "pencil") {
                     if let agent = chat?.agent { editor?.rename(agent) }

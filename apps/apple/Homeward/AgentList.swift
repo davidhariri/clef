@@ -7,6 +7,7 @@ final class AgentEditor {
     var deleting: Conversation?
     var configuring: Conversation?
     private(set) var renaming: Conversation?
+    private(set) var settingsPath: [AgentSettingsPage] = []
 
     var title: String? {
         let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -25,6 +26,11 @@ final class AgentEditor {
         name = agent.name
         renaming = agent
         naming = true
+    }
+
+    func configure(_ agent: Conversation?, path: [AgentSettingsPage] = []) {
+        settingsPath = path
+        configuring = agent
     }
 }
 

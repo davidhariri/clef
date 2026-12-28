@@ -1,11 +1,22 @@
 import SwiftUI
 
+enum AgentSettingsPage: Hashable {
+    case instructions, routines, newRoutine
+    case routine(UUID)
+
+    static func path(to routine: UUID?) -> [AgentSettingsPage] {
+        guard let routine else { return [.routines] }
+        return [.routines, .routine(routine)]
+    }
+}
+
 struct AgentSettingsView: View {
     let api: ChatAPI
     let agentName: String
     let lookChanged: (AgentSettings) -> Void
     let finished: () -> Void
     @Environment(\.dismiss) private var dismiss
+    @State private var path: [AgentSettingsPage]
     @State private var saved: AgentSettings?
     @State private var draft: AgentSettings?
     @State private var saving = false
@@ -15,16 +26,21 @@ struct AgentSettingsView: View {
     @State private var showingImageGenerator = false
     @State private var pickingLook = false
 
+    init(api: ChatAPI, agentName: String, path: [AgentSettingsPage] = [],
+         lookChanged: @escaping (AgentSettings) -> Void, finished: @escaping () -> Void) {
+        self.api = api
+        self.agentName = agentName
+        self.lookChanged = lookChanged
+        self.finished = finished
+        _path = State(initialValue: path)
+    }
+
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             SettingsForm {
                 Section {
-                    NavigationLink("Custom instructions") {
-                        CustomInstructions(api: api, agentName: agentName)
-                    }
-                    NavigationLink("Routines") {
-                        Routines(api: api, agentName: agentName)
-                    }
+                    NavigationLink("Custom instructions", value: AgentSettingsPage.instructions)
+                    NavigationLink("Routines", value: AgentSettingsPage.routines)
                     if let saved { lookButton(saved) }
                 }
 
@@ -48,6 +64,7 @@ struct AgentSettingsView: View {
             .disabled(saving)
             .navigationTitle(agentName)
             .toolbarTitleDisplayMode(.inline)
+            .navigationDestination(for: AgentSettingsPage.self) { destination($0) }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }.disabled(saving)
@@ -78,6 +95,16 @@ struct AgentSettingsView: View {
         }
         .sheetSize()
         .interactiveDismissDisabled(saving || draft != saved)
+    }
+
+    @ViewBuilder
+    private func destination(_ page: AgentSettingsPage) -> some View {
+        switch page {
+        case .instructions: CustomInstructions(api: api, agentName: agentName)
+        case .routines: Routines(api: api, agentName: agentName)
+        case .newRoutine: NewRoutine(api: api)
+        case .routine(let id): RoutineDetails(api: api, id: id)
+        }
     }
 
     private func lookButton(_ saved: AgentSettings) -> some View {

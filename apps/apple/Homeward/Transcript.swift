@@ -3,7 +3,7 @@ import SwiftUI
 struct Transcript: View {
     let chat: ChatSession
     let bottom: CGFloat
-    let openAgentSettings: () -> Void
+    let openAgentSettings: ([AgentSettingsPage]) -> Void
     let openConnections: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .body) private var readingWidth = transcriptWidth
@@ -88,10 +88,12 @@ struct Transcript: View {
                     chatRow(message, showReceipt: message.displayID == receipt?.displayID)
                         .transition(message.id == chat.openingReply ? .replyExpansion(toEdge: message.rich?.links.isEmpty == false) : .identity)
                 } else if message.isRoutine {
-                    RoutineLabel(name: message.text)
+                    RoutineLabel(name: message.text) {
+                        openAgentSettings(AgentSettingsPage.path(to: message.routineId))
+                    }
                 } else if message.isSetting {
                     SettingChange(message: message) {
-                        message.isConnectionChange ? openConnections() : openAgentSettings()
+                        message.isConnectionChange ? openConnections() : openAgentSettings([])
                     }
                     .task {
                         if message.isConnectionChange, chat.api != nil { await chat.server.refreshConnections() }

@@ -46,6 +46,7 @@ const retiredSecretName = "request_secret";
 
 export const routineEntry = defineEntry<{
   name: string;
+  id?: string;
 }>("clef.routine");
 
 export type AgentReference = {
@@ -113,6 +114,7 @@ export type ConversationMessage = {
     })
   | {
       role: "routine";
+      routineId?: string;
     }
   | {
       role: "fromAgent" | "toAgent";
@@ -322,6 +324,9 @@ function appendInput(
       role: "routine",
       state: "complete",
       text: entry.data.name,
+      ...(entry.data.id && {
+        routineId: entry.data.id,
+      }),
     });
   else if (incoming)
     rows.push({
