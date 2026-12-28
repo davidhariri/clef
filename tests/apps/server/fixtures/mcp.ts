@@ -100,7 +100,10 @@ export function mcpServer({
       content: [
         {
           type: "text",
-          text: call.name === "list_tasks" ? "Three tasks are late" : "Paid",
+          text:
+            call.name === "list_tasks"
+              ? `Three tasks are late${call.arguments?.late === false ? ": https://tasks.example.org/3" : ""}`
+              : "Paid",
         },
       ],
     };
