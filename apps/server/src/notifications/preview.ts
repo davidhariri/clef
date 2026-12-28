@@ -4,6 +4,7 @@ import type { ConversationId, EntryId } from "@earendil-works/pi-durable";
 type Preview = {
   title: string;
   body: string;
+  tint?: number | null | undefined;
 };
 
 export type ReadPreview = (
@@ -32,6 +33,7 @@ export function encryptedPreview(reply: Preview, conversation: ConversationId, k
     const plaintext = JSON.stringify({
       title: excerpt(reply.title, 72),
       body: excerpt(reply.body, 240),
+      tint: reply.tint ?? undefined,
     });
     const nonce = randomBytes(12);
     const cipher = createCipheriv("aes-256-gcm", Buffer.from(key, "base64"), nonce);

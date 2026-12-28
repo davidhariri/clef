@@ -102,7 +102,7 @@ One SwiftUI app target supports iPhone, iPhone Duo, iPad, and Mac. The Mac app i
 
 `Server` holds the connection and the agent list for the full app. Each window has its own `ChatSession` with the selected agent and the open chats. Thus, two windows can show different agents.
 
-A separate notification service extension decrypts reply previews. The system places the message field and the conversation on separate sides of an active fold. The app accepts a server address and a client token. The user can enter the values or scan a QR code. The app saves both values in a Keychain item that stays on the device.
+A separate notification service extension decrypts reply previews and draws the picture of the agent. The system places the message field and the conversation on separate sides of an active fold. The app accepts a server address and a client token. The user can enter the values or scan a QR code. The app saves both values in a Keychain item that stays on the device.
 
 Apple does not supply App Attest on a Mac. Thus, the Mac app does not register for push notifications. While it is open, it checks the agent list and shows a local alert for a new reply. It shows no alerts after the user quits the app.
 
@@ -347,7 +347,7 @@ sequenceDiagram
     D->>S: Message and installation ID
     S-->>D: Message accepted
     S->>S: Finish reply and find<br/>the sending installation
-    S->>S: Encrypt title and excerpt<br/>with its preview key
+    S->>S: Encrypt title, excerpt and color<br/>with its preview key
     S->>R: Handle, chat ID and encrypted preview
     R->>A: Device token, chat ID,<br/>encrypted preview and generic alert
     A-->>D: Chat ID, encrypted preview and generic alert
@@ -368,9 +368,9 @@ On launch, a connected app with permission registers with its server again. This
 
 1. The app sends the installation ID in `X-Clef-Installation` with the message. For a routine, the server uses the device that sent the request or enabled the routine. The server uses this ID until the user pauses or deletes the routine. The server records this ID with the Pi Durable submission ID. A helper report or an answer from another agent uses the installation of the original request, not the latest message. The server waits for the answer in the background. It resumes pending waits after a restart.
 2. When the submission succeeds, the server looks up only that installation. It skips delivery if there is no subscription. It does not send alerts for failed or cancelled submissions. It marks the submission before sending. If one answer covers several messages, each sending installation gets at most one alert for that answer.
-3. If a preview key is available, the server reads the exact answer for that submission. It encrypts a JSON object with `title` and `body` using AES-256-GCM. The title limit is 72 UTF-16 code units. The body limit is 240. The server uses a fresh 12-byte nonce and the UTF-8 conversation ID as authenticated data. The `preview` field is the Base64 encoding of the nonce, ciphertext, and 16-byte authentication tag in that order.
+3. If a preview key is available, the server reads the exact answer for that submission. It encrypts a JSON object with `title`, `body`, and the optional `tint` using AES-256-GCM. The `tint` is the color of the agent. The title limit is 72 UTF-16 code units. The body limit is 240. The server uses a fresh 12-byte nonce and the UTF-8 conversation ID as authenticated data. The `preview` field is the Base64 encoding of the nonce, ciphertext, and 16-byte authentication tag in that order.
 4. The server sends the handle as the bearer token to the relay's `POST /v1/notifications` endpoint. The body contains `conversationId` and the optional `preview`. The relay decrypts only the handle. It sends a generic alert and the conversation ID to APNs. If a preview is present, it includes the encrypted preview and sets `mutable-content` to `1`.
-5. iOS can run the extension without opening Clef. The extension checks and decrypts the preview locally. It makes no network request. If the preview is absent or cannot be verified, the alert says `Reply ready`. iOS controls when the text is visible. Clef suppresses the foreground alert for the selected chat.
+5. iOS can run the extension without opening Clef. The extension checks and decrypts the preview locally. It makes no network request. It draws the initial of the agent on its color, as in the agent list. It gives iOS the agent name, picture, and conversation ID as an incoming message, but not the text. iOS then shows the picture in the alert with the app icon as a badge. If the preview is absent or cannot be verified, the alert says `Reply ready`. iOS controls when the text is visible. Clef suppresses the foreground alert for the selected chat.
 6. When the user taps the alert, the connected app uses the conversation ID to open the chat and fetch it from the server.
 
 ### Relay boundaries
