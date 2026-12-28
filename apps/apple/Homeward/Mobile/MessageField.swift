@@ -1,5 +1,6 @@
 #if os(iOS)
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct MessageField: UIViewRepresentable {
     let draft: MessageDraft
@@ -142,6 +143,32 @@ struct MessageField: UIViewRepresentable {
 
         @objc private func insertLine() {
             super.insertText("\n")
+        }
+
+        override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+            if action == #selector(paste(_:)),
+               UIPasteboard.general.types(forItemSet: nil)?.contains(where: { UTType.picture(in: $0) != nil }) == true {
+                return true
+            }
+            return super.canPerformAction(action, withSender: sender)
+        }
+
+        override func paste(_ sender: Any?) {
+            let pictures = UIPasteboard.general.itemProviders.filter {
+                UTType.picture(in: $0.registeredTypeIdentifiers) != nil
+            }
+            guard !pictures.isEmpty, let attachments = field?.draft.attachments else {
+                super.paste(sender)
+                return
+            }
+
+            attachments.add(count: pictures.count) { index in
+                try await withCheckedThrowingContinuation { continuation in
+                    _ = pictures[index].loadTransferable(type: SelectedPhoto.self) { photo in
+                        continuation.resume(with: photo.map(\.attachment))
+                    }
+                }
+            }
         }
 
         override func insertText(_ text: String) {

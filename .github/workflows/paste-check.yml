@@ -1,0 +1,49 @@
+name: Paste check
+on:
+  push:
+    branches: [claude/project-thread-wg8k84]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo xcode-select --switch "$(ls -d /Applications/Xcode_27.3*.app | sort | tail -1)"
+      - run: npm install --global bun@1.5.0
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun tests/apps/apple/paste.ts mac
+      - name: Same checks with the released editor
+        if: always()
+        continue-on-error: true
+        run: |
+          git fetch --depth 1 origin main
+          git checkout FETCH_HEAD -- apps/apple/Homeward/Mac/MessageEditor.swift
+          bun tests/apps/apple/paste.ts mac
+  phone:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iPhone-17, iPad]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo xcode-select --switch "$(ls -d /Applications/Xcode_27.3*.app | sort | tail -1)"
+      - run: npm install --global bun@1.5.0
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: brew install cameroncooke/axe/axe
+      - run: |
+          type="$(xcrun simctl list devicetypes | grep -oE "com.apple.CoreSimulator.SimDeviceType.${{ matrix.device }}[A-Za-z0-9-]*" | grep -E 'iPhone-17$|iPad-Pro' | tail -1)"
+          mkdir -p "$RUNNER_TEMP/shots" && SCREENSHOTS="$RUNNER_TEMP/shots" bun tests/apps/apple/paste.ts "$type"
+      - if: always()
+        run: |
+          cd "$RUNNER_TEMP/shots" && for f in *.png; do
+            sips -s format jpeg -s formatOptions 50 -Z 900 "$f" --out "${f%.png}.jpg" >/dev/null
+            echo "SHOT ${f%.png} $(base64 -i "${f%.png}.jpg" | tr -d '\n')"
+          done

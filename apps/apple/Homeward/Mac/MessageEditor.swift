@@ -190,11 +190,26 @@ struct MessageField: NSViewRepresentable {
         }
 
         override var readablePasteboardTypes: [NSPasteboard.PasteboardType] {
-            [.fileURL] + super.readablePasteboardTypes + [.png, .tiff]
+            [.fileURL] + super.readablePasteboardTypes + NSImage.imageTypes.map { NSPasteboard.PasteboardType($0) }
+        }
+
+        override func paste(_ sender: Any?) {
+            let pasteboard = NSPasteboard.general
+            let pictures = (pasteboard.pasteboardItems ?? []).compactMap { item in
+                UTType.picture(in: item.types.map(\.rawValue)).flatMap { item.data(forType: .init($0)) }
+            }
+            guard pasteboard.availableType(from: [.fileURL]) == nil, !pictures.isEmpty,
+                  let attachments = field?.draft.attachments else {
+                super.paste(sender)
+                return
+            }
+
+            attachments.add(count: pictures.count) { try await AttachmentProcessor.shared.photo(pictures[$0]) }
         }
 
         override func readSelection(from pasteboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
-            guard [.fileURL, .png, .tiff].contains(type), let attachments = field?.draft.attachments else {
+            guard type == .fileURL || UTType(type.rawValue)?.conforms(to: .image) == true,
+                  let attachments = field?.draft.attachments else {
                 return super.readSelection(from: pasteboard, type: type)
             }
 
