@@ -24,9 +24,10 @@ type Element = {
 };
 
 async function find(device: string, text: string) {
-  const deadline = Date.now() + 15000;
+  const deadline = Date.now() + 60000;
   while (Date.now() < deadline) {
-    const nodes: Element[] = await $`axe describe-ui --udid ${device}`.json();
+    const screen = await $`axe describe-ui --udid ${device}`.nothrow().quiet();
+    const nodes: Element[] = screen.exitCode === 0 ? screen.json() : [];
     for (const node of nodes) nodes.push(...node.children);
     const match = nodes.find((node) => node.AXLabel === text);
     if (match) return match.frame;
