@@ -100,7 +100,7 @@ private struct OpeningPill: Shape {
 
 struct BubbleDestination: ViewModifier {
     let message: Snapshot.Message
-    let tint: ChatTint
+    let tint: AgentColor
     let origin: CGRect?
 
     func body(content: Content) -> some View {
@@ -116,7 +116,7 @@ struct BubbleDestination: ViewModifier {
 private struct SentBubble: Identifiable {
     let id: String
     let text: AttributedString
-    let tint: ChatTint
+    let tint: AgentColor
     let origin: CGRect
     let destination: Anchor<CGRect>
 }
@@ -156,7 +156,7 @@ struct BubbleFlights: ViewModifier {
 }
 
 private struct Flight: ViewModifier, Animatable {
-    let tint: ChatTint
+    let tint: AgentColor
     let origin: CGRect
     let frame: CGRect
     @Environment(\.layoutDirection) var direction
@@ -177,9 +177,9 @@ private struct Flight: ViewModifier, Animatable {
         let height = startHeight + (frame.height - startHeight) * travel
 
         content
-            .foregroundStyle(progress < 0.22 ? Color.primary : tint.foreground)
+            .foregroundStyle(progress < 0.22 ? Color.ink : tint.foreground)
             .frame(height: height, alignment: .bottom)
-            .background(tint.color.opacity(min(1, progress * 3.5)))
+            .background(tint.bubble.opacity(min(1, progress * 3.5)))
             .clipShape(RoundedRectangle(cornerRadius: bubbleRadius, style: .continuous))
             .position(x: x + frame.width / 2, y: bottom - height / 2)
     }

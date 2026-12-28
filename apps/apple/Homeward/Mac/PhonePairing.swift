@@ -83,11 +83,11 @@ struct PhonePairing: View {
             if case .code = step {
                 Button("Stop Sharing") { stopping = true }.disabled(stopping)
                 Spacer()
-                Button("Done") { dismiss() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                Button("Done") { dismiss() }.prominentButton().keyboardShortcut(.defaultAction)
             } else {
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Spacer()
-                forward.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                forward.prominentButton().keyboardShortcut(.defaultAction)
             }
         }
     }

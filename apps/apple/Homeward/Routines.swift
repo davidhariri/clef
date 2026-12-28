@@ -132,7 +132,7 @@ struct Routines: View {
     @State private var failed = false
 
     var body: some View {
-        Form {
+        SettingsForm {
             if let items {
                 Section {
                     ForEach(items) { item in
@@ -252,7 +252,7 @@ struct RoutineDetails: View {
     @State private var failure: String?
 
     var body: some View {
-        Form {
+        SettingsForm {
             if let routine {
                 details(routine)
             } else if let loadError {

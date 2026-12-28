@@ -13,7 +13,7 @@ struct NewRoutine: View {
     @State private var failure: String?
 
     var body: some View {
-        Form {
+        SettingsForm {
             Section {
                 TextField("Name (optional)", text: $name)
                     .privacySensitive()

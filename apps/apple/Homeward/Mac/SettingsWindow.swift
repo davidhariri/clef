@@ -7,7 +7,7 @@ struct SettingsWindow: View {
     var body: some View {
         TabView {
             Tab("Server", systemImage: "network") {
-                Form {
+                SettingsForm {
                     if let connection = server.connection {
                         ServerSettings(server: server, connection: connection)
                         if !server.readOnly { WebSettings(connection: connection) }
@@ -26,10 +26,10 @@ struct SettingsWindow: View {
                 connected { SecretSettings(connection: $0) }
             }
             Tab("Alerts", systemImage: "bell.badge") {
-                Form { NotificationSettings() }
+                SettingsForm { NotificationSettings() }
             }
             Tab("Advanced", systemImage: "gearshape.2") {
-                Form {
+                SettingsForm {
                     NerdModeSetting()
                     if let updater = Updates.updater { UpdateSettings(updater: updater) }
                 }

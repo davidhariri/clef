@@ -71,7 +71,7 @@ private struct ChoiceButtonStyle: ButtonStyle {
         configuration.label
             .opacity(enabled ? 1 : 0.5)
             .background(
-                Color(.tertiarySystemFill).opacity(configuration.isPressed ? 1 : 0),
+                Color.incomingBubble.opacity(configuration.isPressed ? 1 : 0),
                 in: RoundedRectangle(cornerRadius: 14, style: .continuous)
             )
     }
@@ -159,7 +159,7 @@ private struct ReplyPictureFrame: ViewModifier {
     let shape: CGFloat
 
     func body(content: Content) -> some View {
-        Color(.tertiarySystemFill)
+        Color.incomingBubble
             .aspectRatio(shape, contentMode: .fit)
             .frame(maxWidth: .infinity)
             .fixedSize(horizontal: false, vertical: true)

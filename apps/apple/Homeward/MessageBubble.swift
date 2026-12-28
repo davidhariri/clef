@@ -3,7 +3,7 @@ import SwiftUI
 struct MessageBubble: View {
     let message: Snapshot.Message
     let agentName: String
-    let tint: ChatTint
+    let tint: AgentColor
     let draft: MessageDraft
     let api: ChatAPI?
     let highlighted: Bool
@@ -45,7 +45,7 @@ struct MessageBubble: View {
 struct MessageBody: View {
     let message: Snapshot.Message
     let agentName: String
-    let tint: ChatTint
+    let tint: AgentColor
     let draft: MessageDraft
     let api: ChatAPI?
     let origin: CGRect?
@@ -81,7 +81,7 @@ struct MessageBody: View {
         let links = outgoing || message.state != "complete" || showLinks == nil ? nil : MessageLinks(entry: message.id, text: content)
         let text = VStack(alignment: .leading, spacing: 4) {
             if !message.text.isEmpty {
-                Text(content).tint(.primary)
+                Text(content).tint(Color.ink)
             }
 
             if message.state == "error" {
@@ -101,7 +101,7 @@ struct MessageBody: View {
             } else {
                 text
                     .foregroundStyle(outgoing ? tint.foreground : .primary)
-                    .background(outgoing ? tint.color : .incomingBubble, in: RoundedRectangle(cornerRadius: bubbleRadius, style: .continuous))
+                    .background(outgoing ? tint.bubble : .incomingBubble, in: RoundedRectangle(cornerRadius: bubbleRadius, style: .continuous))
             }
         }
         .modifier(BubbleDestination(message: message, tint: tint, origin: origin))

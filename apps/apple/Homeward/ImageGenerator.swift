@@ -45,7 +45,7 @@ struct ImageGenerator: View {
     }
 
     private var editor: some View {
-        Form {
+        SettingsForm {
             Section {
                 TextField("Describe an image", text: $prompt, axis: .vertical)
                     .lineLimit(4...8)

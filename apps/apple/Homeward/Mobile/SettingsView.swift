@@ -7,7 +7,7 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            SettingsForm {
                 if let connection = server.connection { details(connection) }
                 if let connection = server.connection, !server.paused {
                     Section {

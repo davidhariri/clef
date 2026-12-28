@@ -19,7 +19,7 @@ struct ProviderSettings: View {
     @State private var unsupported = false
 
     var body: some View {
-        Form {
+        SettingsForm {
             Section {
                 if let provider {
                     controls(provider)

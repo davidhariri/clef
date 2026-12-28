@@ -34,6 +34,7 @@ struct AgentList: View {
     @Binding var selection: String?
     let open: String?
     let lastMessageID: String?
+    let compact: Bool
     let created: (Conversation) -> Void
     @Environment(\.scenePhase) private var phase
     @State private var error: String?
@@ -43,6 +44,8 @@ struct AgentList: View {
             row(agent)
         }
         .listStyle(.sidebar)
+        .scrollContentBackground(.hidden)
+        .background(compact ? Color.surface : Color.sidebar)
         .disabled(server.saving)
         .overlay {
             if server.agents.isEmpty && server.loading { ProgressView("Loading agents") }
@@ -118,9 +121,9 @@ struct AgentList: View {
 
     private var avatarSize: CGFloat {
         #if os(macOS)
-        34
-        #else
         42
+        #else
+        58
         #endif
     }
 
@@ -170,6 +173,9 @@ struct AgentList: View {
         }
         .frame(minHeight: targetSize)
         .padding(.vertical, rowPadding)
+        #if os(iOS)
+        .modifier(SidebarSelection(selected: selection == agent.id, compact: compact))
+        #endif
         .accessibilityElement(children: .combine)
         .contextMenu {
             renameButton(agent)
@@ -177,7 +183,7 @@ struct AgentList: View {
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             deleteButton(agent).tint(.red)
-            renameButton(agent).tint(.blue)
+            renameButton(agent).tint(Color.accentColor)
         }
     }
 
@@ -218,6 +224,23 @@ struct AgentList: View {
     }
 }
 
+#if os(iOS)
+private struct SidebarSelection: ViewModifier {
+    let selected: Bool
+    let compact: Bool
+
+    func body(content: Content) -> some View {
+        if compact {
+            content
+        } else {
+            content.listRowBackground(
+                RoundedRectangle(cornerRadius: 24, style: .continuous).fill(selected ? Color.selectedRow : .clear)
+            )
+        }
+    }
+}
+#endif
+
 private struct UnreadCount: View {
     let count: Int
 
@@ -225,10 +248,10 @@ private struct UnreadCount: View {
         Text(verbatim: count > 99 ? "99+" : "\(count)")
             .font(.caption.weight(.semibold))
             .monospacedDigit()
-            .foregroundStyle(.white)
+            .foregroundStyle(Color.badgeText)
             .padding(.horizontal, 6)
             .frame(minWidth: 20, minHeight: 20)
-            .background(.blue, in: Capsule())
+            .background(Color.badge, in: Capsule())
             .fixedSize()
             .accessibilityLabel("\(count) unread")
     }

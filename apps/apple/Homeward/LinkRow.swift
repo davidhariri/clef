@@ -48,7 +48,7 @@ struct LinkSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            SettingsForm {
                 ForEach(links.pages) { page in
                     Button { openURL(page.url) } label: { row(page) }
                         .buttonStyle(.plain)

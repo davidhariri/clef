@@ -65,8 +65,9 @@ private struct MainView: View {
         #endif
         .sheet(isPresented: $showingConnections) { ConnectionsSheet(server: server, connection: connection) }
         .sheet(item: $editor.configuring) { agent in
-            AgentSettingsView(api: ChatAPI(connection: connection, id: agent.id), agentName: agent.name) { tint in
-                server.update(agent.id, tint: tint)
+            AgentSettingsView(api: ChatAPI(connection: connection, id: agent.id), agentName: agent.name) { settings in
+                server.update(agent.id, tint: settings.tint, shape: settings.shape)
+            } finished: {
                 editor.configuring = nil
             }
         }
@@ -117,7 +118,7 @@ private struct MainView: View {
     private var columnsView: some View {
         NavigationSplitView(columnVisibility: $columns, preferredCompactColumn: $compactColumn) {
             AgentList(server: server, editor: editor, selection: selection, open: chat.agentID,
-                      lastMessageID: chat.lastMessageID, created: open)
+                      lastMessageID: chat.lastMessageID, compact: compact, created: open)
                 #if os(macOS)
                 .navigationSplitViewColumnWidth(min: 200, ideal: 260, max: 400)
                 #else
@@ -173,7 +174,7 @@ private struct MainView: View {
             Text(server.error?.errorDescription ?? connection.server.absoluteString)
         } actions: {
             Button(server.reconnecting ? "Reconnecting…" : "Reconnect", action: server.reconnect)
-                .buttonStyle(.borderedProminent)
+                .prominentButton()
                 .disabled(server.reconnecting)
         }
     }

@@ -174,7 +174,7 @@ struct MessageComposer: View {
     let api: ChatAPI?
     let waiting: Bool
     let agents: [Conversation]
-    let tint: ChatTint
+    let tint: AgentColor
     @Binding var motion: ComposerMotion
     @ScaledMetric(relativeTo: .body) private var suggestionHeight = 32
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -334,13 +334,13 @@ private struct ComposerSurface: ViewModifier {
 
 struct ComposerIcon: View {
     let name: String
-    var tint: ChatTint?
+    var tint: AgentColor?
 
     var body: some View {
         Image(systemName: name)
             .font(.system(size: composerSymbol, weight: .semibold))
             .frame(width: composerButton, height: composerButton)
-            .background(tint?.color ?? Color(.tertiarySystemFill), in: Circle())
+            .background(tint?.bubble ?? Color.incomingBubble, in: Circle())
             .frame(width: targetSize, height: targetSize)
             .contentShape(Circle())
     }

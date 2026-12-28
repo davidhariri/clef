@@ -180,7 +180,7 @@ private struct PhotoPreview: View {
         Image(systemName: icon)
             .font(.system(size: 18, weight: .medium))
             .frame(width: 44, height: 44)
-            .modifier(GlassCircle(tint: nil, interactive: true))
+            .modifier(GlassCircle())
             .contentShape(Circle())
             .accessibilityLabel(Text(label))
     }

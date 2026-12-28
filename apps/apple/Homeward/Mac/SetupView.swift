@@ -53,7 +53,7 @@ struct SetupView: View {
             if let cancel { Button("Cancel", action: cancel).keyboardShortcut(.cancelAction) }
             Spacer()
             Button("Continue", action: next)
-                .buttonStyle(.borderedProminent)
+                .prominentButton()
                 .keyboardShortcut(.defaultAction)
         }
     }
@@ -84,7 +84,7 @@ struct SetupView: View {
                 Button("Cancel", action: cancelSignIn)
             } else {
                 Button(model == .chatGPT ? "Sign In with ChatGPT" : "Continue") { working = true }
-                    .buttonStyle(.borderedProminent)
+                    .prominentButton()
                     .keyboardShortcut(.defaultAction)
             }
         }

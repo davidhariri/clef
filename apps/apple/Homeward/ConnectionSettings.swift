@@ -11,7 +11,7 @@ struct ConnectionSettings: View {
     #endif
 
     var body: some View {
-        Form {
+        SettingsForm {
             if let services = server.connections {
                 if !services.isEmpty { list(services) }
                 addConnection(first: services.isEmpty)
@@ -150,7 +150,7 @@ private struct ConnectionDetails: View {
     var body: some View {
         let current = server.connections?.first { $0.id == service.id } ?? service
 
-        Form {
+        SettingsForm {
             Section {
                 LabeledContent("Name") {
                     TextField("Name", text: $name)
@@ -264,7 +264,7 @@ private struct NewConnection: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            SettingsForm {
                 Section {
                     TextField("Name", text: $name)
                         .focused($focus, equals: .name)

@@ -47,7 +47,7 @@ struct SecretEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            SettingsForm {
                 if secret != nil || requested != nil {
                     Section {
                         LabeledContent("Collection", value: secret?.collection ?? requested?.labels.collection ?? "")

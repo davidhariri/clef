@@ -16,7 +16,7 @@ struct SecretSettings: View {
         let groups = Dictionary(grouping: secrets ?? [], by: \.collection)
         let collections = groups.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
 
-        Form {
+        SettingsForm {
             if secrets != nil {
                 addSecret
                 ForEach(collections, id: \.self) { collection in

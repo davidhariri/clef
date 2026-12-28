@@ -5,6 +5,7 @@ type Preview = {
   title: string;
   body: string;
   tint?: number | null | undefined;
+  shape?: string | undefined;
   badge?: number;
 };
 
@@ -36,6 +37,7 @@ export function encryptedPreview(reply: Preview, conversation: ConversationId, k
       title: excerpt(reply.title, 72),
       body: excerpt(reply.body, 240),
       tint: reply.tint ?? undefined,
+      shape: reply.shape,
       badge: reply.badge,
     });
     const nonce = randomBytes(12);

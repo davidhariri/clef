@@ -11,6 +11,7 @@ struct ChatView: View {
     var body: some View {
         layout
             .modifier(BubbleFlights())
+            .background(Color.surface)
             .navigationTitle(chat.agentName)
             .toolbarTitleDisplayMode(.inline)
             .toolbar { toolbar }
@@ -53,7 +54,7 @@ struct ChatView: View {
 
     private var agentTitle: some View {
         HStack(spacing: 8) {
-            if let agent = chat.agent { AgentAvatar(agent: agent, size: 26) }
+            if let agent = chat.agent { AgentAvatar(agent: agent, size: 32) }
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(verbatim: chat.agentName).font(.headline).lineLimit(1)
@@ -108,7 +109,7 @@ struct ChatView: View {
         Button { openAgentSettings() } label: {
             VStack(spacing: 0) {
                 HStack(spacing: 6) {
-                    if let agent = chat.agent { AgentAvatar(agent: agent, size: 24) }
+                    if let agent = chat.agent { AgentAvatar(agent: agent, size: 32) }
                     HStack(alignment: .firstTextBaseline, spacing: 3) {
                         Text(verbatim: chat.agentName)
                             .font(.headline)

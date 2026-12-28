@@ -34,7 +34,7 @@ final class NotificationService: UNNotificationServiceExtension {
     ) throws -> UNNotificationContent {
         let sender = INPerson(
             personHandle: INPersonHandle(value: id, type: .unknown), nameComponents: nil,
-            displayName: reply.title, image: AgentPicture.image(name: reply.title, tint: reply.tint ?? .standard),
+            displayName: reply.title, image: AgentPicture.image(shape: reply.shape ?? .home, color: reply.tint ?? .teal),
             contactIdentifier: nil, customIdentifier: id
         )
         let intent = INSendMessageIntent(

@@ -24,7 +24,7 @@ import {
   manageConnectionsName,
 } from "../connections/index.ts";
 import { type Attachment, fileList } from "./attachments.ts";
-import type { Chat } from "./catalog.ts";
+import { type AgentShape, type Chat, defaultShape } from "./catalog.ts";
 import { mentionedAgents } from "./mentions.ts";
 import type { HelperProgress, MessageState } from "./message-state.ts";
 import { modelTiming } from "./model-timing.ts";
@@ -156,6 +156,7 @@ export type ConversationSnapshot = {
   waiting?: AgentReference[];
   title: string;
   tint: number | null;
+  shape: AgentShape;
   status: "idle" | "responding";
 };
 
@@ -203,6 +204,7 @@ export function createSnapshot(
     id: String(view.conversation.id),
     title: chat.title,
     tint: chat.tint ?? null,
+    shape: chat.shape ?? defaultShape,
     messages,
     ...(details.helpers && {
       helpers: details.helpers,

@@ -8,7 +8,7 @@ struct MessageCard: ViewModifier {
             .background(Color.card, in: shape)
             .clipShape(shape)
             .overlay {
-                shape.strokeBorder(.separator.opacity(0.8)).allowsHitTesting(false)
+                shape.strokeBorder(Color.line).allowsHitTesting(false)
             }
     }
 }
@@ -24,7 +24,7 @@ struct MessageCardTile: View {
             .minimumScaleFactor(0.5)
             .foregroundStyle(.secondary)
             .frame(width: size, height: size)
-            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: size * 0.29, style: .continuous))
+            .background(Color.incomingBubble, in: RoundedRectangle(cornerRadius: size * 0.29, style: .continuous))
             .accessibilityHidden(true)
     }
 }
@@ -113,7 +113,7 @@ struct MessageActionCard<Icon: View>: View {
                 .foregroundStyle(Color.surface)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 7)
-                .background(Color.primary, in: Capsule())
+                .background(Color.ink, in: Capsule())
                 .opacity(finished ? 0 : 1)
         }
         .opacity(checking ? 0 : 1)
@@ -123,6 +123,6 @@ struct MessageActionCard<Icon: View>: View {
 struct MessageCardButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .background(Color(.tertiarySystemFill).opacity(configuration.isPressed ? 1 : 0))
+            .background(Color.incomingBubble.opacity(configuration.isPressed ? 1 : 0))
     }
 }

@@ -13,7 +13,7 @@ struct UnreachableView: View {
             Text(failure ?? detail)
         } actions: {
             Button(action) { working = true }
-                .buttonStyle(.borderedProminent)
+                .prominentButton()
                 .disabled(working)
         }
         .task(id: working) {

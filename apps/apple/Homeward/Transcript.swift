@@ -200,7 +200,7 @@ private struct TranscriptLift: ViewModifier {
                         Image(systemName: "arrow.down")
                             .font(.system(size: 15, weight: .semibold))
                             .frame(width: 34, height: 34)
-                            .modifier(GlassCircle(tint: nil, interactive: true))
+                            .modifier(GlassCircle())
                             .frame(width: targetSize, height: targetSize)
                             .contentShape(Circle())
                     }

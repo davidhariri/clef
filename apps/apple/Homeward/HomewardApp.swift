@@ -28,12 +28,15 @@ struct HomewardApp: App {
         if LocalServer.manages(server.connection) {
             Task { _ = try? await LocalServer.start() }
         }
+        #else
+        NavigationTitles.style()
         #endif
     }
 
     var body: some Scene {
         WindowGroup(id: RootView.window) {
             RootView(server: server)
+                .homewardStyle()
                 #if os(macOS)
                 .buttonBorderShape(.capsule)
                 #endif
@@ -47,7 +50,7 @@ struct HomewardApp: App {
             }
 
         #if os(macOS)
-        Settings { SettingsWindow(server: server).buttonBorderShape(.capsule) }
+        Settings { SettingsWindow(server: server).homewardStyle().buttonBorderShape(.capsule) }
         #endif
     }
 }

@@ -3,7 +3,8 @@ import SwiftUI
 struct AgentSettingsView: View {
     let api: ChatAPI
     let agentName: String
-    let onSave: (ChatTint?) -> Void
+    let lookChanged: (AgentSettings) -> Void
+    let finished: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var saved: AgentSettings?
     @State private var draft: AgentSettings?
@@ -12,10 +13,11 @@ struct AgentSettingsView: View {
     @State private var saveError: String?
     @State private var confirmSharing = false
     @State private var showingImageGenerator = false
+    @State private var pickingLook = false
 
     var body: some View {
         NavigationStack {
-            Form {
+            SettingsForm {
                 Section {
                     NavigationLink("Custom instructions") {
                         CustomInstructions(api: api, agentName: agentName)
@@ -23,12 +25,7 @@ struct AgentSettingsView: View {
                     NavigationLink("Routines") {
                         Routines(api: api, agentName: agentName)
                     }
-                    if let draft = Binding($draft) {
-                        ColorPicker("Tint color", selection: color(draft), supportsOpacity: false)
-                        if draft.wrappedValue.tint != nil {
-                            Button("Use default color") { draft.wrappedValue.tint = nil }
-                        }
-                    }
+                    if let saved { lookButton(saved) }
                 }
 
                 if let saved, let draft = Binding($draft) {
@@ -83,13 +80,28 @@ struct AgentSettingsView: View {
         .interactiveDismissDisabled(saving || draft != saved)
     }
 
-    private func color(_ draft: Binding<AgentSettings>) -> Binding<Color> {
-        Binding {
-            (draft.wrappedValue.tint ?? .standard).color
-        } set: { color in
-            var tint = draft.wrappedValue.tint ?? .standard
-            tint.color = color
-            draft.wrappedValue.tint = tint
+    private func lookButton(_ saved: AgentSettings) -> some View {
+        Button { pickingLook = true } label: {
+            HStack {
+                Text("Look").foregroundStyle(Color.ink)
+                Spacer()
+                AgentIcon(look: saved.look, size: 36)
+                Image(systemName: "chevron.forward")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Look")
+        .accessibilityValue("\(saved.look.color.label) \(saved.look.shape.label)")
+        .sheet(isPresented: $pickingLook) {
+            LookPicker(look: saved.look, choosesShape: saved.shape != nil) { look in
+                let settings = try await api.settings(change: saved.change(to: look))
+                self.saved?.copyLook(from: settings)
+                draft?.copyLook(from: settings)
+                lookChanged(settings)
+            }
         }
     }
 
@@ -195,7 +207,8 @@ struct AgentSettingsView: View {
             let settings = try await api.settings(change: draft.changes(from: saved))
             guard !Task.isCancelled else { return }
 
-            onSave(settings.tint)
+            lookChanged(settings)
+            finished()
         } catch {
             saveError = (error as? ChatError ?? .unavailable).localizedDescription
         }

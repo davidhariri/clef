@@ -232,6 +232,7 @@ export async function openConversations(options: ConversationOptions): Promise<C
             title: chat.title,
             body,
             tint: chat.tint,
+            shape: chat.shape,
             badge: await catalog.totalUnread(),
           };
     },
@@ -640,7 +641,11 @@ function subscribe(
     const next = catalog.find(id);
     if (!next) {
       onRemoved();
-    } else if (current.title !== next.title || current.tint !== next.tint) {
+    } else if (
+      current.title !== next.title ||
+      current.tint !== next.tint ||
+      current.shape !== next.shape
+    ) {
       current = next;
       await listener(createSnapshot(state.value, current, nerd, details()));
     }

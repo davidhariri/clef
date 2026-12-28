@@ -19,7 +19,7 @@ struct AgentExchangeBubble: ViewModifier {
             .foregroundStyle(.primary)
             .background {
                 RoundedRectangle(cornerRadius: bubbleRadius, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.45), lineWidth: 1)
+                    .strokeBorder(Color.ink.opacity(0.45), lineWidth: 1)
             }
     }
 }
@@ -32,8 +32,8 @@ struct ContactedAgent: View {
     var body: some View {
         Button { if let agent { open(agent) } } label: {
             HStack(spacing: 6) {
-                AgentAvatar(agent: agent ?? Conversation(reference), size: 20)
-                Text("Messaged \(reference.text(number: .caption2).fontWeight(.semibold).foregroundStyle(Color.primary))")
+                AgentAvatar(agent: agent ?? Conversation(reference), size: 24)
+                Text("Messaged \(reference.text(number: .caption2).fontWeight(.semibold).foregroundStyle(Color.ink))")
                     .lineLimit(2)
                 if agent != nil {
                     Image(systemName: "chevron.forward").font(.caption2.weight(.semibold))
@@ -63,8 +63,8 @@ struct IncomingAgentMessage: View {
         VStack(alignment: .trailing, spacing: 0) {
             Button { if let agent { open(agent) } } label: {
                 HStack(spacing: 6) {
-                    AgentAvatar(agent: agent ?? Conversation(reference), size: 20)
-                    Text("From \(reference.text(number: .caption2).fontWeight(.semibold).foregroundStyle(Color.primary))")
+                    AgentAvatar(agent: agent ?? Conversation(reference), size: 24)
+                    Text("From \(reference.text(number: .caption2).fontWeight(.semibold).foregroundStyle(Color.ink))")
                         .lineLimit(2)
                 }
                 .font(.footnote)
@@ -80,7 +80,7 @@ struct IncomingAgentMessage: View {
             .accessibilityHint(agent == nil ? "" : "Opens this agent’s chat")
 
             Text(AttributedString.reply(text))
-                .tint(.primary)
+                .tint(Color.ink)
                 .padding(bubblePadding)
                 .frame(minHeight: minimumReplyHeight)
                 .modifier(AgentExchangeBubble())

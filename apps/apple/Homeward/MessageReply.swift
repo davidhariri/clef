@@ -3,7 +3,7 @@ import SwiftUI
 struct ReplyFocus: View {
     let message: Snapshot.Message
     let agentName: String
-    let tint: ChatTint
+    let tint: AgentColor
     let draft: MessageDraft
     let api: ChatAPI?
     let cancel: () -> Void

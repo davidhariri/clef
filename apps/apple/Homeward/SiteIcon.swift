@@ -40,7 +40,8 @@ struct SiteIcon: View {
     private var tint: Color {
         let tints = [0x1D5C8A, 0xB4481A, 0x2D7D46, 0x6B4FA0, 0xA32E5F, 0x5B6470]
         let position = name.utf8.reduce(0) { ($0 &* 31 &+ Int($1)) & 0xFFFF }
-        return ChatTint(rawValue: tints[position % tints.count]).color
+        let tint = tints[position % tints.count]
+        return Color(light: tint, dark: tint)
     }
 }
 

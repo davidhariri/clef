@@ -111,7 +111,10 @@ struct ActivitySheet: View {
                                 }
                             }
                         }
+                        .listRowBackground(Color.card)
                     }
+                    .scrollContentBackground(.hidden)
+                    .background(Color.surface)
                     .navigationTitle("Activity")
                     .toolbarTitleDisplayMode(.inline)
                 }

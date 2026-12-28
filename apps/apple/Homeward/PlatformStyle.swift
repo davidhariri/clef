@@ -14,17 +14,11 @@ let composerTextInset: CGFloat = 6
 let composerRadius: CGFloat = 19
 let suggestionInset = EdgeInsets(top: 5, leading: 5, bottom: 0, trailing: 5)
 let suggestionPadding = EdgeInsets(top: 0, leading: 2, bottom: 0, trailing: 10)
-let suggestionAvatar: CGFloat = 24
+let suggestionAvatar: CGFloat = 28
 let suggestionSpacing: CGFloat = 6
 let reactionSize: CGFloat = 22
 let reactionSymbol: CGFloat = 12
 let reactionOffset = CGSize(width: 10, height: -12)
-
-extension Color {
-    static let surface = Color(nsColor: .windowBackgroundColor)
-    static let card = Color(nsColor: .controlBackgroundColor)
-    static let incomingBubble = Color(nsColor: .systemGray).mix(with: Color(nsColor: .windowBackgroundColor), by: 0.84)
-}
 #else
 let targetSize: CGFloat = 44
 let bubbleRadius: CGFloat = 20
@@ -39,20 +33,69 @@ let composerTextInset: CGFloat = 11
 let composerRadius: CGFloat = 25
 let suggestionInset = EdgeInsets(top: 4, leading: 12, bottom: 0, trailing: 3)
 let suggestionPadding = EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 14)
-let suggestionAvatar: CGFloat = 26
+let suggestionAvatar: CGFloat = 32
 let suggestionSpacing: CGFloat = 13
 let reactionSize: CGFloat = 30
 let reactionSymbol: CGFloat = 17
 let reactionOffset = CGSize(width: 16, height: -14)
-
-extension Color {
-    static let surface = Color(.systemBackground)
-    static let card = Color(.secondarySystemGroupedBackground)
-    static let incomingBubble = Color(.systemGray6)
-}
 #endif
 
+extension PlatformColor {
+    static let ink = adaptive(light: 0x0B2F3C, dark: 0xF3EFE7)
+}
+
+extension Color {
+    static let surface = Color(light: 0xF8F6F1, dark: 0x0A2631)
+    static let sidebar = Color(light: 0xEEEAE2, dark: 0x071D26)
+    static let selectedRow = Color(light: 0xDFD9CD, dark: 0x17414F)
+    static let card = Color(light: 0xFEFDFA, dark: 0x0E303D)
+    static let incomingBubble = Color(light: 0xE8E3D9, dark: 0x143A48)
+    static let line = Color(light: 0xD8D2C6, dark: 0x235160)
+    static let ink = Color(light: 0x0B2F3C, dark: 0xF3EFE7)
+    static let quiet = Color(light: 0x48606A, dark: 0xA6BBBC)
+    static let badge = Color(light: 0x00728B, dark: 0xFFD36B)
+    static let badgeText = Color(light: 0xFFFFFF, dark: 0x2F2002)
+}
+
+extension PlatformFont {
+    static func rounded(ofSize size: CGFloat, weight: Weight = .regular) -> PlatformFont {
+        systemFont(ofSize: size, weight: weight).rounded
+    }
+
+    var rounded: PlatformFont {
+        #if os(macOS)
+        fontDescriptor.withDesign(.rounded).flatMap { PlatformFont(descriptor: $0, size: 0) } ?? self
+        #else
+        fontDescriptor.withDesign(.rounded).map { PlatformFont(descriptor: $0, size: 0) } ?? self
+        #endif
+    }
+}
+
+struct SettingsForm<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        Form {
+            #if os(macOS)
+            content
+            #else
+            Group { content }.listRowBackground(Color.card)
+            #endif
+        }
+        .scrollContentBackground(.hidden)
+        .background(Color.surface)
+    }
+}
+
 extension View {
+    func homewardStyle() -> some View {
+        fontDesign(.rounded).foregroundStyle(Color.ink, Color.quiet)
+    }
+
+    func prominentButton() -> some View {
+        buttonStyle(.borderedProminent).tint(Color.ink).foregroundStyle(Color.surface)
+    }
+
     @ViewBuilder
     func sheetSize(height: CGFloat = 460) -> some View {
         #if os(macOS)
@@ -62,6 +105,22 @@ extension View {
         #endif
     }
 }
+
+#if os(iOS)
+enum NavigationTitles {
+    @MainActor static func style() {
+        let bar = UINavigationBar.appearance()
+        let title = PlatformFont.systemFont(ofSize: 17, weight: .semibold).rounded
+        let large = PlatformFont.systemFont(ofSize: 34, weight: .bold).rounded
+        bar.titleTextAttributes = [
+            .font: UIFontMetrics(forTextStyle: .headline).scaledFont(for: title), .foregroundColor: PlatformColor.ink
+        ]
+        bar.largeTitleTextAttributes = [
+            .font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: large), .foregroundColor: PlatformColor.ink
+        ]
+    }
+}
+#endif
 
 enum Clipboard {
     @MainActor static func copy(_ text: String) {

@@ -11,7 +11,7 @@ struct CustomInstructions: View {
     @State private var saveError: String?
 
     var body: some View {
-        Form {
+        SettingsForm {
             Section {
                 if saved != nil {
                     TextEditor(text: $draft)
