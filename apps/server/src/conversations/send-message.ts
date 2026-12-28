@@ -6,7 +6,12 @@ import {
   connectionOffer,
 } from "../connections/index.ts";
 import { type SecretStore, secretLabels } from "../secrets/index.ts";
-import type { FetchLinkPictures, FetchPicture, Picture } from "./pictures.ts";
+import {
+  earlierPicture,
+  type FetchLinkPictures,
+  type FetchPicture,
+  type Picture,
+} from "./pictures.ts";
 import type { DirectInput } from "./review-tools.ts";
 import {
   linksSchema,
@@ -38,9 +43,11 @@ export type SecretRequest = ReturnType<typeof secretLabels>;
 
 type Sent = Omit<Outgoing, "image" | "links"> & {
   picture?: Picture;
-  links?: (ReplyLink & {
-    picture?: Picture;
-  })[];
+  links?: SentLink[];
+};
+
+export type SentLink = ReplyLink & {
+  picture?: Picture;
 };
 
 type SavedDetails = Omit<Outgoing, "image"> & {
@@ -119,6 +126,21 @@ function endsTurn({ text, final, options, links, secret, connection }: Outgoing)
   return final ?? !!(!text || options || links || secret || connection);
 }
 
+function withPicture(link: ReplyLink, picture: Picture | null | undefined): SentLink {
+  return picture
+    ? {
+        ...link,
+        picture,
+      }
+    : link;
+}
+
+export function withEarlierPictures(links: ReplyLink[]) {
+  return links.map((link) =>
+    withPicture(link, link.imageUrl ? earlierPicture(link.imageUrl) : null),
+  );
+}
+
 export function sentMessage(message: Message | undefined): Sent | undefined {
   if (message?.role !== "toolResult" || message.toolName !== sendMessageName || message.isError)
     return;
@@ -139,15 +161,9 @@ export function sentMessage(message: Message | undefined): Sent | undefined {
   return {
     ...content,
     ...(links && {
-      links: links.map((link, index) => {
-        const linkPicture = linkPictures?.[index];
-        return linkPicture
-          ? {
-              ...link,
-              picture: linkPicture,
-            }
-          : link;
-      }),
+      links: linkPictures
+        ? links.map((link, index) => withPicture(link, linkPictures[index]))
+        : withEarlierPictures(links),
     }),
     ...(picture && {
       picture,

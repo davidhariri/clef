@@ -633,6 +633,58 @@ test("a card takes its picture from the agent or else from the page, and stays w
   }
 });
 
+test("a card from an earlier version still shows its photo", async () => {
+  const worker = offlineWorker();
+  try {
+    const row = await cards({
+      ...link,
+      imageUrl: `https://${host}/river.jpg`,
+    });
+    await server.close();
+    const store = new DatabaseSync(join(directory, "conversations.sqlite"));
+    const tables = store
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+      .all()
+      .map(({ name }) => String(name));
+    let changed = 0;
+    for (const table of tables)
+      for (const { name: column } of store.prepare(`PRAGMA table_info("${table}")`).all())
+        changed += Number(
+          store
+            .prepare(
+              `UPDATE "${table}" SET "${column}" = replace("${column}", ',"linkPictures":[null]', '') WHERE typeof("${column}") = 'text' AND "${column}" LIKE '%"linkPictures":[null]%'`,
+            )
+            .run().changes,
+        );
+    store.close();
+    expect(changed).toBeGreaterThan(0);
+
+    server = await start();
+    const saved = (await snapshot()).messages.at(-1);
+    expect(saved).toMatchObject({
+      rich: {
+        links: [
+          {
+            picture: {
+              type: "image/webp",
+              source: `https://${host}/river.jpg`,
+            },
+          },
+        ],
+      },
+    });
+    const path = `${chat}/messages/${row?.id}/pictures/0`;
+    expect((await read(path)).status).toBe(404);
+    expect(worker).not.toHaveBeenCalled();
+    await permission(true);
+    const result = await read(path);
+    expect(result.status).toBe(200);
+    expect(result.headers.get("content-type")).toBe("image/webp");
+  } finally {
+    worker.mockRestore();
+  }
+});
+
 test("turning off Internet access sends the cards without waiting for their pictures", async () => {
   const worker = offlineWorker();
   try {

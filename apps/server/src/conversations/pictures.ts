@@ -19,6 +19,16 @@ export type FetchLinkPictures = (
 
 export type FetchPicture = (agent: string, source: string, signal: AbortSignal) => Promise<Picture>;
 
+export function earlierPicture(source: string): Picture {
+  return {
+    id: "",
+    type: "image/webp",
+    width: 16,
+    height: 9,
+    source,
+  };
+}
+
 const storageLimit = 1024 * 1024 * 1024;
 
 export function openPictures(

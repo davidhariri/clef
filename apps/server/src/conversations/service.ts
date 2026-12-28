@@ -337,6 +337,40 @@ function createConversations(
     return chat.id;
   }
 
+  async function chatSnapshot(id: string, nerd: NerdMode) {
+    const conversation = await catalog.get(id);
+    if (!conversation) {
+      return undefined;
+    }
+
+    const { state, details, dispose } = await openTranscript(conversation, harness, storage);
+    try {
+      const chat = catalog.find(id);
+      return chat && createSnapshot(state.value, chat, nerd, details());
+    } finally {
+      dispose();
+    }
+  }
+
+  async function earlierPicture(id: string, entry: number, link: number) {
+    const chat = await chatSnapshot(id, false);
+    const row = chat?.messages.find((message) => message.id === String(entry));
+    const card = row?.role === "assistant" ? row.rich?.links?.[link] : undefined;
+    if (!card?.picture) return;
+
+    const [picture] = await pictures.saveForLinks(
+      id,
+      [
+        {
+          url: card.url,
+          imageUrl: card.picture.source,
+        },
+      ],
+      new AbortController().signal,
+    );
+    return picture ?? undefined;
+  }
+
   async function sendMessage(
     id: string,
     { text, utcOffsetMinutes, timeZone, installation, files, replyTo, selection }: MessageInput,
@@ -453,20 +487,7 @@ function createConversations(
         return chat && catalog.summary(chat);
       });
     },
-    async get(id, nerd) {
-      const conversation = await catalog.get(id);
-      if (!conversation) {
-        return undefined;
-      }
-
-      const { state, details, dispose } = await openTranscript(conversation, harness, storage);
-      try {
-        const chat = catalog.find(id);
-        return chat && createSnapshot(state.value, chat, nerd, details());
-      } finally {
-        dispose();
-      }
-    },
+    get: chatSnapshot,
     has: catalog.has,
     async list() {
       return Promise.all(catalog.chats().map(catalog.summary));
@@ -496,7 +517,9 @@ function createConversations(
 
       const record = await storage.entry(conversation.id, entry as EntryId, BACKGROUND_CONTEXT);
       const sent = sentMessage(record?.entry.model?.[0]);
-      const picture = link === undefined ? sent?.picture : sent?.links?.[link]?.picture;
+      const saved = link === undefined ? sent?.picture : sent?.links?.[link]?.picture;
+      const picture =
+        link === undefined || saved?.id ? saved : await earlierPicture(id, entry, link);
       const bytes = picture && catalog.has(id) && pictures.read(id, picture.id);
       return bytes
         ? {

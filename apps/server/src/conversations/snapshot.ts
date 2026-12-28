@@ -38,7 +38,13 @@ import { messageAgentName } from "./private-input.ts";
 import { agentReaction } from "./reactions.ts";
 import { type ReplyLink, richReply, savedReply } from "./rich-reply.ts";
 import { linkedRoutineId, linksRoutine } from "./routine-tools.ts";
-import { type SecretRequest, secretRequest, sendMessageName, sentMessage } from "./send-message.ts";
+import {
+  type SecretRequest,
+  secretRequest,
+  sendMessageName,
+  sentMessage,
+  withEarlierPictures,
+} from "./send-message.ts";
 
 const retiredRichReplyName = "rich_reply";
 const retiredSecretName = "request_secret";
@@ -324,6 +330,14 @@ function pictureInfo({ type, width, height, source }: Picture): PictureInfo {
   };
 }
 
+function earlierCards(details: unknown) {
+  const reply = savedReply(() => richReply(details));
+  return linkCards({
+    options: reply?.options,
+    links: reply?.links && withEarlierPictures(reply.links),
+  });
+}
+
 function linkCards(
   reply:
     | {
@@ -416,9 +430,7 @@ function appendResult(
     return;
   }
   if (message.toolName === retiredRichReplyName) {
-    stats.rich = message.isError
-      ? undefined
-      : linkCards(savedReply(() => richReply(message.details)));
+    stats.rich = message.isError ? undefined : earlierCards(message.details);
     return;
   }
   if (message.toolName === retiredSecretName) {
