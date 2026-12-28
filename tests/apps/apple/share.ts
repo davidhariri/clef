@@ -243,8 +243,9 @@ async function chat(device: string) {
 
 async function openShareSheet(device: string, page: string) {
   await $`xcrun simctl openurl ${device} ${page}`;
-  await find(device, /^Harbour walks$/);
-  if (!(await look(device, /^Share$/, 3))) await tap(device, /^(More|Page Menu|Menu)$/);
+  await find(device, /^refresh$/);
+  await tap(device, /^Page Menu$/);
+  await capture(device, "page-menu");
   await tap(device, /^Share/);
   await Bun.sleep(3000);
 }
