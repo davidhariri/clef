@@ -1,6 +1,6 @@
 {
-  "name": "clef",
-  "version": "0.1.0-alpha.79",
+  "name": "homeward",
+  "version": "0.1.0-alpha.80",
   "private": true,
   "type": "module",
   "workspaces": [

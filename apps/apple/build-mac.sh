@@ -13,7 +13,7 @@ key="$output/notary.p8"
 trap 'rm -f "$key"' EXIT
 cd "$(dirname "$0")/../.."
 
-xcodebuild archive -project apps/apple/Clef.xcodeproj -scheme Clef -configuration Release \
+xcodebuild archive -project apps/apple/Homeward.xcodeproj -scheme Homeward -configuration Release \
   -destination 'generic/platform=macOS' -archivePath "$output/Homeward.xcarchive" \
   -packageAuthorizationProvider netrc -quiet \
   CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="${SIGNING_IDENTITY:-Developer ID Application}" \

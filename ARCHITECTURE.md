@@ -27,7 +27,7 @@ flowchart LR
         cloud["Cloud models"]
     end
 
-    subgraph clefCloud["Homeward-operated service"]
+    subgraph homewardCloud["Homeward-operated service"]
         relay["Stateless push relay"]
     end
 
@@ -54,7 +54,7 @@ The push relay is not in the chat data path. If it is unavailable, chat still wo
 ## Monorepo
 
 ```text
-clef/
+homeward/
   apps/
     server/       TypeScript server and local configuration
     apple/        SwiftUI app for iPhone, iPad, and Mac
@@ -131,8 +131,8 @@ flowchart LR
     app["Homeward for Mac"] -->|"Registers"| launchd["macOS launchd"]
     launchd -->|"Starts and restarts"| server["Homeward server"]
     app <-->|"HTTP on 127.0.0.1"| server
-    server --> data["~/.config/clef"]
-    server --> logs["~/Library/Logs/Clef"]
+    server --> data["~/.config/homeward"]
+    server --> logs["~/Library/Logs/Homeward"]
 ```
 
 The app bundle contains the packed server and a pinned Bun runtime. The build signs the runtime. The included server needs a Mac with Apple silicon.
@@ -143,7 +143,7 @@ Quit closes only the app. The server continues to run. **Quit and Stop Agents** 
 
 The Mac app can connect an iPhone or iPad. When the user approves, it tells Tailscale to share the included server at a private HTTPS address. It uses the first free port from 8443 to 8460 and does not change other shared addresses. Then it shows a QR code with the address and the token. **Stop Sharing** removes only the address of the included server.
 
-The included server uses the data directory `~/.config/clef`. A server without the app uses the same directory. During setup, the app writes `CLEF_PORT` and `CLEF_MODEL` to `config.env`.
+The included server uses the data directory `~/.config/homeward`. A server without the app uses the same directory. During setup, the app writes `HOMEWARD_PORT` and `HOMEWARD_MODEL` to `config.env`.
 
 ### Mac app updates
 
@@ -166,7 +166,7 @@ A debug build, or a build without the public update key, does not check for upda
 
 ### Logs
 
-The server writes one line with a time for each start, stop, failed request, failed reply, and failed background task. It writes these lines to standard output and standard error. A line contains the error type or the HTTP status. It does not contain messages, keys, or the text of provider errors. Docker and systemd collect this output. The Mac app sends it to `~/Library/Logs/Clef/server.log`, and keeps one previous file.
+The server writes one line with a time for each start, stop, failed request, failed reply, and failed background task. It writes these lines to standard output and standard error. A line contains the error type or the HTTP status. It does not contain messages, keys, or the text of provider errors. Docker and systemd collect this output. The Mac app sends it to `~/Library/Logs/Homeward/server.log`, and keeps one previous file.
 
 The Apple app writes connection and server events to the Apple unified log. On a Mac, **Help → Save Logs** puts both logs in one text file.
 
@@ -241,7 +241,7 @@ The server accepts only a regular UTF-8 file with one link. The app can save at 
 
 SSE sends complete conversation snapshots. A snapshot or event request with `?nerd=1` includes completed tool calls, tool results, visible thinking blocks, and token counts. The input count includes tokens read from and written to the cache. The server adds a cache break event when the number of tokens read from the cache decreases between successful model calls with input counts. The app shows outgoing messages immediately. It sends them in order for each agent. The app keeps unconfirmed messages in memory across reconnects. It matches each message with its saved row by the UUID in the idempotency key. A retry uses the same key.
 
-A message can include a `replyTo` entry ID. The server checks that the message is visible in the same conversation. It adds a short quote as untrusted data. The app uses the ID to show the original message. A reaction request sets `reaction` to one emoji or to `null` to remove it. The server stores reactions and the last seen entry in a conversation document. After a short delay, the server also tells the agent about the last reaction in a private note. If the agent is busy, the note waits until the turn ends. A removed reaction sends no note. The note starts a turn, and the agent can treat a positive reaction as a yes. It is not a direct request, so the agent can send only one final message and cannot request a secret. If the agent answers with only one emoji, the app does not show it. The delay and the wait are in memory. A restart during this time drops the note, but not the reaction. The app can send `X-Clef-Installation` with a reaction to get an alert for the answer. A saved message has delivery state `delivered`. The state changes to `seen` when Homeward prepares the model request.
+A message can include a `replyTo` entry ID. The server checks that the message is visible in the same conversation. It adds a short quote as untrusted data. The app uses the ID to show the original message. A reaction request sets `reaction` to one emoji or to `null` to remove it. The server stores reactions and the last seen entry in a conversation document. After a short delay, the server also tells the agent about the last reaction in a private note. If the agent is busy, the note waits until the turn ends. A removed reaction sends no note. The note starts a turn, and the agent can treat a positive reaction as a yes. It is not a direct request, so the agent can send only one final message and cannot request a secret. If the agent answers with only one emoji, the app does not show it. The delay and the wait are in memory. A restart during this time drops the note, but not the reaction. The app can send `X-Homeward-Installation` with a reaction to get an alert for the answer. A saved message has delivery state `delivered`. The state changes to `seen` when Homeward prepares the model request.
 
 A message can include up to four `attachments`. Each item has a file `name`, a media `type`, and Base64 `data`. The message request limit is 6 MiB. Text can be empty if the message includes a file. The server accepts JPEG images up to 1 MiB each and 1,600 pixels on the longest side. It accepts up to 32 KiB of UTF-8 plain text in all files together. The app extracts text from PDFs before upload.
 
@@ -326,7 +326,7 @@ A Pi session document stores up to 16 routines per agent. The agent manages rout
 
 Each enabled routine has one background Pi Durable task. The task sleeps until the next run. The sleep continues after a restart. When the task wakes, it saves the next time and the current run in one commit. If the server was off, only one missed run starts. If an earlier run is not complete, the task does not start a new run. The server also examines sleeping tasks each minute, because a host that sleeps can delay a timer.
 
-A run is an input in the same conversation. The server submits it only when the conversation is idle and no user message waits. Thus a run never shares a turn with a user message. The run has its own entry kind, `clef.routine`. The app shows it as a label with the routine name, not as a user message. The model gets the job after all earlier messages, thus the run extends the cached prefix. The server keeps the last 20 results. **Stop All Work** stops a run but not the schedule.
+A run is an input in the same conversation. The server submits it only when the conversation is idle and no user message waits. Thus a run never shares a turn with a user message. The run has its own entry kind, `homeward.routine`. The app shows it as a label with the routine name, not as a user message. The model gets the job after all earlier messages, thus the run extends the cached prefix. The server keeps the last 20 results. **Stop All Work** stops a run but not the schedule.
 
 The server calculates each daily run in the saved time zone. The app sends the device time zone with each message. The server saves the latest zone for each agent and uses it when the agent starts a routine. It does not add the zone name to model requests. If the zone is not known, the routine stays off until the user enables it. For a missing clock time, the server moves the time forward by the clock change. For a repeated time, it uses the first occurrence.
 
@@ -387,7 +387,7 @@ On launch, a connected app with permission registers with its server again. This
 
 ### Delivery
 
-1. The app sends the installation ID in `X-Clef-Installation` with the message. For a routine, the server records a mark for all devices. The server records this ID with the Pi Durable submission ID. A helper report or an answer from another agent uses the installation of the original request, not the latest message. The server waits for the answer in the background. It resumes pending waits after a restart.
+1. The app sends the installation ID in `X-Homeward-Installation` with the message. For a routine, the server records a mark for all devices. The server records this ID with the Pi Durable submission ID. A helper report or an answer from another agent uses the installation of the original request, not the latest message. The server waits for the answer in the background. It resumes pending waits after a restart.
 2. When the submission succeeds, the server looks up only that installation, or all registered installations for a routine. It skips delivery if there is no subscription. It does not send alerts for failed or cancelled submissions. It marks the submission before sending. If one answer covers several messages, each sending installation gets at most one alert for that answer.
 3. If a preview key is available, the server reads the exact answer for that submission. It encrypts a JSON object with `title`, `body`, and the optional `tint` using AES-256-GCM. The `tint` is the color of the agent. The title limit is 72 UTF-16 code units. The body limit is 240. The server uses a fresh 12-byte nonce and the UTF-8 conversation ID as authenticated data. The `preview` field is the Base64 encoding of the nonce, ciphertext, and 16-byte authentication tag in that order.
 4. The server sends the handle as the bearer token to the relay's `POST /v1/notifications` endpoint. The body contains `conversationId` and the optional `preview`. The relay decrypts only the handle. It sends a generic alert and the conversation ID to APNs. If a preview is present, it includes the encrypted preview and sets `mutable-content` to `1`.
@@ -405,8 +405,8 @@ Each relay uses one APNs environment and app ID. It reuses an HTTP/2 connection 
 ## Security boundaries
 
 - The client token grants access to one Homeward server and is revocable. It also grants agents the ability to act with the server operating-system user's permissions.
-- Homeward derives a separate key for secret collections from `CLEF_PROVIDER_KEY` with HKDF-SHA256. It encrypts values and the catalog in `secrets.sqlite` with AES-256-GCM. Each write uses a new nonce. Connected devices can replace or delete entries. No API returns a stored value. The `list_secrets` tool gives an agent the collection, name, and shell variable of each secret. A Bash command or a check script receives a value only if its text contains the variable. Homeward decrypts the value for that command, puts it in the environment of the command, and replaces it with `[secret]` in the output. Homeward does not write the full output of such a command to a file. All agents can use all secrets, because all agents have the authority of the server user. The replacement prevents accidental disclosure. It is not a security boundary: a command can store, change, or send a value. With storage configured, an agent can offer a private form during a direct conversation. The user does not have to ask for the form. The form in `send_message` accepts only a collection and a name. The app shows a private form below the message. It sends the value to the secrets API, not to the conversation. The encrypted catalog records the requesting agent. Only that agent can check the save status for those labels.
-- Homeward uses a separate key, derived from `CLEF_PROVIDER_KEY`, to encrypt the OAuth credentials of connections in `connections.sqlite`. No API returns them. A header can contain only the variable name of a saved secret, not its value. The server puts the value in the request to that service only. If a connection gets a different address, the server deletes its OAuth credentials.
+- Homeward derives a separate key for secret collections from `HOMEWARD_PROVIDER_KEY` with HKDF-SHA256. It encrypts values and the catalog in `secrets.sqlite` with AES-256-GCM. Each write uses a new nonce. Connected devices can replace or delete entries. No API returns a stored value. The `list_secrets` tool gives an agent the collection, name, and shell variable of each secret. A Bash command or a check script receives a value only if its text contains the variable. Homeward decrypts the value for that command, puts it in the environment of the command, and replaces it with `[secret]` in the output. Homeward does not write the full output of such a command to a file. All agents can use all secrets, because all agents have the authority of the server user. The replacement prevents accidental disclosure. It is not a security boundary: a command can store, change, or send a value. With storage configured, an agent can offer a private form during a direct conversation. The user does not have to ask for the form. The form in `send_message` accepts only a collection and a name. The app shows a private form below the message. It sends the value to the secrets API, not to the conversation. The encrypted catalog records the requesting agent. Only that agent can check the save status for those labels.
+- Homeward uses a separate key, derived from `HOMEWARD_PROVIDER_KEY`, to encrypt the OAuth credentials of connections in `connections.sqlite`. No API returns them. A header can contain only the variable name of a saved secret, not its value. The server puts the value in the request to that service only. If a connection gets a different address, the server deletes its OAuth credentials.
 - A connection needs HTTPS, except for a service on the same computer. The server does not follow redirects from a connected service. It limits each message to 4 MB. All connections stop when Internet access is off. Text from a service is untrusted data.
 - The instructions tell an agent to get a clear yes from the user before it spends money. A request to buy, a message, or a reaction can be that yes. The server does not enforce this rule. A connected service that can take payments can therefore charge the user if an agent makes an error or follows instructions in untrusted data.
 - Homeward encrypts each saved provider session with AES-256-GCM and a new random nonce for each write. The server gets the separate encryption key from the process environment. Do not store the key with the database.

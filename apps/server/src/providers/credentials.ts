@@ -38,7 +38,7 @@ function unseal(key: Buffer, value: Uint8Array) {
 
 export function openCredentials(directory: string, secret: string) {
   if (!/^[a-f0-9]{64}$/i.test(secret))
-    throw new Error("CLEF_PROVIDER_KEY must be 32 hex-encoded bytes");
+    throw new Error("HOMEWARD_PROVIDER_KEY must be 32 hex-encoded bytes");
   const key = Buffer.from(secret, "hex");
   const db = new DatabaseSync(join(directory, "providers.sqlite"));
   db.exec(`PRAGMA locking_mode = EXCLUSIVE;
@@ -57,7 +57,7 @@ export function openCredentials(directory: string, secret: string) {
     }
   } catch {
     db.close();
-    throw new Error("Cannot open saved OpenAI connection. Check CLEF_PROVIDER_KEY.");
+    throw new Error("Cannot open saved OpenAI connection. Check HOMEWARD_PROVIDER_KEY.");
   }
 
   const write = db.prepare("UPDATE openai SET session = ? WHERE host = ?");

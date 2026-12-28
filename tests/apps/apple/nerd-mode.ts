@@ -152,12 +152,12 @@ async function build(folder: string) {
   const app = join(folder, "NerdProbe.app");
   const sdk = (await $`xcrun --sdk iphonesimulator --show-sdk-path`.text()).trim();
   const sources = [
-    ...new Bun.Glob("apps/apple/Clef/**/*.swift").scanSync(),
-  ].filter((path) => !path.endsWith("/ClefApp.swift"));
+    ...new Bun.Glob("apps/apple/Homeward/**/*.swift").scanSync(),
+  ].filter((path) => !path.endsWith("/HomewardApp.swift"));
   await Bun.write(
     `${app}/Info.plist`,
     JSON.stringify({
-      CFBundleIdentifier: "app.clef.NerdProbe",
+      CFBundleIdentifier: "app.homeward.NerdProbe",
       CFBundleName: "NerdProbe",
       CFBundleExecutable: "NerdProbe",
       CFBundlePackageType: "APPL",
@@ -299,7 +299,7 @@ try {
   const app = await build(folder);
   await $`xcrun simctl bootstatus ${device}`.quiet();
   await $`xcrun simctl install ${device} ${app}`;
-  await $`xcrun simctl launch ${device} app.clef.NerdProbe ${JSON.stringify({
+  await $`xcrun simctl launch ${device} app.homeward.NerdProbe ${JSON.stringify({
     server: server.url,
     token: "fixture",
   })} -nerdMode YES`;

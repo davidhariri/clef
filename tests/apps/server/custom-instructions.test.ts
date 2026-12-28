@@ -35,7 +35,7 @@ function start() {
 }
 
 beforeEach(async () => {
-  directory = await mkdtemp(join(tmpdir(), "clef-instructions-"));
+  directory = await mkdtemp(join(tmpdir(), "homeward-instructions-"));
   path = join(directory, "agents", "1", "AGENTS.md");
   server = await start();
 });

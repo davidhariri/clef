@@ -1,6 +1,6 @@
 # Homeward
 
-Homeward runs personal agents on your own computer. Message them from your Mac, iPhone, and iPad. It works with [Ollama](https://ollama.com) and [Tailscale](https://tailscale.com). See [the website](https://davidhariri.github.io/clef/) for pictures.
+Homeward runs personal agents on your own computer. Message them from your Mac, iPhone, and iPad. It works with [Ollama](https://ollama.com) and [Tailscale](https://tailscale.com). See [the website](https://davidhariri.github.io/homeward/) for pictures.
 
 > [!NOTE]
 > Homeward is an early beta. APIs, storage formats, and setup may change without notice.
@@ -9,14 +9,14 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the system design.
 
 ## Run on a Mac without setup
 
-The Mac app includes the server. [Download it](https://github.com/davidhariri/clef/releases), open Homeward, choose **On this Mac**, then sign in with ChatGPT or pick an Ollama model. You need a Mac with Apple silicon and macOS 26 or later. Homeward tells you when there is a new version. To check now, choose **Homeward → Check for Updates…**.
+The Mac app includes the server. [Download it](https://github.com/davidhariri/homeward/releases), open Homeward, choose **On this Mac**, then sign in with ChatGPT or pick an Ollama model. You need a Mac with Apple silicon and macOS 26 or later. Homeward tells you when there is a new version. To check now, choose **Homeward → Check for Updates…**.
 
 > [!WARNING]
 > Your agents can use your files and run commands as you. To keep them in a box, [run the server with Docker](#run-with-docker) instead.
 
 Your agents keep working after you quit Homeward, while the Mac is awake. To stop them, right-click Homeward in the Dock and choose **Quit and Stop Agents**.
 
-Everything is in `~/.config/clef/`. To run the same server without the app, open **Settings → Server** and copy the server keys, then choose **Quit and Stop Agents**. Start the server with those keys as [shown below](#run-locally). It works the same on a Linux computer if you copy the folder there.
+Everything is in `~/.config/homeward/`. To run the same server without the app, open **Settings → Server** and copy the server keys, then choose **Quit and Stop Agents**. Start the server with those keys as [shown below](#run-locally). It works the same on a Linux computer if you copy the folder there.
 
 If something goes wrong, choose **Help → Save Logs**. The file has no messages or keys.
 
@@ -26,22 +26,22 @@ Install [Bun](https://bun.com/docs/installation) 1.5.0. Run these commands from 
 
 ```sh
 bun install --frozen-lockfile --ignore-scripts
-CLEF_TOKEN=replace-with-a-private-token-of-at-least-32-characters \
+HOMEWARD_TOKEN=replace-with-a-private-token-of-at-least-32-characters \
 OPENAI_API_KEY=replace-with-an-openai-api-key \
 bun start
 ```
 
-The server listens on `127.0.0.1:8787` by default. On Linux and macOS, it keeps `config.env`, `conversations.sqlite`, `notifications.sqlite`, and `pictures.sqlite` together in `~/.config/clef/`. If `XDG_CONFIG_HOME` is an absolute path, Homeward uses `$XDG_CONFIG_HOME/clef/` instead. Set `CLEF_HOME` to override the entire directory. Docker uses `/data`.
+The server listens on `127.0.0.1:8787` by default. On Linux and macOS, it keeps `config.env`, `conversations.sqlite`, `notifications.sqlite`, and `pictures.sqlite` together in `~/.config/homeward/`. If `XDG_CONFIG_HOME` is an absolute path, Homeward uses `$XDG_CONFIG_HOME/homeward/` instead. Set `HOMEWARD_HOME` to override the entire directory. Docker uses `/data`.
 
-On first start, Homeward creates `config.env` with default settings. Edit `CLEF_HOST`, `CLEF_PORT`, `CLEF_MODEL`, or `CLEF_MODELS` in this file and restart the server. Environment variables take priority. Supply `CLEF_TOKEN`, `OPENAI_API_KEY`, and `CLEF_PROVIDER_KEY` only through the process environment.
+On first start, Homeward creates `config.env` with default settings. Edit `HOMEWARD_HOST`, `HOMEWARD_PORT`, `HOMEWARD_MODEL`, or `HOMEWARD_MODELS` in this file and restart the server. Environment variables take priority. Supply `HOMEWARD_TOKEN`, `OPENAI_API_KEY`, and `HOMEWARD_PROVIDER_KEY` only through the process environment.
 
-If you used the previous default directory, stop Homeward and set `CLEF_HOME="$HOME/.clef"` to keep your history. To use the new location, move the old directory there while Homeward is stopped. Do not overwrite an existing directory.
+Homeward was called Clef before. If your agents are in `~/.config/clef/` or `~/.clef/`, Homeward keeps using that directory. To use the new location, move the old directory there while Homeward is stopped. Do not overwrite an existing directory. Settings that start with `CLEF_` still work.
 
-To use Ollama instead of OpenAI, set `CLEF_MODEL=ollama/<model>` in `config.env`. Replace `<model>` with an installed model from `ollama list` that supports tools. Restart Homeward. Omit `OPENAI_API_KEY`. Homeward connects to Ollama on port `11434` and does not fall back to OpenAI.
+To use Ollama instead of OpenAI, set `HOMEWARD_MODEL=ollama/<model>` in `config.env`. Replace `<model>` with an installed model from `ollama list` that supports tools. Restart Homeward. Omit `OPENAI_API_KEY`. Homeward connects to Ollama on port `11434` and does not fall back to OpenAI.
 
 Homeward reads the model's active context limit from Ollama before preparing a reply. If the model is unloaded, Homeward loads it first. Ollama must report `context_length` in `/api/ps`; an unknown limit produces a retryable chat error instead of a guessed limit. Cloud models use their provider catalog limits.
 
-To offer additional models, set `CLEF_MODELS` to a comma-separated list in the same format as `CLEF_MODEL`. For example, with `CLEF_MODEL=ollama/llama3.2`, add `CLEF_MODELS=ollama/gemma3` to offer a second installed model. Restart the server after changing the list. The default applies to new agents. Existing agents keep their selection. If you remove a model, select another one for each affected agent before sending more messages. For API billing, specify the OpenAI model ID without a prefix and supply `OPENAI_API_KEY` in the server environment. For a ChatGPT plan, use [Sign in with ChatGPT](#sign-in-with-chatgpt) instead.
+To offer additional models, set `HOMEWARD_MODELS` to a comma-separated list in the same format as `HOMEWARD_MODEL`. For example, with `HOMEWARD_MODEL=ollama/llama3.2`, add `HOMEWARD_MODELS=ollama/gemma3` to offer a second installed model. Restart the server after changing the list. The default applies to new agents. Existing agents keep their selection. If you remove a model, select another one for each affected agent before sending more messages. For API billing, specify the OpenAI model ID without a prefix and supply `OPENAI_API_KEY` in the server environment. For a ChatGPT plan, use [Sign in with ChatGPT](#sign-in-with-chatgpt) instead.
 
 Use `bun run dev` to restart the server when source files change.
 
@@ -50,31 +50,31 @@ To copy the server to a computer without this repository, run `bun run pack <fol
 ## Run with Docker
 
 ```sh
-docker build -t clef .
+docker build -t homeward .
 docker run --rm \
   -p 127.0.0.1:8787:8787 \
-  -v clef-data:/data \
-  -e CLEF_TOKEN \
+  -v homeward-data:/data \
+  -e HOMEWARD_TOKEN \
   -e OPENAI_API_KEY \
-  clef
+  homeward
 ```
 
-For Ollama, replace `-e OPENAI_API_KEY` with `-e CLEF_MODEL=ollama/llama3.2` and use your installed model name. The container must be able to reach Ollama at `host.docker.internal:11434`.
+For Ollama, replace `-e OPENAI_API_KEY` with `-e HOMEWARD_MODEL=ollama/llama3.2` and use your installed model name. The container must be able to reach Ollama at `host.docker.internal:11434`.
 
 The image gives your agents `git`, `gh`, `curl`, Python with `pip`, `jq`, `rg`, `pdftotext`, `file`, `zip`, and `unzip`. Packages that they install with `pip` or `bun` go in the data volume, so they survive updates. To add system tools, build your own image from this one.
 
 ## Connect an iPhone, iPad, or Mac
 
-Install the iPhone and iPad beta from [TestFlight](https://testflight.apple.com/join/zVyJ1vk5). To make your own version, build Homeward from `apps/apple/Clef.xcodeproj` in Xcode. For a custom build, select the same signing team for both targets. Choose a unique bundle ID for Homeward and append `.previews` to that ID for the Previews extension. Homeward uses the Communication Notifications capability, which Xcode adds to your app ID when it manages signing. To send notifications from a custom build, [configure your own relay](#push-relay-on-railway). Run Homeward on iOS 18, iPadOS 18, or macOS 26 or later. In Xcode, choose **My Mac** as the destination to build the Mac app. Run `bun install` first, because the build includes the server. Use Xcode 27.1 or later for fold-aware layout on iPhone Duo.
+Install the iPhone and iPad beta from [TestFlight](https://testflight.apple.com/join/zVyJ1vk5). To make your own version, build Homeward from `apps/apple/Homeward.xcodeproj` in Xcode. For a custom build, select the same signing team for both targets. Choose a unique bundle ID for Homeward and append `.previews` to that ID for the Previews extension. Homeward uses the Communication Notifications capability, which Xcode adds to your app ID when it manages signing. To send notifications from a custom build, [configure your own relay](#push-relay-on-railway). Run Homeward on iOS 18, iPadOS 18, or macOS 26 or later. In Xcode, choose **My Mac** as the destination to build the Mac app. Run `bun install` first, because the build includes the server. Use Xcode 27.1 or later for fold-aware layout on iPhone Duo.
 
-Use a trusted HTTPS address that your device can reach. For example, with both devices on the same Tailscale network, run `tailscale serve --bg --https=8443 http://127.0.0.1:8787` on the server. Enter the resulting HTTPS address and the server's `CLEF_TOKEN` in Homeward.
+Use a trusted HTTPS address that your device can reach. For example, with both devices on the same Tailscale network, run `tailscale serve --bg --https=8443 http://127.0.0.1:8787` on the server. Enter the resulting HTTPS address and the server's `HOMEWARD_TOKEN` in Homeward.
 
 If the server runs in the Mac app, use this shorter way. Install [Tailscale](https://tailscale.com/download) on both devices and sign in to the same account. On the Mac, open **Settings → Server** and click **Connect…**. On the iPhone or iPad, tap **Scan QR Code**. To undo this, open the same page and click **Stop Sharing**.
 
 For a server without the app, generate a QR code offline with this JSON format. Tap **Scan QR Code**, check the address, then tap **Connect**. Anyone who can read the code has the token. Never use an online QR generator or share the code.
 
 ```json
-{ "server": "https://clef.example.com", "token": "replace-with-your-private-access-token" }
+{ "server": "https://homeward.example.com", "token": "replace-with-your-private-access-token" }
 ```
 
 Homeward saves the server address and token in Keychain. With iCloud Keychain on, a new install can use the last working connection from another device on the same Apple Account. Open the updated app on the connected device first. Changing the connection on one device does not switch your other devices. Each device still needs network access to the server.
@@ -140,7 +140,7 @@ In **Settings → Server**, check the connection status or choose **Change Serve
 Use an eligible ChatGPT plan instead of an OpenAI API key. Every device with access to this server can connect or disconnect the account and use its plan. Only share the server token with devices you trust.
 
 1. On the server, generate a separate random 32-byte key once, for example with `openssl rand -hex 32`. Keep it in a secret manager, separate from your data and backups. Do not reuse your server token.
-2. Start Homeward with that same key in `CLEF_PROVIDER_KEY` on every restart. For Docker, pass `-e CLEF_PROVIDER_KEY`. Omit `OPENAI_API_KEY`: if set, it manages OpenAI instead and disables app sign-in. You can keep Ollama as the default.
+2. Start Homeward with that same key in `HOMEWARD_PROVIDER_KEY` on every restart. For Docker, pass `-e HOMEWARD_PROVIDER_KEY`. Omit `OPENAI_API_KEY`: if set, it manages OpenAI instead and disables app sign-in. You can keep Ollama as the default.
 3. In **Settings → Providers**, choose **Continue with ChatGPT** and authorize Homeward in the browser. The server saves the connection encrypted in `providers.sqlite`. If your server does not have an encryption key, sign-in is unavailable.
 4. In **Agent Settings**, select OpenAI and a model. Signing in does not change any agent’s selection. Homeward offers the models listed for your plan that Pi supports. Existing agents with an unavailable model need a new selection.
 
@@ -150,11 +150,11 @@ Disconnecting OpenAI removes the saved session for the whole server. It does not
 
 ### Optional image generation
 
-With an OpenAI API key and an OpenAI chat model configured, add `gpt-image-2.6-flare` to `CLEF_MODELS` and restart. Select that chat model, open **Agent Settings → Generate Image**, and confirm the charge. Only the image prompt goes to the image service. Save or share the result before closing it. It is not saved in chat. Cancelling may not prevent a charge. This feature is not part of Sign in with ChatGPT.
+With an OpenAI API key and an OpenAI chat model configured, add `gpt-image-2.6-flare` to `HOMEWARD_MODELS` and restart. Select that chat model, open **Agent Settings → Generate Image**, and confirm the charge. Only the image prompt goes to the image service. Save or share the result before closing it. It is not saved in chat. Cancelling may not prevent a charge. This feature is not part of Sign in with ChatGPT.
 
 ### Secrets
 
-Set `CLEF_PROVIDER_KEY` as described above. In **Settings → Secrets**, enter a collection name, secret name, and value. An agent can offer a private form when a task calls for a secret, or you can ask for one. Tap **Add** on the card under its message and enter the value in the private form, never in chat. This form cannot replace an existing value. The requesting agent can check whether you saved that entry through its form. Connected devices can list names, replace values, and delete entries, but cannot see values. Keep the originals in a password manager.
+Set `HOMEWARD_PROVIDER_KEY` as described above. In **Settings → Secrets**, enter a collection name, secret name, and value. An agent can offer a private form when a task calls for a secret, or you can ask for one. Tap **Add** on the card under its message and enter the value in the private form, never in chat. This form cannot replace an existing value. The requesting agent can check whether you saved that entry through its form. Connected devices can list names, replace values, and delete entries, but cannot see values. Keep the originals in a password manager.
 
 Agents can use every saved secret in their commands and check scripts. The variable is the collection and the name in capitals: `GitHub` and `Token` become `$GITHUB_TOKEN`. A command gets only the secrets it names, and Homeward replaces their values with `[secret]` in its output. This prevents accidents, not misuse: a command can still save, change, or send a value it receives. Save only keys that you trust your agents with, and prefer keys with limited access. If two secrets have the same variable, neither is available until you delete one. You can save it again under another name.
 
@@ -164,7 +164,7 @@ Ask an agent to connect a service, such as “Connect Linear”. It finds the ad
 
 All agents share the connections. **Settings → Connections** lists them. You can add, rename, sign out of, or remove a connection there, or ask an agent to do it. An agent can also do it when you react to its offer, during a routine, or when another agent asks. Only you can sign in to a service.
 
-Connections need Internet access. Signing in needs `CLEF_PROVIDER_KEY`, as described above. For a service that uses a key, save the key in **Settings → Secrets** first. Homeward works with remote MCP servers. It does not start MCP servers that run as local programs.
+Connections need Internet access. Signing in needs `HOMEWARD_PROVIDER_KEY`, as described above. For a service that uses a key, save the key in **Settings → Secrets** first. Homeward works with remote MCP servers. It does not start MCP servers that run as local programs.
 
 Agents are told to buy something only with your clear yes: you asked for that purchase, or you agreed by message or reaction after seeing the item and the total. Homeward does not block payments itself, so connect only services that you trust.
 
@@ -172,7 +172,7 @@ Agents are told to buy something only with your clear yes: you asked for that pu
 
 Tap the agent’s name, open **Custom instructions**, enter guidance, then tap **Save**. To remove it, tap **Clear** and then **Save**. Changes apply to this agent’s next model request, not one already in progress.
 
-Homeward creates an empty `agents/<id>/AGENTS.md` for each agent. Renaming the agent does not move this file. Homeward saves the text there, under the server’s config directory (normally `~/.config/clef/` or `/data` in Docker), not in iCloud. It reads the file again for each request, so edits on the server do not require a restart. Use up to 8,192 bytes of UTF-8 text. If an agent writes more, it gets only the start and is told to shorten the file. The selected model receives these instructions. Do not include secrets. Local tools have the server user’s filesystem access, so the file is not a security boundary.
+Homeward creates an empty `agents/<id>/AGENTS.md` for each agent. Renaming the agent does not move this file. Homeward saves the text there, under the server’s config directory (normally `~/.config/homeward/` or `/data` in Docker), not in iCloud. It reads the file again for each request, so edits on the server do not require a restart. Use up to 8,192 bytes of UTF-8 text. If an agent writes more, it gets only the start and is told to shorten the file. The selected model receives these instructions. Do not include secrets. Local tools have the server user’s filesystem access, so the file is not a security boundary.
 
 You can also ask in your own words, such as “keep answers short from now on” or “forget that”. The agent edits this file itself and does not ask first. It also saves things worth remembering, such as your tastes, so open **Custom instructions** to see or change what it keeps. Only you can change its color, model, or thinking level, in Agent Settings.
 
@@ -222,7 +222,7 @@ If alerts still show an old icon after an update, restart the device. iOS can ke
 
 ## Push relay on Railway
 
-Skip this section if you use the official app. For a custom build, use a separate relay for your Apple team, app bundle ID, and Apple Push Notification service (APNs) environment. Set its HTTPS address in `apps/apple/Clef/PushRelay.swift` and `apps/server/src/notifications/index.ts` before building. Update the relay before the server when adding encrypted previews.
+Skip this section if you use the official app. For a custom build, use a separate relay for your Apple team, app bundle ID, and Apple Push Notification service (APNs) environment. Set its HTTPS address in `apps/apple/Homeward/PushRelay.swift` and `apps/server/src/notifications/index.ts` before building. Update the relay before the server when adding encrypted previews.
 
 Create a separate Railway service with the repository root as its build context and `apps/push-relay/Dockerfile` as the Dockerfile. Enable HTTPS, and set the HTTP health check to `/health`. This checks the process, not delivery to Apple. Keep sleeping off. For redundancy, run at least two replicas. Set the restart policy to Always and allow 15 seconds for shutdown.
 
@@ -248,7 +248,7 @@ Every request requires `Authorization: Bearer <token>`. Check the server with `G
 
 1. `GET /v1/conversations` lists summaries with `id`, `title`, `tint`, `status`, `lastMessage`, and `activity`. Each ID identifies one agent and its conversation. Sort by descending activity for recent conversations.
 2. `GET /v1/conversations/:id/events` streams complete conversation snapshots.
-3. `POST /v1/conversations/:id/messages` can include `X-Clef-Installation` with the installation UUID from the notification subscription. Without it, the server sends no alert for this message. It accepts `{"text":"Hello","utcOffsetMinutes":-300,"timeZone":"America/New_York"}` and requires an `Idempotency-Key` header. The server adds the date and time above the text for the model only. The optional offset defaults to UTC. The optional zone is used for daily routines and never reaches the model. With a UUID key, the matching user row includes that key as `requestId` when the message enters the conversation.
+3. `POST /v1/conversations/:id/messages` can include `X-Homeward-Installation` with the installation UUID from the notification subscription. Without it, the server sends no alert for this message. It accepts `{"text":"Hello","utcOffsetMinutes":-300,"timeZone":"America/New_York"}` and requires an `Idempotency-Key` header. The server adds the date and time above the text for the model only. The optional offset defaults to UTC. The optional zone is used for daily routines and never reaches the model. With a UUID key, the matching user row includes that key as `requestId` when the message enters the conversation.
 4. `POST /v1/conversations/:id/stop` stops the active response and background helpers and cancels queued input.
 5. `GET /v1/conversations/:id` returns the current snapshot. `status` describes the foreground reply. Snapshots include `helpers: { remaining, total }` while helpers work, even if `status` is `idle`. Add `?nerd=1` to this URL or the events URL to include `thinking`, `toolCall`, `toolResult`, `usage`, `compaction`, and `cacheBreak` rows in `messages` instead of streaming fragments. A `compaction` row has state `streaming` while work is active and `complete` when the summary is applied.
 6. `POST /v1/conversations` accepts `{"title":"Research"}` with an `Idempotency-Key` header. It creates a named agent and returns its summary.
@@ -266,4 +266,4 @@ Every request requires `Authorization: Bearer <token>`. Check the server with `G
 18. When a link card in `rich.links` includes `picture`, get its bytes from `GET /v1/conversations/:id/messages/:entryId/pictures/:index`, with the zero-based link index. The object has the same fields as a message `picture`.
 19. When a message includes `picture`, get its bytes from `GET /v1/conversations/:id/messages/:entryId/picture`. The `picture` object has the media `type`, `width`, `height`, and `source` address. This works when Internet access is off. For a site that the message links to, get its icon from `GET /v1/conversations/:id/messages/:entryId/icons/:host`. The response is PNG or ICO. This needs Internet access.
 20. In a snapshot, a `setting` row shows a change that the agent made to a connection. `setting` is `connect`, `disconnect`, or `rename`, and `text` is the connection name.
-21. `GET /v1/connections` lists connections without credentials. `POST` accepts `name` and `url`. To let an agent carry on after a tap on its card, include `agent` (its ID). Use `PATCH /v1/connections/:uuid` with `name` or `url`, and `DELETE` to remove it. To sign in, send `POST` to `…/:uuid/sign-in`, open `signInUrl` in a browser session that catches the `clef` scheme, and send the result as `callback` with `PUT`. Use `DELETE` on the same path to sign out. `GET …/:uuid/icon` returns the site icon.
+21. `GET /v1/connections` lists connections without credentials. `POST` accepts `name` and `url`. To let an agent carry on after a tap on its card, include `agent` (its ID). Use `PATCH /v1/connections/:uuid` with `name` or `url`, and `DELETE` to remove it. To sign in, send `POST` to `…/:uuid/sign-in`, open `signInUrl` in a browser session that catches the `homeward` scheme, and send the result as `callback` with `PUT`. Use `DELETE` on the same path to sign out. `GET …/:uuid/icon` returns the site icon.

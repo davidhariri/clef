@@ -37,7 +37,7 @@ async function start(key?: string) {
 }
 
 beforeEach(async () => {
-  directory = await mkdtemp(join(tmpdir(), "clef-secrets-"));
+  directory = await mkdtemp(join(tmpdir(), "homeward-secrets-"));
   path = join(directory, "secrets.sqlite");
   await start(providerKey);
 });

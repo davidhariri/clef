@@ -124,12 +124,12 @@ function newChat() {
 async function build(app: string) {
   const sdk = (await $`xcrun --sdk iphonesimulator --show-sdk-path`.text()).trim();
   const sources = [
-    ...new Bun.Glob("apps/apple/Clef/**/*.swift").scanSync(),
-  ].filter((path) => !path.endsWith("/ClefApp.swift"));
+    ...new Bun.Glob("apps/apple/Homeward/**/*.swift").scanSync(),
+  ].filter((path) => !path.endsWith("/HomewardApp.swift"));
   await Bun.write(
     `${app}/Info.plist`,
     JSON.stringify({
-      CFBundleIdentifier: "app.clef.ScrollProbe",
+      CFBundleIdentifier: "app.homeward.ScrollProbe",
       CFBundleName: "ScrollProbe",
       CFBundleExecutable: "ScrollProbe",
       CFBundlePackageType: "APPL",
@@ -177,7 +177,7 @@ async function launch(device: string, url: URL, ...options: string[]) {
     server: url,
     token: "fixture",
   });
-  await $`xcrun simctl launch --terminate-running-process ${device} app.clef.ScrollProbe ${connection} ${options}`;
+  await $`xcrun simctl launch --terminate-running-process ${device} app.homeward.ScrollProbe ${connection} ${options}`;
 }
 
 async function checkVisible(device: string, file: string) {
@@ -204,7 +204,7 @@ async function checkNewChat(device: string, folder: string) {
 
     await $`xcrun simctl launch ${device} com.apple.Preferences`;
     await Bun.sleep(1500);
-    await $`xcrun simctl launch ${device} app.clef.ScrollProbe`;
+    await $`xcrun simctl launch ${device} app.homeward.ScrollProbe`;
     await Bun.sleep(messages.length * 450 + 1500);
     await checkVisible(device, `${folder}/returned.png`);
   } finally {

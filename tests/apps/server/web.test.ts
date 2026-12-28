@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { startServer } from "../../../apps/server/src/index.ts";
 
 test("Internet access defaults off and accepts only one authenticated Boolean setting", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "clef-web-"));
+  const directory = await mkdtemp(join(tmpdir(), "homeward-web-"));
   const token = randomUUID();
   const options = {
     dataDirectory: directory,

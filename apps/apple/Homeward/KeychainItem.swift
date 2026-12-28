@@ -11,7 +11,7 @@ enum KeychainItem: String {
     private var key: [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: Bundle.main.bundleIdentifier ?? "Clef",
+            kSecAttrService as String: Bundle.main.bundleIdentifier ?? "Homeward",
             kSecAttrAccount as String: rawValue,
             kSecAttrSynchronizable as String: self == .lastUsed,
             kSecUseDataProtectionKeychain as String: true

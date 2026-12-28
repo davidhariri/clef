@@ -10,11 +10,11 @@ mkdir -p "$1"
 output="$(cd "$1" && pwd)"
 cd "$(dirname "$0")/../.."
 
-xcodebuild archive -project apps/apple/Clef.xcodeproj -scheme Clef -configuration Release \
+xcodebuild archive -project apps/apple/Homeward.xcodeproj -scheme Homeward -configuration Release \
   -destination 'generic/platform=iOS' -archivePath "$output/Homeward.xcarchive" \
   -packageAuthorizationProvider netrc -quiet \
   CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="${SIGNING_IDENTITY:-Apple Distribution}" \
-  DEVELOPMENT_TEAM=QVX44SZ46V 'PROVISIONING_PROFILE_SPECIFIER=Homeward App Store $(TARGET_NAME)'
+  DEVELOPMENT_TEAM=QVX44SZ46V 'PROVISIONING_PROFILE_SPECIFIER=$(STORE_PROFILE)'
 
 xcodebuild -exportArchive -archivePath "$output/Homeward.xcarchive" \
   -exportPath "$output/export" -exportOptionsPlist apps/apple/MobileExport.plist

@@ -1,7 +1,7 @@
 #if os(macOS)
 import SwiftUI
 
-struct ClefCommands: Commands {
+struct HomewardCommands: Commands {
     @FocusedValue(ChatSession.self) private var chat
     @FocusedValue(AgentEditor.self) private var editor
     @Environment(\.openWindow) private var openWindow

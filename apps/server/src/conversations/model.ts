@@ -32,7 +32,7 @@ function choice(selection: string): ModelChoice {
   if (selection.startsWith("ollama/")) {
     const model = selection.slice("ollama/".length);
     if (!/^[a-z0-9_][a-z0-9_.-]*(?:[/:][a-z0-9_][a-z0-9_.-]*)*$/i.test(model)) {
-      throw new Error("Invalid Ollama model in CLEF_MODEL or CLEF_MODELS");
+      throw new Error("Invalid Ollama model in HOMEWARD_MODEL or HOMEWARD_MODELS");
     }
     return {
       provider: "ollama",
@@ -82,7 +82,7 @@ export function selectModels(
       .getModels()
       .filter(({ id }) => cloud.some(({ model }) => model === id));
     if (approved.length !== cloud.length) {
-      throw new Error("Unknown OpenAI model in CLEF_MODEL or CLEF_MODELS");
+      throw new Error("Unknown OpenAI model in HOMEWARD_MODEL or HOMEWARD_MODELS");
     }
     if (!process.env.OPENAI_API_KEY?.trim()) {
       throw new Error("OPENAI_API_KEY is required for OpenAI models");
@@ -333,7 +333,7 @@ async function ollamaOptions(
 }
 
 function ollamaProvider(choices: ModelChoice[]) {
-  const host = process.env.CLEF_OLLAMA_HOST ?? "127.0.0.1";
+  const host = process.env.HOMEWARD_OLLAMA_HOST ?? "127.0.0.1";
 
   if (host !== "127.0.0.1" && host !== "host.docker.internal") {
     throw new Error("Ollama must run on the local host");

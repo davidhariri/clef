@@ -82,9 +82,9 @@ async function completed(chat: string) {
 }
 
 beforeEach(async () => {
-  directory = await mkdtemp(join(tmpdir(), "clef-coding-"));
-  previousSecret = process.env.CLEF_SERVER_TEST_SECRET;
-  process.env.CLEF_SERVER_TEST_SECRET = "server-secret";
+  directory = await mkdtemp(join(tmpdir(), "homeward-coding-"));
+  previousSecret = process.env.HOMEWARD_SERVER_TEST_SECRET;
+  process.env.HOMEWARD_SERVER_TEST_SECRET = "server-secret";
   server = await startServer({
     dataDirectory: directory,
     host: "127.0.0.1",
@@ -98,9 +98,9 @@ afterEach(async () => {
   await server.close();
   globalThis.fetch = http;
   if (previousSecret === undefined) {
-    delete process.env.CLEF_SERVER_TEST_SECRET;
+    delete process.env.HOMEWARD_SERVER_TEST_SECRET;
   } else {
-    process.env.CLEF_SERVER_TEST_SECRET = previousSecret;
+    process.env.HOMEWARD_SERVER_TEST_SECRET = previousSecret;
   }
   await rm(directory, {
     recursive: true,
@@ -187,7 +187,7 @@ test("agents learn where the user's files are only when the server is told", asy
   expect(await ask()).not.toContain("The user's own files");
   await server.close();
 
-  process.env.CLEF_USER_HOME = "/Users/example";
+  process.env.HOMEWARD_USER_HOME = "/Users/example";
   try {
     server = await startServer({
       dataDirectory: directory,
@@ -197,7 +197,7 @@ test("agents learn where the user's files are only when the server is told", asy
       token,
     });
   } finally {
-    delete process.env.CLEF_USER_HOME;
+    delete process.env.HOMEWARD_USER_HOME;
   }
   expect(await ask()).toContain("Downloads, are in /Users/example.");
 });
@@ -224,7 +224,7 @@ test("agents can edit files and run a shell with Homeward-owned Pi configuration
     }),
     tool("bash", {
       command:
-        "printf '\\nfrom shell\\n' >> note.txt; printf '%s\\n%s\\n%s\\n' \"$PWD\" \"$HOME\" \"$PI_CODING_AGENT_DIR\" > environment.txt; if [ -n \"$CLEF_SERVER_TEST_SECRET\" ]; then printf 'leaked\\n'; else printf 'unset\\n'; fi >> environment.txt; printf '%s\\n' \"$PATH\" | grep -c home/.local/bin >> environment.txt",
+        "printf '\\nfrom shell\\n' >> note.txt; printf '%s\\n%s\\n%s\\n' \"$PWD\" \"$HOME\" \"$PI_CODING_AGENT_DIR\" > environment.txt; if [ -n \"$HOMEWARD_SERVER_TEST_SECRET\" ]; then printf 'leaked\\n'; else printf 'unset\\n'; fi >> environment.txt; printf '%s\\n' \"$PATH\" | grep -c home/.local/bin >> environment.txt",
     }),
     response(
       {

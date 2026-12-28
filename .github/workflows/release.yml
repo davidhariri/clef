@@ -157,5 +157,5 @@ jobs:
         run: |
           git fetch --force origin "$GITHUB_REF:$GITHUB_REF"
           git tag --list --format='%(contents:body)' "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
-          build="$(sed -n 's/.*CURRENT_PROJECT_VERSION = \([0-9]*\);.*/\1/p' apps/apple/Clef.xcodeproj/project.pbxproj | sort -u)"
+          build="$(sed -n 's/.*CURRENT_PROJECT_VERSION = \([0-9]*\);.*/\1/p' apps/apple/Homeward.xcodeproj/project.pbxproj | sort -u)"
           bun --no-env-file apps/apple/testflight.ts app.clef.chat "$build" Personal "$RUNNER_TEMP/notes.md"
