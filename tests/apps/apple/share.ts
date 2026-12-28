@@ -150,7 +150,7 @@ try {
   await $`xcrun simctl keychain ${device} add-root-cert ${certificate}`;
   await $`xcrun simctl install ${device} ${app}`;
   const address = `https://localhost:${server.port}`;
-  await $`xcodebuild test -project tests/apps/apple/ShareTest.xcodeproj -scheme ShareTest -destination id=${device} -derivedDataPath ${folder}/test -quiet`.env(
+  await $`xcodebuild test -project tests/apps/apple/ShareTest.xcodeproj -scheme ShareTest -destination id=${device} -derivedDataPath ${folder}/test`.env(
     {
       ...process.env,
       TEST_RUNNER_ADDRESS: address,

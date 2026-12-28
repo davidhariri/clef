@@ -41,7 +41,20 @@ final class ShareTest: XCTestCase {
         tap("Access token", in: homeward)
         homeward.typeText("fixture")
         tap("Connect", in: homeward)
+        declinePasswordSaving(homeward)
         find("Ready when you are.", in: homeward)
+    }
+
+    @MainActor
+    private func declinePasswordSaving(_ homeward: XCUIApplication) {
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let refusals = [homeward, springboard].map { $0.buttons["Not Now"] }
+        for _ in 0..<15 {
+            if let refusal = refusals.first(where: \.exists) { return refusal.tap() }
+            Thread.sleep(forTimeInterval: 1)
+        }
+        print("PROBE password prompt not visible to the test")
+        homeward.coordinate(withNormalizedOffset: CGVector(dx: 0.32, dy: 0.626)).tap()
     }
 
     @MainActor
