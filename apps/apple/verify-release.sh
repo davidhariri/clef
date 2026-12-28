@@ -19,6 +19,9 @@ project=apps/apple/Clef.xcodeproj/project.pbxproj
 git merge-base --is-ancestor "$tag^{commit}" origin/main || fail "$tag is not on main"
 [ "$(git cat-file -t "$tag")" = tag ] || fail "$tag has no release notes. Use an annotated tag"
 [ -n "$(git tag --list --format='%(contents:body)' "$tag")" ] || fail "$tag has a title but no release notes below it"
+if git tag --list --format='%(contents:body)' "$tag" | perl -CS -ne '$found ||= /[\p{Emoji_Presentation}\x{FE0F}]/; END { exit !$found }'; then
+  fail "The release notes contain an emoji, which TestFlight refuses"
+fi
 
 for manifest in package.json apps/*/package.json; do
   found="$(sed -n 's/^  "version": "\(.*\)",*$/\1/p' "$manifest")"
