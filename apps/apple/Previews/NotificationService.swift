@@ -1,4 +1,5 @@
 import CryptoKit
+import Intents
 import Security
 import UserNotifications
 
@@ -24,7 +25,25 @@ final class NotificationService: UNNotificationServiceExtension {
         } else {
             content.body = reply.body
         }
-        complete(content)
+        complete((try? message(content, from: reply, conversation: id)) ?? content)
+    }
+
+    private func message(
+        _ content: UNNotificationContent, from reply: Reply, conversation id: String
+    ) throws -> UNNotificationContent {
+        let sender = INPerson(
+            personHandle: INPersonHandle(value: id, type: .unknown), nameComponents: nil,
+            displayName: reply.title, image: AgentPicture.image(name: reply.title, tint: reply.tint ?? .standard),
+            contactIdentifier: nil, customIdentifier: id
+        )
+        let intent = INSendMessageIntent(
+            recipients: nil, outgoingMessageType: .outgoingMessageText, content: nil, speakableGroupName: nil,
+            conversationIdentifier: id, serviceName: nil, sender: sender, attachments: nil
+        )
+        let interaction = INInteraction(intent: intent, response: nil)
+        interaction.direction = .incoming
+        interaction.donate(completion: nil)
+        return try content.updating(from: intent)
     }
 
     private func readKey() -> SymmetricKey? {
