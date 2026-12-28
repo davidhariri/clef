@@ -83,7 +83,7 @@ struct MessagePicture: View {
                 }
                 Image(systemName: "photo").font(.title2)
             }
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.quiet)
         } else {
             PictureShimmer(active: visible && api != nil)
         }

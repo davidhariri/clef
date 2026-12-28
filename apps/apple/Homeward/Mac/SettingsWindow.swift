@@ -12,7 +12,7 @@ struct SettingsWindow: View {
                         ServerSettings(server: server, connection: connection)
                         if !server.readOnly { WebSettings(connection: connection) }
                     } else {
-                        Text("Connect to a server in the main window.").foregroundStyle(.secondary)
+                        Text("Connect to a server in the main window.").foregroundStyle(Color.quiet)
                     }
                 }
             }

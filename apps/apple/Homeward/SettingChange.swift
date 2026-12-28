@@ -11,7 +11,7 @@ struct SettingChange: View {
                 summary.lineLimit(2)
             }
             .font(.footnote)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.quiet)
             .frame(minHeight: targetSize)
             .contentShape(Rectangle())
         }

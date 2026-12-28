@@ -12,7 +12,7 @@ struct ReplyFocus: View {
         VStack(spacing: 4) {
             Text(message.role == "user" ? "Replying to yourself" : "Replying to \(agentName)")
                 .font(.subheadline.weight(.medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.quiet)
                 .lineLimit(1)
                 .padding(.horizontal, 48)
                 .frame(maxWidth: .infinity, minHeight: targetSize)
@@ -21,7 +21,7 @@ struct ReplyFocus: View {
                         Image(systemName: "xmark.circle.fill")
                             .symbolRenderingMode(.hierarchical)
                             .font(.title2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.quiet)
                             .frame(width: targetSize, height: targetSize)
                             .contentShape(Circle())
                     }
@@ -58,7 +58,7 @@ struct QuotedMessage: View {
                     .lineLimit(1)
                 Text(verbatim: snippet)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.quiet)
                     .lineLimit(2)
             }
             .multilineTextAlignment(.leading)

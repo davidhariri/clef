@@ -80,7 +80,7 @@ struct SetupView: View {
             if cancelSignIn == nil { Button("Back") { step = .place } }
             Spacer()
             if let cancelSignIn {
-                Text("Finish signing in with your browser").foregroundStyle(.secondary)
+                Text("Finish signing in with your browser").foregroundStyle(Color.quiet)
                 Button("Cancel", action: cancelSignIn)
             } else {
                 Button(model == .chatGPT ? "Sign In with ChatGPT" : "Continue") { working = true }
@@ -120,7 +120,7 @@ struct SetupView: View {
             Text(title)
                 .font(current == nil ? .largeTitle.bold() : .title2.bold())
                 .padding(.top, current == nil ? 8 : 24)
-            Text(detail).foregroundStyle(.secondary).padding(.top, 4)
+            Text(detail).foregroundStyle(Color.quiet).padding(.top, 4)
             VStack(spacing: 10, content: choices)
                 .padding(.top, 20)
                 .disabled(working)
@@ -132,7 +132,7 @@ struct SetupView: View {
             HStack {
                 if working, cancelSignIn == nil {
                     ProgressView().controlSize(.small)
-                    Text("Starting Homeward…").foregroundStyle(.secondary)
+                    Text("Starting Homeward…").foregroundStyle(Color.quiet)
                     Spacer()
                 } else {
                     actions()
@@ -238,11 +238,11 @@ private struct SetupChoice<Icon: View>: View {
             HStack(spacing: 14) {
                 icon
                     .font(.system(size: 22))
-                    .foregroundStyle(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.quiet))
                     .frame(width: 34, height: 34)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.headline)
-                    Text(detail).font(.subheadline).foregroundStyle(.secondary)
+                    Text(detail).font(.subheadline).foregroundStyle(Color.quiet)
                 }
                 Spacer(minLength: 8)
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")

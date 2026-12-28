@@ -155,7 +155,7 @@ struct Transcript: View {
                 Text("Sent to \(currentName(agent).text(number: .caption2))")
                     .accessibilityLabel("Sent to \(currentName(agent).label)")
                     .font(.caption2.weight(.medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.quiet)
                     .padding(.leading, bubblePadding.leading)
             }
 
@@ -163,7 +163,7 @@ struct Transcript: View {
                 let queued = chat.draft.pending.contains { $0.message.displayID == message.displayID && $0.delivery == .queued }
                 Text(message.delivery == "seen" ? "Seen" : "Delivered")
                     .font(.caption2.weight(.medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.quiet)
                     .padding(.trailing, 5)
                     .opacity(queued ? 0 : 1)
                     .accessibilityHidden(queued)

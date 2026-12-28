@@ -45,7 +45,7 @@ struct AgentSettingsView: View {
                 }
 
                 if let saved, let draft = Binding($draft) {
-                    modelChoices(draft, saved: saved)
+                    modelChoices(draft, saved: saved).tint(Color.quiet)
                     if let model = saved.imageModel, saved.provider == .openai,
                        saved.selection == draft.wrappedValue.selection {
                         Section {
@@ -115,7 +115,7 @@ struct AgentSettingsView: View {
                 AgentIcon(look: saved.look, size: 36)
                 Image(systemName: "chevron.forward")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.quiet)
             }
             .contentShape(Rectangle())
         }
@@ -146,11 +146,11 @@ struct AgentSettingsView: View {
         return Section {
             if !saved.models.contains(draft.wrappedValue.selection) {
                 Text("This model is no longer available. Choose another to continue.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.quiet)
             }
             if selection.wrappedValue.supportsTools == false {
                 Text("This model doesn’t support tools. Choose another model to chat.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.quiet)
             }
             Picker("Provider", selection: Binding {
                 provider

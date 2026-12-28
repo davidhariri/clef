@@ -86,6 +86,10 @@ struct SettingsForm<Content: View>: View {
         }
         .scrollContentBackground(.hidden)
         .background(Color.surface)
+        #if os(macOS)
+        .toolbarBackground(Color.surface, for: .windowToolbar)
+        .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
+        #endif
     }
 }
 

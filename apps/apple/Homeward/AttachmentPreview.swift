@@ -154,7 +154,7 @@ private struct AttachmentTile: View {
         } else if info.isImage {
             Image(systemName: "photo")
                 .font(.title2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.quiet)
         } else {
             label
         }
@@ -187,7 +187,7 @@ private struct AttachmentTile: View {
                     .truncationMode(.middle)
                 Text(size)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.quiet)
             }
             .frame(maxWidth: .infinity, alignment: stacked ? .center : .leading)
         }

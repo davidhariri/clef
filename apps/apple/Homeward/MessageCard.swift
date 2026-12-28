@@ -22,7 +22,7 @@ struct MessageCardTile: View {
             .font(.subheadline.weight(.medium))
             .lineLimit(1)
             .minimumScaleFactor(0.5)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.quiet)
             .frame(width: size, height: size)
             .background(Color.incomingBubble, in: RoundedRectangle(cornerRadius: size * 0.29, style: .continuous))
             .accessibilityHidden(true)
@@ -84,7 +84,7 @@ struct MessageActionCard<Icon: View>: View {
                 Text(verbatim: title).font(.subheadline.weight(.semibold))
                 Text(verbatim: detail)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.quiet)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(idealWidth: detailWidth, maxWidth: .infinity, alignment: .leading)
@@ -100,7 +100,7 @@ struct MessageActionCard<Icon: View>: View {
                     Image(systemName: "checkmark").font(.footnote.weight(.semibold))
                     Text(outcome).font(.subheadline)
                 }
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.quiet)
                 .opacity(finished ? 1 : 0)
             }
 

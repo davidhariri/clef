@@ -72,7 +72,7 @@ struct ConnectionSettings: View {
 
     private func status(_ service: AgentConnection) -> some View {
         Text(service.summary)
-            .foregroundStyle(service.status == .signIn ? AnyShapeStyle(Color.brand) : AnyShapeStyle(.secondary))
+            .foregroundStyle(service.status == .signIn ? AnyShapeStyle(Color.brand) : AnyShapeStyle(Color.quiet))
     }
 
     private func addConnection(first: Bool) -> some View {
@@ -126,7 +126,7 @@ private struct ConnectionLabel: View {
                 Text(verbatim: service.name)
                 Text(verbatim: service.origin)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.quiet)
             }
             .lineLimit(1)
         }

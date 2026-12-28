@@ -55,7 +55,7 @@ struct ImageGenerator: View {
                 if generation != nil {
                     HStack {
                         ProgressView()
-                        Text("Generating image…").foregroundStyle(.secondary)
+                        Text("Generating image…").foregroundStyle(Color.quiet)
                     }
                     .accessibilityElement(children: .combine)
                 } else {
@@ -91,7 +91,7 @@ struct ImageGenerator: View {
             Text("Save or share this image before closing. It won’t appear in chat.")
                 .font(.footnote)
                 .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.quiet)
         }
         .padding()
     }

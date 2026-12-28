@@ -139,7 +139,7 @@ struct Routines: View {
                         NavigationLink(value: AgentSettingsPage.routine(item.id)) {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(verbatim: item.title).lineLimit(2).privacySensitive()
-                                Text(summary(item)).font(.subheadline).foregroundStyle(.secondary)
+                                Text(summary(item)).font(.subheadline).foregroundStyle(Color.quiet)
                             }
                             .accessibilityElement(children: .combine)
                         }
@@ -198,7 +198,7 @@ struct RoutineLabel: View {
                 Image(systemName: "calendar.badge.clock")
             }
             .font(.footnote)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.quiet)
             .frame(minHeight: targetSize)
             .contentShape(Rectangle())
         }
@@ -347,7 +347,7 @@ struct RoutineDetails: View {
     private func run(_ date: Date, _ outcome: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(outcome)
-            Text(date.formatted(date: .abbreviated, time: .shortened)).font(.footnote).foregroundStyle(.secondary)
+            Text(date.formatted(date: .abbreviated, time: .shortened)).font(.footnote).foregroundStyle(Color.quiet)
         }
         .accessibilityElement(children: .combine)
     }

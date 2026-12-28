@@ -8,7 +8,7 @@ struct AgentReference: Decodable, Equatable, Sendable {
     var mention: String { "@\(name)\u{A0}#\(id)" }
 
     func text(number: Font) -> Text {
-        Text("\(Text(verbatim: name))\(Text(verbatim: "\u{202F}\(id)").font(number).foregroundStyle(.secondary))")
+        Text("\(Text(verbatim: name))\(Text(verbatim: "\u{202F}\(id)").font(number).foregroundStyle(Color.quiet))")
     }
 }
 
@@ -40,7 +40,7 @@ struct ContactedAgent: View {
                 }
             }
             .font(.footnote)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.quiet)
             .frame(minHeight: targetSize)
             .contentShape(Rectangle())
         }
@@ -68,7 +68,7 @@ struct IncomingAgentMessage: View {
                         .lineLimit(2)
                 }
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.quiet)
                 .frame(minHeight: targetSize)
                 .contentShape(Rectangle())
             }

@@ -18,7 +18,7 @@ struct LinkRow: View {
                 }
                 Text(links.count)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.quiet)
             }
             .padding(.top, 6)
             .padding(.bottom, bubblePadding.bottom)
@@ -79,7 +79,7 @@ struct LinkSheet: View {
                     .lineLimit(2)
                 Text(verbatim: page.address)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.quiet)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }

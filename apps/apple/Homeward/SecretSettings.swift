@@ -36,7 +36,7 @@ struct SecretSettings: View {
                                 HStack {
                                     Text(verbatim: secret.name).privacySensitive()
                                     Spacer()
-                                    Image(systemName: "pencil").foregroundStyle(.secondary).accessibilityHidden(true)
+                                    Image(systemName: "pencil").foregroundStyle(Color.quiet).accessibilityHidden(true)
                                 }
                             }
                             .tint(Color.ink)

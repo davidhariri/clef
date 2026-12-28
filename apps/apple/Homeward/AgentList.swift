@@ -158,7 +158,29 @@ struct AgentList: View {
         #endif
     }
 
+    @ViewBuilder
     private func row(_ agent: Conversation) -> some View {
+        Group {
+            if compact {
+                Button { selection = agent.id } label: { summary(agent) }
+                    .buttonStyle(RowPress())
+                    .listRowInsets(EdgeInsets())
+            } else {
+                summary(agent)
+            }
+        }
+        .modifier(RowBackground(selected: selection == agent.id, compact: compact))
+        .contextMenu {
+            renameButton(agent)
+            deleteButton(agent)
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            deleteButton(agent).tint(.red)
+            renameButton(agent).tint(Color.brand)
+        }
+    }
+
+    private func summary(_ agent: Conversation) -> some View {
         let unread = agent.unread ?? 0
 
         return HStack(spacing: 12) {
@@ -172,7 +194,7 @@ struct AgentList: View {
                         Text(verbatim: String(AttributedString.reply(preview).characters)).lineLimit(previewLines)
                     }
                 }
-                .foregroundStyle(unread > 0 ? .primary : .secondary)
+                .foregroundStyle(unread > 0 ? Color.ink : Color.quiet)
             }
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             Spacer(minLength: 0)
@@ -180,19 +202,10 @@ struct AgentList: View {
         }
         .frame(minHeight: targetSize)
         .padding(.vertical, rowPadding)
-        .modifier(RowBackground(selected: selection == agent.id, compact: compact))
         #if os(macOS)
         .homewardText()
         #endif
         .accessibilityElement(children: .combine)
-        .contextMenu {
-            renameButton(agent)
-            deleteButton(agent)
-        }
-        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            deleteButton(agent).tint(.red)
-            renameButton(agent).tint(Color.brand)
-        }
     }
 
     private func renameButton(_ agent: Conversation) -> some View {
@@ -229,6 +242,19 @@ struct AgentList: View {
                 created(agent)
             }
         }
+    }
+}
+
+private struct RowPress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .padding(.vertical, 11)
+            .contentShape(Rectangle())
+            .background {
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .fill(configuration.isPressed ? Color.selectedRow : .clear)
+                    .padding(.horizontal, -8)
+            }
     }
 }
 

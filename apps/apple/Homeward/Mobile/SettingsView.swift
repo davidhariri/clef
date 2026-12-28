@@ -67,7 +67,7 @@ struct SettingsView: View {
     }
 
     private func address(_ connection: Connection) -> some View {
-        let value = Text(verbatim: connection.server.absoluteString).foregroundStyle(.secondary)
+        let value = Text(verbatim: connection.server.absoluteString).foregroundStyle(Color.quiet)
 
         return ViewThatFits(in: .horizontal) {
             HStack {
