@@ -156,7 +156,7 @@ export const linksSchema = {
       imageUrl: {
         ...textSchema(urlLength),
         description:
-          "Leave this out to show the page's own picture. Give it only to show another picture whose exact address a tool or page gave you.",
+          "The exact picture address that a tool or page gave for this link, such as a product photo. JPEG, PNG, GIF or WebP. Never guess. Without it, the server tries the picture of the linked page, which some shops refuse.",
       },
       title: textSchema(titleLength),
       description: textSchema(descriptionLength),

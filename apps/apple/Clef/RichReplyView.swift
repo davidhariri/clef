@@ -93,6 +93,11 @@ private struct ReplyLinks: View {
                         if let picture = link.picture {
                             ReplyPicture(message: message, index: index, picture: picture, shape: pictureShape,
                                          draft: draft, api: api)
+                        } else if links.contains(where: { $0.picture != nil }) {
+                            Image(systemName: "link").font(.title2).foregroundStyle(.tertiary)
+                                .accessibilityHidden(true)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .modifier(ReplyPictureFrame(shape: pictureShape))
                         }
                         destination(link)
                     }
@@ -150,6 +155,20 @@ private struct ReplyLinks: View {
     }
 }
 
+private struct ReplyPictureFrame: ViewModifier {
+    let shape: CGFloat
+
+    func body(content: Content) -> some View {
+        Color(.tertiarySystemFill)
+            .aspectRatio(shape, contentMode: .fit)
+            .frame(maxWidth: .infinity)
+            .fixedSize(horizontal: false, vertical: true)
+            .overlay { content }
+            .clipped()
+            .contentShape(Rectangle())
+    }
+}
+
 private struct ReplyPicture: View {
     let message: Snapshot.Message
     let index: Int
@@ -166,24 +185,19 @@ private struct ReplyPicture: View {
         let file = file ?? draft.attachments.cached(message, index: cacheIndex)
 
         Button { presenting = true } label: {
-            Color(.tertiarySystemFill)
-                .aspectRatio(shape, contentMode: .fit)
-                .overlay {
-                    ZStack {
-                        #if os(iOS)
-                        if presenting {
-                            PhotoPresentation(thumbnail: file?.thumbnail, radius: 0, load: load) { presenting = false }
-                        } else {
-                            content(file?.thumbnail)
-                        }
-                        #else
-                        content(file?.thumbnail)
-                        #endif
-                    }
-                    .animation(.easeOut(duration: 0.25), value: file == nil)
+            ZStack {
+                #if os(iOS)
+                if presenting {
+                    PhotoPresentation(thumbnail: file?.thumbnail, radius: 0, load: load) { presenting = false }
+                } else {
+                    content(file?.thumbnail)
                 }
-                .clipped()
-                .contentShape(Rectangle())
+                #else
+                content(file?.thumbnail)
+                #endif
+            }
+            .animation(.easeOut(duration: 0.25), value: file == nil)
+            .modifier(ReplyPictureFrame(shape: shape))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(["Picture", picture.url?.host()].compactMap { $0 }.joined(separator: " from "))

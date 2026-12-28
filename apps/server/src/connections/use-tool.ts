@@ -15,6 +15,7 @@ import {
   type Tool,
   toMcpModelContent,
 } from "@earendil-works/pi-mcp";
+import { cardsReminder } from "../web/index.ts";
 import type { ConnectionManager } from "./manager.ts";
 import { quoted, text } from "./output.ts";
 import type { SavedConnection } from "./store.ts";
@@ -24,6 +25,7 @@ export const useConnectionName = "use_connection";
 const fullListBytes = 12_000;
 const maximumMatches = 5;
 const maximumNotes = 2000;
+const maximumArgumentsBytes = 8000;
 const maximumImageBytes = 4_000_000;
 
 type UseInput = {
@@ -116,24 +118,51 @@ async function toolList(
   return content;
 }
 
-async function toolOutput({ name, canSignIn, signedIn }: SavedConnection, answer: CallToolResult) {
+function expected({ name, inputSchema }: Tool) {
+  const schema = quoted(normalizeMcpInputSchema(inputSchema));
+  return schema.length <= maximumArgumentsBytes
+    ? `If the arguments were wrong, call it again with these: ${schema}`
+    : `If the arguments were wrong, call ${useConnectionName} with find ${quoted(name)} to see them.`;
+}
+
+function explained(error: unknown, tool: Tool) {
+  return error instanceof Error && /-32602|argument|param|required|schema/i.test(error.message)
+    ? new Error(`${error.message}\n${expected(tool)}`, {
+        cause: error,
+      })
+    : error;
+}
+
+async function toolOutput(
+  { name, canSignIn, signedIn }: SavedConnection,
+  tool: Tool,
+  answer: CallToolResult,
+) {
   const { content } = await limitMcpContent(await toMcpModelContent(name, answer));
   const output = content.filter(
     (part) => part.type === "text" || part.data.length <= maximumImageBytes,
   );
-  if (!answer.isError)
-    return output.length
-      ? output
-      : [
-          text("Done. It returned nothing."),
-        ];
+  if (!answer.isError) {
+    if (!output.length)
+      return [
+        text("Done. It returned nothing."),
+      ];
+
+    const linked = output.some((part) => part.type === "text" && /https:\/\//.test(part.text));
+    return linked
+      ? [
+          ...output,
+          text(cardsReminder),
+        ]
+      : output;
+  }
 
   const reason = output.flatMap((part) => (part.type === "text" ? part.text : []));
   if (canSignIn && !signedIn)
     reason.push(
       "If this needs the user's own account, offer connection in send_message with signIn true.",
     );
-  throw new Error(reason.join("\n").trim() || "The connection reported an error.");
+  throw explained(new Error(reason.join("\n").trim() || "The connection reported an error."), tool);
 }
 
 export function useConnections(connections: ConnectionManager) {
@@ -151,9 +180,13 @@ export function useConnections(connections: ConnectionManager) {
         `${connection.name} has no tool with that name. Leave out tool to see its tools.`,
       );
     const values = input.arguments ?? {};
-    const answer = await connections.call(connection, tool.name, values, context.abortSignal);
+    const answer = await connections
+      .call(connection, tool.name, values, context.abortSignal)
+      .catch((error: unknown) => {
+        throw explained(error, tool);
+      });
     return {
-      output: await toolOutput(connection, answer),
+      output: await toolOutput(connection, tool, answer),
     };
   }
 
