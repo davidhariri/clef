@@ -97,7 +97,7 @@ Products, places and articles can appear as a row of cards. Each card shows the 
 
 Links in an answer are underlined. To see them all, tap the row of site icons at the bottom of the message.
 
-Some messages include choices or link cards. Tap a choice to send it. To answer in your own words, type instead. The menu turns off while you type and closes when a newer message arrives. Swipe across the cards to compare sources. For a card with **Load photo**, check the host before you tap. The server needs Internet access. It downloads the photo only on request and does not follow redirects.
+Some messages include choices or link cards. Tap a choice to send it. To answer in your own words, type instead. The menu turns off while you type and closes when a newer message arrives. Swipe across the cards to compare sources.
 
 Your agents can message each other. The agent you are talking to decides whom to ask and writes its own message. A line such as “Messaged Scout 4” appears in your chat, and you can keep chatting while it waits. The other agent answers as itself, with its own memory, instructions, and tools. The answer comes back by itself, and your agent tells you what matters. Tap the line to open the other chat and read the whole exchange. Agents can go back and forth a few times. Then they must check with you.
 
