@@ -12,6 +12,7 @@ import {
   type Stats,
   unlinkSync,
   writeFileSync,
+  writeSync,
 } from "node:fs";
 import { open } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -150,6 +151,27 @@ export function instructionFiles(directory: string) {
     return text;
   }
 
+  function readForAgent(id: number) {
+    const start = load(id, maximumBytes);
+    const { text, complete } = start;
+    if (!complete || !text || text.endsWith("\n") || Buffer.byteLength(text) >= maximumBytes)
+      return start;
+
+    const file = openSync(
+      pathFor(id),
+      constants.O_WRONLY | constants.O_APPEND | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+    );
+    try {
+      writeSync(file, "\n");
+    } finally {
+      closeSync(file);
+    }
+    return {
+      text: `${text}\n`,
+      complete,
+    };
+  }
+
   async function set(id: number, text: string) {
     read(id);
     const temporary = join(dirname(pathFor(id)), `.AGENTS.md.${randomUUID()}`);
@@ -173,7 +195,7 @@ export function instructionFiles(directory: string) {
   return {
     prepare,
     read,
-    readStart: (id: number) => load(id, maximumBytes),
+    readForAgent,
     set,
   };
 }
