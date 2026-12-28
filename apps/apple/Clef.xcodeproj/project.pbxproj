@@ -162,7 +162,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = app.clef.chat;
 				PRODUCT_MODULE_NAME = Clef;
 				PRODUCT_NAME = Homeward;
-				UPDATE_PUBLIC_KEY = "";
+				UPDATE_PUBLIC_KEY = "R0GB6UrTzJqSomAEDV/GlA/utHPctVSV9V+Dc+V+afM=";
 			};
 			name = Release;
 		};
