@@ -95,7 +95,8 @@ jobs:
             git fetch origin main
             git checkout --force -B main FETCH_HEAD
             cp "$RUNNER_TEMP/appcast.xml" apps/site/appcast.xml
-            git add apps/site/appcast.xml
+            sed -i '' -E "s#releases/download/v[^/]+/Homeward.zip#releases/download/$GITHUB_REF_NAME/Homeward.zip#g" apps/site/index.html
+            git add apps/site
             git diff --cached --quiet || git commit -m "Offer $GITHUB_REF_NAME to the Mac app"
             if git push origin main; then
               gh workflow run pages.yml --ref main
