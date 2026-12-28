@@ -32,7 +32,6 @@ jobs:
       - run: sudo xcode-select --switch "$(ls -d /Applications/Xcode_27.3*.app | sort | tail -1)"
       - run: npm install --global bun@1.5.0
       - run: bun install --frozen-lockfile --ignore-scripts
-      - run: brew install cameroncooke/axe/axe
       - uses: actions/cache/restore@v4
         id: app
         with:
@@ -47,8 +46,8 @@ jobs:
         with:
           path: built
           key: app-${{ hashFiles('apps/apple/**') }}
-      - timeout-minutes: 12
-        run: mkdir -p "$RUNNER_TEMP/shots" && APP="$PWD/built/Homeward.app" SCREENSHOTS="$RUNNER_TEMP/shots" bun tests/apps/apple/share.ts
+      - timeout-minutes: 20
+        run: mkdir -p "$RUNNER_TEMP/shots" && APP="$PWD/built/Homeward.app" SCREENSHOTS="$RUNNER_TEMP/shots" bun tests/apps/apple/share.ts; ls -t ~/Library/Logs/DiagnosticReports | head
       - if: always()
         run: |
           cd "$RUNNER_TEMP/shots" && for f in *.png; do

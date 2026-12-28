@@ -6,21 +6,6 @@ import { $ } from "bun";
 
 type Message = {
   text: string;
-  attachments?: {
-    type: string;
-  }[];
-};
-
-type Element = {
-  AXLabel: string | null;
-  AXValue: string | null;
-  frame: {
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-  };
-  children: Element[];
 };
 
 const agents = [
@@ -142,71 +127,6 @@ async function serve() {
   };
 }
 
-async function elements(device: string) {
-  const reading = await $`axe describe-ui --udid ${device}`.quiet().nothrow();
-  const nodes: Element[] = reading.exitCode === 0 ? reading.json() : [];
-  for (const node of nodes) nodes.push(...node.children);
-  return nodes;
-}
-
-async function act(device: string, input: string[]) {
-  for (let attempt = 1; ; attempt++) {
-    const result = await $`axe ${input} --udid ${device}`.quiet().nothrow();
-    if (result.exitCode === 0) return;
-
-    const reason = result.stderr.toString();
-    assert(attempt < 10 && reason.includes("No input was sent"), reason);
-    await Bun.sleep(3000);
-  }
-}
-
-async function type(device: string, text: string) {
-  if (await look(device, /^Speed up your typing/, 2)) await tap(device, /^Continue$/);
-  await act(device, [
-    "type",
-    text,
-  ]);
-}
-
-async function look(device: string, pattern: RegExp, seconds = 20) {
-  const deadline = Date.now() + seconds * 1000;
-  while (Date.now() < deadline) {
-    const match = (await elements(device)).find(
-      (node) => pattern.test(node.AXLabel ?? "") || pattern.test(node.AXValue ?? ""),
-    );
-    if (match) return match.frame;
-    await Bun.sleep(300);
-  }
-}
-
-async function find(device: string, pattern: RegExp) {
-  const frame = await look(device, pattern);
-  if (frame) return frame;
-
-  await capture(device, "missing");
-  const labels = (await elements(device)).map((node) => node.AXLabel ?? node.AXValue);
-  return assert.fail(`${pattern} did not appear among ${JSON.stringify(labels)}`);
-}
-
-async function tap(device: string, pattern: RegExp) {
-  const { x, y, width, height } = await find(device, pattern);
-  await act(device, [
-    "tap",
-    "-x",
-    `${Math.round(x + width / 2)}`,
-    "-y",
-    `${Math.round(y + height / 2)}`,
-    "--post-delay",
-    "1.5",
-  ]);
-}
-
-async function capture(device: string, name: string) {
-  console.log("STEP", name, new Date().toISOString());
-  if (process.env.SCREENSHOTS)
-    await $`xcrun simctl io ${device} screenshot ${join(process.env.SCREENSHOTS, `${name}.png`)}`.quiet();
-}
-
 async function build() {
   await $`xcodebuild build -project apps/apple/Homeward.xcodeproj -scheme Homeward -configuration Debug -destination ${"generic/platform=iOS Simulator"} -derivedDataPath ${folder}/build -packageAuthorizationProvider netrc -quiet ARCHS=arm64`;
   return `${folder}/build/Build/Products/Debug-iphonesimulator/Homeward.app`;
@@ -215,41 +135,6 @@ async function build() {
 async function boot(device: string) {
   await $`xcrun simctl boot ${device}`;
   await $`xcrun simctl bootstatus ${device}`.quiet();
-  while ((await $`axe displays --udid ${device}`.quiet().nothrow()).exitCode !== 0)
-    await Bun.sleep(1000);
-}
-
-async function connect(device: string, address: string) {
-  assert(await look(device, /^Server address$/, 120), "Homeward did not open");
-  await tap(device, /^Server address$/);
-  await type(device, address);
-  await tap(device, /^Access token$/);
-  await type(device, "fixture");
-  await tap(device, /^Connect$/);
-}
-
-async function chat(device: string) {
-  await find(device, /^Ready when you are\.$/);
-  for (let attempt = 1; !(await look(device, /^Hello$/, 1)); attempt++) {
-    assert(attempt < 5, "The message field did not accept text");
-    await tap(device, /^Message$/);
-    await type(device, "Hello");
-  }
-  await tap(device, /^Send$/);
-  const allow = await look(device, /^(Allow|Don.t Allow)$/, 5);
-  if (allow) await tap(device, /^Don.t Allow$/);
-  await capture(device, "chat");
-  assert.equal(sent["2"]?.at(-1)?.text, "Hello");
-}
-
-async function openShareSheet(device: string, page: string) {
-  await $`xcrun simctl openurl ${device} ${page}`;
-  await find(device, /^refresh$/);
-  await Bun.sleep(3000);
-  await tap(device, /^Page Menu$/);
-  await capture(device, "page-menu");
-  await tap(device, /^Share/);
-  await Bun.sleep(3000);
 }
 
 const { server, certificate } = await serve();
@@ -264,83 +149,26 @@ try {
   ]);
   await $`xcrun simctl keychain ${device} add-root-cert ${certificate}`;
   await $`xcrun simctl install ${device} ${app}`;
-  await $`xcrun simctl launch ${device} app.clef.chat`;
-
   const address = `https://localhost:${server.port}`;
-  await connect(device, address);
-  await find(device, /^Ready when you are\.$/);
-  const at = async (x: number, y: number, name: string, wait = 3000) => {
-    await act(device, [
-      "tap",
-      "-x",
-      `${x}`,
-      "-y",
-      `${y}`,
-    ]);
-    await Bun.sleep(wait);
-    await capture(device, name);
-  };
-  const page = `${address}/walks`;
-  await openShareSheet(device, page);
-  const log = join(folder, "log.txt");
-  const predicate =
-    'process == "Share" OR (eventMessage CONTAINS "clef.chat.share" AND NOT process IN {"runningboardd", "launchd_sim"})';
-  const watch = Bun.spawn(
-    [
-      "xcrun",
-      "simctl",
-      "spawn",
-      device,
-      "log",
-      "stream",
-      "--style",
-      "compact",
-      "--predicate",
-      predicate,
-    ],
+  await $`xcodebuild test -project tests/apps/apple/ShareTest.xcodeproj -scheme ShareTest -destination id=${device} -derivedDataPath ${folder}/test -quiet`.env(
     {
-      stdout: Bun.file(log),
+      ...process.env,
+      TEST_RUNNER_ADDRESS: address,
+      TEST_RUNNER_SCREENSHOTS: process.env.SCREENSHOTS,
     },
   );
-  await Bun.sleep(4000);
-  await at(332, 657, "homeward-1", 2500);
-  await Bun.sleep(5000);
-  await capture(device, "homeward-2");
-  await at(332, 657, "homeward-3", 8000);
-  watch.kill();
-  const lines = (await Bun.file(log).text()).split("\n");
-  console.log("PROBE lines", lines.length);
-  for (const line of lines.slice(0, 160)) console.log("PROBE log", line.slice(0, 420));
-  const reports = await $`ls -t ${process.env.HOME}/Library/Logs/DiagnosticReports`
-    .quiet()
-    .nothrow()
-    .text();
-  console.log("PROBE reports", reports.replaceAll("\n", " "));
-  const report = reports.split("\n").find((name) => name.startsWith("Share"));
-  if (report) {
-    const text = await Bun.file(
-      `${process.env.HOME}/Library/Logs/DiagnosticReports/${report}`,
-    ).text();
-    const crash = JSON.parse(text.slice(text.indexOf("\n")));
-    console.log(
-      "PROBE crash",
-      JSON.stringify(crash.exception),
-      JSON.stringify(crash.termination),
-      JSON.stringify(crash.asi),
-    );
-    const thread = crash.threads.find((item: { triggered?: boolean }) => item.triggered);
-    console.log(
-      "PROBE frames",
-      thread?.frames
-        .slice(0, 30)
-        .map((frame: { symbol?: string }) => frame.symbol)
-        .join(" | "),
-    );
-  }
-  console.log("PROBE sent", JSON.stringify(sent));
-  await $`xcrun simctl launch --terminate-running-process ${device} app.clef.chat`;
-  await chat(device).catch((error) => console.log("PROBE chat", String(error).slice(0, 300)));
-  await Bun.sleep(4000);
+  const texts = Object.entries(sent).map(([id, messages]) => [
+    id,
+    messages.map((message) => message.text),
+  ]);
+  assert.deepEqual(Object.fromEntries(texts), {
+    "1": [
+      `Plan this\n\n${address}/walks`,
+    ],
+    "2": [
+      "Hello",
+    ],
+  });
 } finally {
   server.stop(true);
   if (device) await $`xcrun simctl delete ${device}`;
