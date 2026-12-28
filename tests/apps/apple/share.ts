@@ -305,17 +305,60 @@ try {
   };
   const page = `${address}/walks`;
   await openShareSheet(device, page);
-  await at(332, 657, "homeward", 8000);
+  await Bun.sleep(4000);
+  await at(332, 657, "homeward-1", 2500);
+  await Bun.sleep(5000);
+  await capture(device, "homeward-2");
+  await at(332, 657, "homeward-3", 8000);
   await probe("homeward");
-  await at(362, 95, "sent", 4000);
+  const diagnose = async (title: string, predicate: string) => {
+    const lines =
+      await $`xcrun simctl spawn ${device} log show --last 4m --style compact --predicate ${predicate}`
+        .quiet()
+        .nothrow()
+        .text();
+    for (const line of lines.split("\n").slice(0, 60))
+      console.log("PROBE", title, line.slice(0, 420));
+  };
+  await diagnose(
+    "extension",
+    'eventMessage CONTAINS "app.clef.chat.share" AND (messageType == error OR messageType == fault OR eventMessage CONTAINS[c] "fail" OR eventMessage CONTAINS[c] "exit" OR eventMessage CONTAINS[c] "crash")',
+  );
+  await diagnose("share", 'process == "Share" AND (messageType == error OR messageType == fault)');
+  const reports = await $`ls -t ${process.env.HOME}/Library/Logs/DiagnosticReports`
+    .quiet()
+    .nothrow()
+    .text();
+  console.log("PROBE reports", reports.replaceAll("\n", " "));
+  const report = reports.split("\n").find((name) => name.startsWith("Share"));
+  if (report) {
+    const text = await Bun.file(
+      `${process.env.HOME}/Library/Logs/DiagnosticReports/${report}`,
+    ).text();
+    const crash = JSON.parse(text.slice(text.indexOf("\n")));
+    console.log(
+      "PROBE crash",
+      JSON.stringify(crash.exception),
+      JSON.stringify(crash.termination),
+      JSON.stringify(crash.asi),
+    );
+    const thread = crash.threads.find((item: { triggered?: boolean }) => item.triggered);
+    console.log(
+      "PROBE frames",
+      thread?.frames
+        .slice(0, 30)
+        .map((frame: { symbol?: string }) => frame.symbol)
+        .join(" | "),
+    );
+  }
   console.log("PROBE sent", JSON.stringify(sent));
   await $`xcrun simctl launch --terminate-running-process ${device} app.clef.chat`;
   await chat(device).catch((error) => console.log("PROBE chat", String(error).slice(0, 300)));
-  console.log("PROBE sent", JSON.stringify(sent));
-  await openShareSheet(device, page);
-  await capture(device, "suggestions");
-  await at(62, 657, "suggested", 8000);
-  await probe("suggested");
+  await Bun.sleep(4000);
+  await diagnose(
+    "donation",
+    'process == "Homeward" AND (subsystem == "com.apple.siri" OR subsystem CONTAINS "intents" OR eventMessage CONTAINS[c] "donat")',
+  );
 } finally {
   server.stop(true);
   if (device) await $`xcrun simctl delete ${device}`;
