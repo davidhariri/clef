@@ -81,11 +81,14 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing system boundaries.
 - Pure wording and agent-policy edits do not consume a version unless they change user-visible behavior or release contents.
 - Keep the root package and all workspace package versions identical.
 - Use prerelease versions until the project is ready for general use.
-- Before reporting a system change as complete, bump the version, run `bun run check` and `docker build .`, commit, push `main`, tag the version, and publish GitHub release notes.
+- Before reporting a system change as complete, bump the version, run `bun run check` and `docker build .`, commit, push `main`, and push a release tag.
+- GitHub Actions makes the release from the tag. It runs the checks, builds, signs and notarizes the Mac app, publishes the GitHub release, and offers the update to the Mac app. It also uploads the iPhone and iPad app to TestFlight for the internal group only. A person decides if an external group gets a build. Do not publish these by hand. If a step fails, fix the cause and run the failed jobs again.
+- Use an annotated tag with a title, an empty line, and the release notes. Write the notes in Markdown and use `git tag -a --cleanup=verbatim -F <file> v<version>`.
 - Release only from a clean `main` branch after the required checks pass.
-- Tag releases as `v<version>` and publish them as GitHub releases. Mark development releases as prereleases.
-- For a release with `Homeward.zip`, increase `CURRENT_PROJECT_VERSION`, also when only the server changed. Set the macOS `MARKETING_VERSION` to match, for example `0.1.76` for `0.1.0-alpha.76`, because the update window shows it. Notarize the app from `xcodebuild -exportArchive`, not the copy in the archive, because only the export signs the update helpers. After the GitHub release is public, run `apps/apple/appcast.sh <version>` on the Mac that has the update key. Commit `apps/site/appcast.xml` and push `main`. The Mac app offers the update only after this step.
-- Never commit, print, or upload the private update key.
+- Tag releases as `v<version>`. GitHub marks a version with a hyphen as a prerelease.
+- For each release, increase `CURRENT_PROJECT_VERSION`, also when only the server changed. Set the macOS `MARKETING_VERSION` to match, for example `0.1.76` for `0.1.0-alpha.76`, because the update window shows it. `apps/apple/verify-release.sh <tag>` checks these before the build.
+- Keep the signing secrets only in the `release` environment, which only version tags can use. Do not give them to other workflows or print them.
+- Never commit or print the private update key.
 - Keep release notes in GitHub. Do not add a changelog file.
 - Do not publish npm packages until distribution through npm is an explicit project decision.
 

@@ -149,16 +149,16 @@ The included server uses the data directory `~/.config/clef`. A server without t
 
 ```mermaid
 flowchart LR
-    release["GitHub release\nHomeward.zip"] --> script["appcast.sh"]
-    key["Update key\nmaintainer's Keychain"] --> script
-    script --> feed["Signed feed\nHomeward website"]
+    tag["Version tag"] --> actions["GitHub Actions\nbuild, sign, notarize"]
+    actions --> release["GitHub release\nHomeward.zip"]
+    actions -->|"Signs with the update key"| feed["Signed feed\nHomeward website"]
     feed -->|"Checks once a day"| app["Homeward for Mac"]
     release -->|"Download"| app
 ```
 
 The Mac app uses Sparkle to find and install a new release. It reads a signed feed from the Homeward website once a day. The user can turn off this check, or start one from the app menu. The app asks the user before it installs an update. It does not install updates silently.
 
-Each update has an EdDSA signature and an Apple Developer ID signature. The app has the public update key. It refuses a feed or a download that the private key did not sign. It checks the download before it extracts the files. The private key stays in the Keychain of the maintainer. It is not in the repository or in GitHub.
+Each update has an EdDSA signature and an Apple Developer ID signature. The app has the public update key. It refuses a feed or a download that the private key did not sign. It checks the download before it extracts the files. The private key is in the Keychain of the maintainer and in a protected GitHub environment. Only workflow runs for a version tag can use this environment. The private key is not in the repository.
 
 An update replaces the full app bundle, which includes the server and the Bun runtime. When the app opens again, it registers the launch agent again. This starts the new server. If the user quits the app before it opens again, the old server continues until the user opens the app. During this time, some tools can fail, because their files were replaced. Agents continue their saved work after the restart. An update does not change the data directory.
 

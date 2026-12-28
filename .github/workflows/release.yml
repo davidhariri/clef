@@ -1,0 +1,161 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - v*
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: git fetch --force origin "$GITHUB_REF:$GITHUB_REF"
+      - run: apps/apple/verify-release.sh "$GITHUB_REF_NAME"
+
+  check:
+    uses: ./.github/workflows/check.yml
+
+  build-mac:
+    needs:
+      - verify
+      - check
+    runs-on: xcode-27
+    environment: release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo xcode-select --switch "$(ls -d /Applications/Xcode_27.3*.app | sort | tail -1)"
+      - run: npm install --global bun@1.5.0
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: apps/apple/install-signing.sh
+        env:
+          CERTIFICATE: ${{ secrets.DEVELOPER_ID_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.DEVELOPER_ID_CERTIFICATE_PASSWORD }}
+          PROFILE: ${{ secrets.DEVELOPER_ID_PROFILE }}
+          PROFILE_EXTENSION: provisionprofile
+      - run: apps/apple/build-mac.sh "$RUNNER_TEMP/release"
+        env:
+          APPLE_KEY: ${{ secrets.APPLE_KEY }}
+          APPLE_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+          APPLE_ISSUER_ID: ${{ secrets.APPLE_ISSUER_ID }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Homeward
+          path: ${{ runner.temp }}/release/Homeward.zip
+          if-no-files-found: error
+
+  publish-mac:
+    if: github.ref_type == 'tag'
+    needs: build-mac
+    runs-on: xcode-27
+    environment: release
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Homeward
+          path: ${{ runner.temp }}
+      - name: Publish the GitHub release
+        run: |
+          git fetch --force origin "$GITHUB_REF:$GITHUB_REF"
+          git tag --list --format='%(contents:body)' "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+          if ! gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
+          fi
+          gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP/Homeward.zip" --clobber
+          case "$GITHUB_REF_NAME" in *-*) prerelease=true ;; *) prerelease=false ;; esac
+          gh release edit "$GITHUB_REF_NAME" --draft=false --prerelease="$prerelease"
+      - name: Sign the update feed
+        env:
+          UPDATE_PRIVATE_KEY: ${{ secrets.UPDATE_PRIVATE_KEY }}
+        run: |
+          sudo xcode-select --switch "$(ls -d /Applications/Xcode_27.3*.app | sort | tail -1)"
+          apps/apple/appcast.sh "${GITHUB_REF_NAME#v}"
+          cp apps/site/appcast.xml "$RUNNER_TEMP/appcast.xml"
+      - name: Offer the update
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3; do
+            git fetch origin main
+            git checkout --force -B main FETCH_HEAD
+            cp "$RUNNER_TEMP/appcast.xml" apps/site/appcast.xml
+            sed -i '' -E "s#releases/download/v[^/]+/Homeward.zip#releases/download/$GITHUB_REF_NAME/Homeward.zip#g" apps/site/index.html
+            git add apps/site
+            git diff --cached --quiet || git commit -m "Offer $GITHUB_REF_NAME to the Mac app"
+            if git push origin main; then
+              gh workflow run pages.yml --ref main
+              exit 0
+            fi
+          done
+          exit 1
+
+  build-mobile:
+    needs:
+      - verify
+      - check
+    runs-on: xcode-27
+    environment: release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo xcode-select --switch "$(ls -d /Applications/Xcode_27.3*.app | sort | tail -1)"
+      - run: npm install --global bun@1.5.0
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: apps/apple/install-signing.sh
+        env:
+          CERTIFICATE: ${{ secrets.DISTRIBUTION_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.DISTRIBUTION_CERTIFICATE_PASSWORD }}
+          PROFILE: ${{ secrets.APP_STORE_PROFILE }}
+          EXTENSION_PROFILE: ${{ secrets.APP_STORE_PREVIEWS_PROFILE }}
+          PROFILE_EXTENSION: mobileprovision
+      - run: apps/apple/build-mobile.sh "$RUNNER_TEMP/release"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Homeward-iOS
+          path: ${{ runner.temp }}/release/Homeward.ipa
+          if-no-files-found: error
+
+  publish-mobile:
+    needs: build-mobile
+    runs-on: xcode-27
+    environment: release
+    env:
+      APPLE_KEY: ${{ secrets.APPLE_KEY }}
+      APPLE_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+      APPLE_ISSUER_ID: ${{ secrets.APPLE_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Homeward-iOS
+          path: ${{ runner.temp }}
+      - run: sudo xcode-select --switch "$(ls -d /Applications/Xcode_27.3*.app | sort | tail -1)"
+      - run: npm install --global bun@1.5.0
+      - run: apps/apple/upload-mobile.sh validate "$RUNNER_TEMP/Homeward.ipa"
+      - if: github.ref_type == 'tag'
+        run: apps/apple/upload-mobile.sh upload "$RUNNER_TEMP/Homeward.ipa"
+      - if: github.ref_type == 'tag'
+        run: |
+          git fetch --force origin "$GITHUB_REF:$GITHUB_REF"
+          git tag --list --format='%(contents:body)' "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+          build="$(sed -n 's/.*CURRENT_PROJECT_VERSION = \([0-9]*\);.*/\1/p' apps/apple/Clef.xcodeproj/project.pbxproj | sort -u)"
+          bun --no-env-file apps/apple/testflight.ts app.clef.chat "$build" Personal "$RUNNER_TEMP/notes.md"

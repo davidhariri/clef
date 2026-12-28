@@ -39,10 +39,15 @@ xcodebuild -resolvePackageDependencies -project apps/apple/Clef.xcodeproj -schem
   -packageAuthorizationProvider netrc \
   -clonedSourcePackagesDirPath "$work/packages" > "$work/packages.log" || { cat "$work/packages.log" >&2; exit 1; }
 
-"$work/packages/artifacts/sparkle/Sparkle/bin/generate_appcast" \
+set -- "$work/updates"
+if [ -n "${UPDATE_PRIVATE_KEY:-}" ]; then
+  set -- --ed-key-file - "$@"
+fi
+
+printf '%s\n' "${UPDATE_PRIVATE_KEY:-}" | "$work/packages/artifacts/sparkle/Sparkle/bin/generate_appcast" \
   --download-url-prefix "https://github.com/davidhariri/clef/releases/download/v$version/" \
   --embed-release-notes --maximum-deltas 0 --maximum-versions 1 \
-  -o "$work/appcast.xml" "$work/updates"
+  -o "$work/appcast.xml" "$@"
 
 for expected in "<!-- sparkle-signatures:" "sparkle:edSignature=" "v$version/Homeward.zip" "<sparkle:version>$build</sparkle:version>"; do
   if ! grep -qF "$expected" "$work/appcast.xml"; then
