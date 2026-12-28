@@ -123,7 +123,7 @@ Nerd Mode syncs through iCloud on the same Apple Account. You can also use it wi
 
 **Settings → Advanced → Nerd Mode** is off by default. Turn it on to inspect tool calls, results, and any thinking blocks the model shares. Compact activity rows group consecutive steps and count commands and tool calls. Tap a row to inspect each step, then switch between **Call** and **Result** for a tool. **Copy** copies the selected tab. This also works for saved chats and does not turn on model thinking or Internet access.
 
-Each model call records total input tokens, output tokens, and the percentage of input read from cache. Stats rows use abbreviated counts; tap for exact counts, output speed, and turn duration when available. Calls within an activity group keep their individual stats in its details. A separate **Cache break** row means the model reused fewer tokens than on its previous measured call in that chat. A longer prompt can lower the percentage without breaking the cache. A rate of 0% means the provider reported no reused tokens. Matching history alone does not guarantee a cache hit.
+Each model call records total input tokens, output tokens, and the percentage of input read from cache. Stats rows show output speed and turn duration when available, then the cache percentage. Tap a row for the token counts. Calls within an activity group keep their individual stats in its details. A separate **Cache break** row means the model reused fewer tokens than on its previous measured call in that chat. A longer prompt can lower the percentage without breaking the cache. A rate of 0% means the provider reported no reused tokens. Matching history alone does not guarantee a cache hit.
 
 Nerd Mode also shows when history is being compacted in the background, when a reply must wait for compaction, and when the summary is applied. Pi starts background compaction before the context fills and applies the summary between requests. Compaction can still reduce cache reuse. Ollama may queue the summary and reply if it cannot run both at once.
 
@@ -147,6 +147,18 @@ Use an eligible ChatGPT plan instead of an OpenAI API key. Every device with acc
 Homeward checks for new models when you open **Agent Settings** if the list is at least five minutes old or the server has restarted. If OpenAI is unreachable, Homeward keeps the last list. You do not need to sign in again after a server update.
 
 Disconnecting OpenAI removes the saved session for the whole server. It does not switch agents to another provider. If Homeward cannot confirm revocation, remove access in ChatGPT settings too.
+
+### Use a Claude or Gemini API key
+
+Anthropic and Google do not let Homeward use your Claude or Google AI plan. You can use an API key from either one. The server needs `HOMEWARD_PROVIDER_KEY`, as in [Sign in with ChatGPT](#sign-in-with-chatgpt). Homeward for Mac sets it for you.
+
+1. In **Settings → Providers**, find **Claude** or **Gemini** and choose **Create an API key**.
+2. Paste the key and connect. The server checks the key with the provider and saves it encrypted in `provider-keys.sqlite`.
+3. In **Agent Settings**, select the provider and a model. Connecting does not change any agent’s selection.
+
+The provider bills the key for what your agents use. Claude Max, Ultra, and Team plans include [monthly API credits](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers) that you can claim. Without billing on a Gemini key, Google can use your chats to [improve its products](https://ai.google.dev/gemini-api/terms#unpaid-services).
+
+Every device with access to this server can use, replace, or remove the keys. Removing a key does not switch agents to another provider. To revoke it, delete it on the provider’s website too. Update Homeward on all your devices before you connect a key, because older versions cannot open **Agent Settings** when Claude or Gemini models are listed.
 
 ### Optional image generation
 
@@ -215,6 +227,8 @@ The official app needs no Apple credentials on your server. iOS asks for permiss
 - **Open the chat:** Tap the alert. Homeward needs a connection to your server to load the full chat, but not to display the preview.
 
 Each alert shows the agent's picture from the agent list. Your server encrypts the agent name, its color, and a short excerpt for the sending device. The device decrypts them locally. Neither the push relay nor Apple's push servers get the readable text or preview key. See [how Homeward routes and encrypts notifications](ARCHITECTURE.md#push).
+
+The app icon and the Mac Dock show how many agent messages you haven't read, and the agent list shows the count for each agent. Opening a chat clears its count on every device. A closed iPhone or iPad app updates its icon with the next alert or when you open it. To hide the count, turn off **Badges** for Homeward in the system's notification settings.
 
 If alerts still show an old icon after an update, restart the device. iOS can keep the previous icon for notifications.
 

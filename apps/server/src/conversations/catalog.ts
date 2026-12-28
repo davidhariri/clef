@@ -4,14 +4,19 @@ import type { Models } from "@earendil-works/pi-ai/models";
 import {
   type AgentChange,
   AgentDoc,
+  type Conversation,
   type ConversationId,
+  type Cursor,
   configure,
   defineDoc,
+  type EntryId,
+  type EntryRecord,
   type Harness,
   InboxDoc,
   LiveDoc,
   type Storage,
   type Tx,
+  UserEntry,
 } from "@earendil-works/pi-durable";
 import type { InstructionFiles } from "../custom-instructions/index.ts";
 import { HttpError } from "../http/index.ts";
@@ -23,6 +28,7 @@ import { routineState } from "./routine-state.ts";
 import { sentMessage, sentText } from "./send-message.ts";
 import {
   agentEntry,
+  countUnread,
   isChatMessage,
   isHiddenInput,
   isQuietTurn,
@@ -78,7 +84,42 @@ export type ConversationSummary = {
   activity: number;
   lastMessage: string;
   status: "idle" | "responding";
+  unread: number;
 };
+
+const unreadPage = 128;
+const maximumUnreadEntries = 512;
+
+async function latestEntry(tx: Tx, conversationId: ConversationId) {
+  const page = await tx.scanEntries(
+    {
+      conversationId,
+    },
+    1,
+  );
+  return page.items[0]?.id ?? 0;
+}
+
+function startsUnread(entry: EntryRecord, readThrough: number) {
+  const message = entry.model?.[0];
+  if (message?.role !== "user" || entry.kind === privateNote) return false;
+  return entry.id <= readThrough || (UserEntry.is(entry) && !isHiddenInput(message));
+}
+
+async function unreadEntries(conversation: Conversation, readThrough: number) {
+  const entries: EntryRecord[] = [];
+  let cursor: Cursor | undefined;
+  do {
+    const page = await conversation.entries({}, unreadPage, cursor, context);
+    const start = page.items.findIndex((entry) => startsUnread(entry, readThrough));
+    if (start >= 0) return entries.concat(page.items.slice(0, start + 1));
+
+    entries.push(...page.items);
+    cursor = page.next;
+  } while (cursor && entries.length < maximumUnreadEntries);
+
+  return entries;
+}
 
 async function initializeCatalog(
   harness: Harness,
@@ -91,7 +132,9 @@ async function initializeCatalog(
       for (const chat of (await tx.doc(catalog)).chats) {
         chat.cacheSessionId ??= randomUUID();
         files.prepare(chat.id, "existing");
-        await tx.doc(messageState, chat.id as ConversationId);
+        const id = chat.id as ConversationId;
+        const state = await tx.doc(messageState, id);
+        state.readThrough ??= await latestEntry(tx, id);
       }
     }, context);
     return;
@@ -103,7 +146,7 @@ async function initializeCatalog(
   files.prepare(root.id, "new");
 
   await root.commit(async (tx) => {
-    await tx.doc(messageState, root.id);
+    (await tx.doc(messageState, root.id)).readThrough = 0;
     (await tx.doc(catalog)).chats.push({
       id: root.id,
       cacheSessionId: randomUUID(),
@@ -272,7 +315,7 @@ export async function openCatalog(
       },
     });
     await configure(tx, chat.id, agent());
-    await tx.doc(messageState, chat.id);
+    (await tx.doc(messageState, chat.id)).readThrough = 0;
     files.prepare(chat.id, "new");
 
     return {
@@ -335,6 +378,7 @@ export async function openCatalog(
         index.chats.push(await newChat(tx, "", "Chief"));
       }
 
+      unreadCounts.delete(conversationId);
       return "removed";
     }, context);
   }
@@ -343,6 +387,56 @@ export async function openCatalog(
     return harness.commit(async (tx) => {
       const index = await tx.doc(catalog);
       index.erasing = (index.erasing ?? []).filter((id) => !erased.includes(id));
+    }, context);
+  }
+
+  const unreadCounts = new Map<
+    number,
+    {
+      latest: EntryId;
+      readThrough: number;
+      count: number;
+    }
+  >();
+
+  async function unread(conversation: Conversation, latest: EntryId | undefined) {
+    const state = await harness.snapshot(messageState, conversation.id, context);
+    const readThrough = state?.readThrough ?? 0;
+    if (latest === undefined || latest <= readThrough) return 0;
+
+    const known = unreadCounts.get(conversation.id);
+    if (known?.latest === latest && known.readThrough === readThrough) return known.count;
+
+    const count = countUnread(await unreadEntries(conversation, readThrough), readThrough);
+    unreadCounts.set(conversation.id, {
+      latest,
+      readThrough,
+      count,
+    });
+    return count;
+  }
+
+  async function totalUnread() {
+    const counts = await Promise.all(
+      chats().map(async (chat) => {
+        const conversation = await harness.conversation(chat.id as ConversationId, context);
+        const latest = await conversation?.entries({}, 1, undefined, context);
+        return conversation ? unread(conversation, latest?.items[0]?.id) : 0;
+      }),
+    );
+    return counts.reduce((total, count) => total + count, 0);
+  }
+
+  function read(id: string, through: number) {
+    return harness.commit(async (tx) => {
+      const chat = (await tx.doc(catalog)).chats.find((item) => String(item.id) === id);
+      if (!chat) return false;
+
+      const conversationId = chat.id as ConversationId;
+      const latest = Math.min(through, await latestEntry(tx, conversationId));
+      const state = await tx.doc(messageState, conversationId);
+      if (latest > (state.readThrough ?? 0)) state.readThrough = latest;
+      return true;
     }, context);
   }
 
@@ -379,6 +473,7 @@ export async function openCatalog(
       activity: latest.items[0]?.id ?? conversation.id,
       lastMessage: last ? (sent ? sentText(sent) : messageText(last)).slice(0, 180) : "",
       status: live?.run && !isQuietTurn(messages) ? "responding" : "idle",
+      unread: await unread(conversation, latest.items[0]?.id),
     };
   }
 
@@ -394,6 +489,8 @@ export async function openCatalog(
     remove,
     forgetErased,
     setTitle,
+    read,
+    totalUnread,
     summary,
     state,
   };

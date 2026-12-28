@@ -89,6 +89,7 @@ export type Conversations = {
   push: Notifications;
   close(): Promise<void>;
   create(key: string, title: string): Promise<ConversationSummary | undefined>;
+  read: Catalog["read"];
   remove: Catalog["remove"];
   settings: Catalog["settings"];
   generateImage: ReturnType<typeof installImageGeneration>;
@@ -177,7 +178,7 @@ export async function openConversations(options: ConversationOptions): Promise<C
   if (erased.length) await catalog.forgetErased(erased);
   const mutate = conversationMutations();
   installCustomInstructions(registry, files, catalog);
-  if (options.providers.credentials) {
+  if (options.providers.subscription) {
     registry.install(temporaryChatGPTSessionHeaders((id) => catalog.find(id)?.cacheSessionId));
   }
 
@@ -233,6 +234,7 @@ export async function openConversations(options: ConversationOptions): Promise<C
             title: chat.title,
             body,
             tint: chat.tint,
+            badge: await catalog.totalUnread(),
           };
     },
   );
@@ -486,6 +488,7 @@ function createConversations(
         return chat && catalog.summary(chat);
       });
     },
+    read: catalog.read,
     get: chatSnapshot,
     has: catalog.has,
     async list() {

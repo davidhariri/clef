@@ -32,6 +32,7 @@ private struct MainView: View {
     @Environment(\.scenePhase) private var phase
     #if os(macOS)
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.appearsActive) private var appearsActive
     #else
     @State private var showingSettings = false
     @Environment(\.horizontalSizeClass) private var width
@@ -75,12 +76,16 @@ private struct MainView: View {
             if server.paused { editor.configuring = nil }
             notifications.visibleChat = id
         }
+        .onChange(of: reading, initial: true) { chat.reading = reading }
         .onChange(of: nerdMode) { if !nerdMode { chat.hideDiagnostics() } }
         .task(id: server.reachable) {
             if server.reachable { await connection.remember() }
         }
         .task(id: active) {
             if active { await notifications.connect(connection) }
+        }
+        .task(id: active ? notifications.received : nil) {
+            if active { try? await server.refresh() }
         }
         .task(id: active ? notifications.target : nil) { await openNotification() }
         .task(id: stream) { await chat.follow(stream) }
@@ -91,6 +96,14 @@ private struct MainView: View {
         !server.paused && phase != .background
         #else
         !server.paused && phase == .active
+        #endif
+    }
+
+    private var reading: Bool {
+        #if os(macOS)
+        active && !covered && appearsActive
+        #else
+        active && !covered && (!compact || compactColumn == .detail)
         #endif
     }
 

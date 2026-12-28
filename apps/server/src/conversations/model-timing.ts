@@ -23,7 +23,7 @@ export function measureModelTiming(provider: Provider): Provider {
       return lazyStream(model, async () =>
         timedEvents(
           provider.streamSimple(model, request, options),
-          model.provider === "openai" ? options?.apiKey : undefined,
+          model.provider === "ollama" ? undefined : options?.apiKey,
         ),
       );
     },

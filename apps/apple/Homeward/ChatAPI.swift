@@ -7,6 +7,7 @@ struct Conversation: Decodable, Equatable, Identifiable, Sendable {
     let status: String
     let lastMessage: String?
     let activity: Double?
+    var unread: Int? = nil
 
     var name: String { title ?? "Agent" }
     var validID: Bool { !id.isEmpty && id.allSatisfy { $0.isASCII && $0.isNumber } }
@@ -102,12 +103,23 @@ struct Snapshot: Decodable, Equatable, Sendable {
 
 struct AgentSettings: Decodable, Equatable, Sendable {
     enum Provider: String, Decodable, Sendable {
-        case ollama, openai
+        case ollama, openai, anthropic, google
 
         var name: String {
             switch self {
             case .ollama: "Ollama"
             case .openai: "OpenAI"
+            case .anthropic: "Claude"
+            case .google: "Gemini"
+            }
+        }
+
+        var recipient: String? {
+            switch self {
+            case .ollama: nil
+            case .openai: "OpenAI"
+            case .anthropic: "Anthropic"
+            case .google: "Google"
             }
         }
     }
@@ -354,6 +366,44 @@ struct ChatAPI: Sendable, Identifiable {
         return try JSONDecoder().decode(Response.self, from: data)
     }
 
+    static func providerKey(_ connection: Connection, _ provider: KeyProvider) async throws -> KeyProviderStatus {
+        try await providerKey(connection, provider, method: "GET")
+    }
+
+    static func saveProviderKey(
+        _ connection: Connection, _ provider: KeyProvider, key: String
+    ) async throws -> KeyProviderStatus {
+        try await providerKey(connection, provider, method: "PUT", body: JSONEncoder().encode(["key": key]))
+    }
+
+    static func removeProviderKey(_ connection: Connection, _ provider: KeyProvider) async throws -> KeyProviderStatus {
+        try await providerKey(connection, provider, method: "DELETE")
+    }
+
+    private static func providerKey(
+        _ connection: Connection, _ provider: KeyProvider, method: String, body: Data? = nil
+    ) async throws -> KeyProviderStatus {
+        var request = request(connection, path: "v1/providers/\(provider.rawValue)")
+        request.httpMethod = method
+        request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
+        if let body {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = body
+        }
+
+        let (data, response) = try await session.data(for: request)
+        switch (response as? HTTPURLResponse)?.statusCode {
+        case 400: throw KeyProviderError.rejected
+        case 404, 405: throw KeyProviderError.unsupported
+        case 409: throw KeyProviderError.conflict
+        case 422: throw KeyProviderError.noModels
+        case 502: throw KeyProviderError.providerFailed
+        default: try check(response, expected: 200)
+        }
+
+        return try JSONDecoder().decode(KeyProviderStatus.self, from: data)
+    }
+
     func settings(change: Data? = nil) async throws -> AgentSettings {
         var request = Self.request(connection, id: id, action: "settings")
         request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
@@ -520,6 +570,16 @@ struct ChatAPI: Sendable, Identifiable {
 
         let (_, response) = try await session.data(for: request)
         try check(response, expected: 204)
+    }
+
+    func read(through messageID: String) async throws {
+        var request = Self.request(connection, id: id, action: "read")
+        request.httpMethod = "PUT"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(["messageId": messageID])
+
+        let (_, response) = try await Self.session.data(for: request)
+        try Self.check(response, expected: 204)
     }
 
     func greet() async throws {

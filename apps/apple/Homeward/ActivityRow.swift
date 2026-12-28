@@ -65,13 +65,8 @@ struct ActivityRow: View {
         if let group, group.hasEvents {
             Text(group.title)
         } else if message.role == "usage" {
-            let stats = ActivityStats(message: message)
-            ViewThatFits(in: .horizontal) {
-                Text(stats.full).fixedSize()
-                Text(stats.compact)
-            }
-            .monospacedDigit()
-            .accessibilityLabel(stats.details)
+            Text(ActivityStats(message: message).summary)
+                .monospacedDigit()
         } else if message.role == "cacheBreak", let previous = message.previous, let cached = message.cached {
             Text("Cache break · \(ActivityStats.count(previous)) → \(ActivityStats.count(cached))")
                 .monospacedDigit()
@@ -108,7 +103,7 @@ struct ActivitySheet: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 Label(message.activityTitle, systemImage: message.activityIcon)
                                 if message.role == "usage" {
-                                    Text(ActivityStats(message: message).compact)
+                                    Text(ActivityStats(message: message).summary)
                                         .font(.footnote)
                                         .foregroundStyle(.secondary)
                                 } else if message.state == "error" {

@@ -20,6 +20,7 @@ final class NotificationService: UNNotificationServiceExtension {
         }
 
         content.title = reply.title
+        if let badge = reply.badge { content.badge = NSNumber(value: badge) }
         if let text = try? AttributedString(markdown: reply.body), !text.characters.isEmpty {
             content.body = String(text.characters)
         } else {

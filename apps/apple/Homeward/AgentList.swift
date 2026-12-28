@@ -149,7 +149,9 @@ struct AgentList: View {
     }
 
     private func row(_ agent: Conversation) -> some View {
-        HStack(spacing: 12) {
+        let unread = agent.unread ?? 0
+
+        return HStack(spacing: 12) {
             AgentAvatar(agent: agent, size: avatarSize)
             VStack(alignment: .leading, spacing: textSpacing) {
                 Text(verbatim: agent.name).font(.headline).lineLimit(1)
@@ -160,9 +162,11 @@ struct AgentList: View {
                         Text(verbatim: String(AttributedString.reply(preview).characters)).lineLimit(previewLines)
                     }
                 }
-                .foregroundStyle(.secondary)
+                .foregroundStyle(unread > 0 ? .primary : .secondary)
             }
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+            Spacer(minLength: 0)
+            if unread > 0 { UnreadCount(count: unread) }
         }
         .frame(minHeight: targetSize)
         .padding(.vertical, rowPadding)
@@ -211,5 +215,21 @@ struct AgentList: View {
                 created(agent)
             }
         }
+    }
+}
+
+private struct UnreadCount: View {
+    let count: Int
+
+    var body: some View {
+        Text(verbatim: count > 99 ? "99+" : "\(count)")
+            .font(.caption.weight(.semibold))
+            .monospacedDigit()
+            .foregroundStyle(.white)
+            .padding(.horizontal, 6)
+            .frame(minWidth: 20, minHeight: 20)
+            .background(.blue, in: Capsule())
+            .fixedSize()
+            .accessibilityLabel("\(count) unread")
     }
 }

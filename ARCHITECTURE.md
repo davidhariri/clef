@@ -83,7 +83,7 @@ It supports macOS and Linux. It runs with Bun, either directly as the current us
 
 The server owns:
 
-- Conversations and messages.
+- Conversations and messages, and how far the user has read.
 - Active and interrupted agent work.
 - Model connections.
 - Tool permissions and approvals.
@@ -183,6 +183,9 @@ GET    /v1/providers/openai
 POST   /v1/providers/openai/sign-in
 POST   /v1/providers/openai/callback
 DELETE /v1/providers/openai
+GET    /v1/providers/:provider
+PUT    /v1/providers/:provider
+DELETE /v1/providers/:provider
 GET    /v1/secrets
 POST   /v1/secrets
 PUT    /v1/secrets/:uuid
@@ -213,6 +216,7 @@ PATCH  /v1/conversations/:id
 DELETE /v1/conversations/:id
 GET    /v1/conversations/:id
 POST   /v1/conversations/:id/messages
+PUT    /v1/conversations/:id/read
 PUT    /v1/conversations/:id/messages/:entryId/reaction
 GET    /v1/conversations/:id/messages/:entryId/attachments/:index
 GET    /v1/conversations/:id/messages/:entryId/picture
@@ -242,6 +246,10 @@ The server accepts only a regular UTF-8 file with one link. The app can save at 
 SSE sends complete conversation snapshots. A snapshot or event request with `?nerd=1` includes completed tool calls, tool results, visible thinking blocks, and token counts. The input count includes tokens read from and written to the cache. The server adds a cache break event when the number of tokens read from the cache decreases between successful model calls with input counts. The app shows outgoing messages immediately. It sends them in order for each agent. The app keeps unconfirmed messages in memory across reconnects. It matches each message with its saved row by the UUID in the idempotency key. A retry uses the same key.
 
 A message can include a `replyTo` entry ID. The server checks that the message is visible in the same conversation. It adds a short quote as untrusted data. The app uses the ID to show the original message. A reaction request sets `reaction` to one emoji or to `null` to remove it. The server stores reactions and the last seen entry in a conversation document. After a short delay, the server also tells the agent about the last reaction in a private note. If the agent is busy, the note waits until the turn ends. A removed reaction sends no note. The note starts a turn, and the agent can treat a positive reaction as a yes. It is not a direct request, so the agent can send only one final message and cannot request a secret. If the agent answers with only one emoji, the app does not show it. The delay and the wait are in memory. A restart during this time drops the note, but not the reaction. The app can send `X-Homeward-Installation` with a reaction to get an alert for the answer. A saved message has delivery state `delivered`. The state changes to `seen` when Homeward prepares the model request.
+
+The agent list gives an `unread` count for each agent. It is the number of agent messages in the chat after the last read entry and the last message from the user. Answers to other agents do not count. While a chat is visible in the active app, the app sends the ID of its last message to `PUT /v1/conversations/:id/read`. The server stores the last read entry in the conversation document, and it never moves back. Thus all devices share the read state. After an upgrade from a server without this state, all earlier messages count as read. The server looks at no more than about 500 entries for one count.
+
+The app shows the count in the agent list, and the total on the app icon and in the Dock. On iPhone and iPad, a closed app gets a new total only with an alert. If the user reads the chat on a different device, the icon keeps the old total until the next alert or until the app opens.
 
 A message can include up to four `attachments`. Each item has a file `name`, a media `type`, and Base64 `data`. The message request limit is 6 MiB. Text can be empty if the message includes a file. The server accepts JPEG images up to 1 MiB each and 1,600 pixels on the longest side. It accepts up to 32 KiB of UTF-8 plain text in all files together. The app extracts text from PDFs before upload.
 
@@ -344,6 +352,14 @@ The server checks the state and exchanges the code with OpenAI. It uses `jose` t
 
 As a temporary measure, the server sends a stable `session_id` header for ChatGPT plan requests. Each conversation has a separate random ID. It stays the same after a restart. The ID is not part of the prompt. The server does not send this header to Ollama or with an API key.
 
+## Provider keys
+
+The owner can save one API key for Claude (`anthropic`) and one for Gemini (`google`). `HOMEWARD_PROVIDER_KEY` must be set. All authenticated devices can manage the keys. The API returns only the connection state.
+
+`PUT /v1/providers/:provider` accepts `{"key":"..."}`. The server gets the list of models from the provider before it saves the key. It does not save a key that the provider rejects. It refuses Claude plan tokens, because Anthropic does not permit other apps to use them. The server derives a separate encryption key from `HOMEWARD_PROVIDER_KEY` and stores each API key and its model list in `provider-keys.sqlite`. If the server cannot decrypt a key, it reports the provider as disconnected.
+
+The server offers only the listed models that Pi supports. It checks the lists again at the same intervals as the ChatGPT list. A new agent uses a listed model if the default model is not available. When the owner removes a key, agents that use it need a new model. The key does not go into model context, logs, or tool environments.
+
 ## Push
 
 The official app uses the Homeward relay for notifications only. The relay holds the signing key for Apple Push Notification service (APNs). The Homeward server does not need Apple credentials. Chat works without the relay.
@@ -389,7 +405,7 @@ On launch, a connected app with permission registers with its server again. This
 
 1. The app sends the installation ID in `X-Homeward-Installation` with the message. For a routine, the server records a mark for all devices. The server records this ID with the Pi Durable submission ID. A helper report or an answer from another agent uses the installation of the original request, not the latest message. The server waits for the answer in the background. It resumes pending waits after a restart.
 2. When the submission succeeds, the server looks up only that installation, or all registered installations for a routine. It skips delivery if there is no subscription. It does not send alerts for failed or cancelled submissions. It marks the submission before sending. If one answer covers several messages, each sending installation gets at most one alert for that answer.
-3. If a preview key is available, the server reads the exact answer for that submission. It encrypts a JSON object with `title`, `body`, and the optional `tint` using AES-256-GCM. The `tint` is the color of the agent. The title limit is 72 UTF-16 code units. The body limit is 240. The server uses a fresh 12-byte nonce and the UTF-8 conversation ID as authenticated data. The `preview` field is the Base64 encoding of the nonce, ciphertext, and 16-byte authentication tag in that order.
+3. If a preview key is available, the server reads the exact answer for that submission. It encrypts a JSON object with `title`, `body`, and the optional `tint` and `badge` using AES-256-GCM. The `tint` is the color of the agent. The `badge` is the total number of unread messages, which the extension puts on the app icon. The title limit is 72 UTF-16 code units. The body limit is 240. The server uses a fresh 12-byte nonce and the UTF-8 conversation ID as authenticated data. The `preview` field is the Base64 encoding of the nonce, ciphertext, and 16-byte authentication tag in that order.
 4. The server sends the handle as the bearer token to the relay's `POST /v1/notifications` endpoint. The body contains `conversationId` and the optional `preview`. The relay decrypts only the handle. It sends a generic alert and the conversation ID to APNs. If a preview is present, it includes the encrypted preview and sets `mutable-content` to `1`.
 5. iOS can run the extension without opening Homeward. The extension checks and decrypts the preview locally. It makes no network request. It draws the initial of the agent on its color, as in the agent list. It gives iOS the agent name, picture, and conversation ID as an incoming message, but not the text. iOS then shows the picture in the alert with the app icon as a badge. If the preview is absent or cannot be verified, the alert says `Reply ready`. iOS controls when the text is visible. Homeward suppresses the foreground alert for the selected chat.
 6. When the user taps the alert, the connected app uses the conversation ID to open the chat and fetch it from the server.

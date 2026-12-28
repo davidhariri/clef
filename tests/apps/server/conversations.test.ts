@@ -122,6 +122,9 @@ async function expectMissing(id: string) {
     }),
     greet(id),
     react(id, "1", "👋"),
+    request(`${route}/read`, "PUT", {
+      messageId: "1",
+    }),
     request(`${route}/stop`, "POST"),
     request(`${route}/events`),
     request(`${route}/settings`),
@@ -357,6 +360,7 @@ test("new chats wait for input and pending replies prevent deletion", async () =
       activity: Number(chat.id),
       lastMessage: "",
       status: "idle",
+      unread: 0,
     });
     const initial = await snapshot(chat.id);
     expect(initial).toEqual({
@@ -432,6 +436,72 @@ test("new chats wait for input and pending replies prevent deletion", async () =
   expect((await request(route, "DELETE")).status).toBe(200);
   expect((await send("First", key)).status).toBe(404);
   expect(model.calls).toHaveLength(2);
+});
+
+test("unread replies are counted per agent until any device reads them, across restarts", async () => {
+  const model = holdReplies();
+  await start();
+  const [root] = await list();
+  const other = await create();
+  const read = (id: string, messageId: unknown) =>
+    request(`/${id}/read`, "PUT", {
+      messageId,
+    });
+  const unread = async () => (await list()).map((chat: { unread: number }) => chat.unread);
+
+  await greet(other.id);
+  await message(root.id, "First", randomUUID());
+  expect(await unread()).toEqual([
+    0,
+    0,
+  ]);
+  model.release();
+  const greeting = await completed(other.id, 1);
+  const chat = await completed(root.id, 2);
+  expect(await unread()).toEqual([
+    1,
+    1,
+  ]);
+
+  await server.close();
+  await start();
+  expect(await unread()).toEqual([
+    1,
+    1,
+  ]);
+
+  const [question, answer] = chat.messages;
+  expect((await read(root.id, question.id)).status).toBe(204);
+  expect(await unread()).toEqual([
+    1,
+    1,
+  ]);
+  expect((await read(root.id, answer.id)).status).toBe(204);
+  expect((await read(root.id, question.id)).status).toBe(204);
+  expect(await unread()).toEqual([
+    0,
+    1,
+  ]);
+  expect((await read(other.id, String(Number.MAX_SAFE_INTEGER))).status).toBe(204);
+  expect(await unread()).toEqual([
+    0,
+    0,
+  ]);
+
+  await message(other.id, "Second", randomUUID());
+  await completed(other.id, greeting.messages.length + 2);
+  expect(await unread()).toEqual([
+    0,
+    1,
+  ]);
+
+  expect((await read(root.id, "streaming")).status).toBe(400);
+  expect((await request(`/${root.id}/read`, "PUT", {})).status).toBe(400);
+  expect((await request(`/${root.id}/read`, "POST", {})).status).toBe(405);
+  const unauthorized = await http(new URL(`${path}/${root.id}/read`, server.url), {
+    method: "PUT",
+  });
+  expect(unauthorized.status).toBe(401);
 });
 
 function reply(id: string, replyTo: unknown, key: string = randomUUID()) {

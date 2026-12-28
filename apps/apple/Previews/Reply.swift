@@ -5,6 +5,7 @@ struct Reply: Decodable {
     let title: String
     let body: String
     let tint: ChatTint?
+    let badge: Int?
 
     static func open(_ data: Data, conversation: String, key: SymmetricKey) throws -> Reply {
         let box = try AES.GCM.SealedBox(combined: data)

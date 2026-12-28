@@ -47,6 +47,9 @@ struct ProviderSettings: View {
             }
             .disabled(action != nil)
 
+            ProviderKeySection(connection: connection, provider: .anthropic)
+            ProviderKeySection(connection: connection, provider: .google)
+
             #if os(macOS)
             if let cancelSignIn {
                 Section {
