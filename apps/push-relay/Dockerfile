@@ -5,7 +5,7 @@ COPY package.json bun.lock ./
 COPY apps/server/package.json apps/server/package.json
 COPY apps/push-relay/package.json apps/push-relay/package.json
 
-RUN bun install --frozen-lockfile --production --ignore-scripts --filter @clef/push-relay
+RUN bun install --frozen-lockfile --production --ignore-scripts --filter @homeward/push-relay
 
 FROM oven/bun:1.5.0-slim
 

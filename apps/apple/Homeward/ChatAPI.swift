@@ -557,7 +557,7 @@ struct ChatAPI: Sendable, Identifiable {
         request.url?.append(component: "reaction")
         request.httpMethod = "PUT"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue(installation, forHTTPHeaderField: "X-Clef-Installation")
+        request.setValue(installation, forHTTPHeaderField: "X-Homeward-Installation")
         request.httpBody = try JSONSerialization.data(withJSONObject: ["reaction": reaction as Any? ?? NSNull()])
 
         let (_, response) = try await Self.session.data(for: request)
@@ -645,7 +645,7 @@ struct ChatAPI: Sendable, Identifiable {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(key.uuidString, forHTTPHeaderField: "Idempotency-Key")
-        request.setValue(installation, forHTTPHeaderField: "X-Clef-Installation")
+        request.setValue(installation, forHTTPHeaderField: "X-Homeward-Installation")
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.withoutEscapingSlashes, .sortedKeys]
         request.httpBody = try encoder.encode(input)

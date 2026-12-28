@@ -3,7 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum LogReport {
-    static let directory = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Logs/Clef")
+    static let directory = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Logs/Homeward")
     static let serverLog = directory.appending(path: "server.log")
     static let previousServerLog = directory.appending(path: "server-previous.log")
 

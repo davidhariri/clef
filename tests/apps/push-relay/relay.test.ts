@@ -19,7 +19,7 @@ const settings = {
   APNS_ENVIRONMENT: "sandbox",
   APNS_TEAM_ID: "TESTTEAM01",
   APNS_KEY_ID: "TESTKEY001",
-  APNS_TOPIC: "com.example.clef",
+  APNS_TOPIC: "com.example.homeward",
   APNS_PRIVATE_KEY: pair.privateKey
     .export({
       format: "pem",

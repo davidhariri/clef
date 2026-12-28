@@ -32,7 +32,7 @@ function answered(id: number, answer = id): Submission {
 }
 
 test("follow-ups keep the first installation across retries, acknowledgment and restart", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "clef-follow-up-"));
+  const directory = await mkdtemp(join(tmpdir(), "homeward-follow-up-"));
   const sender = randomUUID();
   const other = randomUUID();
   const handle = "a".repeat(86);
@@ -123,7 +123,7 @@ test("follow-ups keep the first installation across retries, acknowledgment and 
 
 async function delivery(enabled: boolean) {
   const key = enabled ? randomBytes(32) : undefined;
-  const directory = await mkdtemp(join(tmpdir(), "clef-push-"));
+  const directory = await mkdtemp(join(tmpdir(), "homeward-push-"));
   const token = randomUUID();
   const installation = randomUUID();
   const handle = "a".repeat(86);
@@ -248,7 +248,7 @@ async function delivery(enabled: boolean) {
       headers: {
         ...headers,
         "idempotency-key": randomUUID(),
-        "x-clef-installation": installation,
+        "x-homeward-installation": installation,
       },
       body: JSON.stringify({
         text: "Private question",

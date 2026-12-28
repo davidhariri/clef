@@ -24,7 +24,7 @@ let server: RunningServer | undefined;
 
 beforeEach(async () => {
   delete process.env.OPENAI_API_KEY;
-  directory = await mkdtemp(join(tmpdir(), "clef-providers-"));
+  directory = await mkdtemp(join(tmpdir(), "homeward-providers-"));
 });
 
 afterEach(async () => {
@@ -232,7 +232,7 @@ function openAI(query: URLSearchParams, outputs: object[] = []) {
 }
 
 test("provider controls require the server token and cannot replace an environment key", async () => {
-  await expect(start(token)).rejects.toThrow("separate CLEF_PROVIDER_KEY");
+  await expect(start(token)).rejects.toThrow("separate HOMEWARD_PROVIDER_KEY");
   await expect(start("invalid")).rejects.toThrow("32 hex-encoded bytes");
   await start("");
   for (const [path, method] of [
@@ -418,7 +418,7 @@ test("the encrypted Pi credential survives restart, rotates and disconnects with
     clientId,
     email,
   ];
-  await expect(start(randomBytes(32).toString("hex"))).rejects.toThrow("CLEF_PROVIDER_KEY");
+  await expect(start(randomBytes(32).toString("hex"))).rejects.toThrow("HOMEWARD_PROVIDER_KEY");
   await start();
   expect(await (await request()).json()).toEqual(connected);
   const path = await useModel();

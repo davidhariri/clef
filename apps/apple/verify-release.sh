@@ -14,7 +14,7 @@ fi
 tag="$1"
 version="${tag#v}"
 cd "$(dirname "$0")/../.."
-project=apps/apple/Clef.xcodeproj/project.pbxproj
+project=apps/apple/Homeward.xcodeproj/project.pbxproj
 
 git merge-base --is-ancestor "$tag^{commit}" origin/main || fail "$tag is not on main"
 [ "$(git cat-file -t "$tag")" = tag ] || fail "$tag has no release notes. Use an annotated tag"

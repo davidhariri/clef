@@ -33,7 +33,7 @@ struct ConnectionSignIn {
 
         let callback: URL
         do {
-            callback = try await browser.authenticate(using: page, callback: .customScheme("clef"), additionalHeaderFields: [:])
+            callback = try await browser.authenticate(using: page, callback: .customScheme("homeward"), additionalHeaderFields: [:])
         } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
             throw CancellationError()
         } catch {
@@ -44,7 +44,7 @@ struct ConnectionSignIn {
 
     private func approve(_ id: UUID, on page: URL) async throws {
         let showing = Task {
-            _ = try? await browser.authenticate(using: page, callback: .customScheme("clef"), additionalHeaderFields: [:])
+            _ = try? await browser.authenticate(using: page, callback: .customScheme("homeward"), additionalHeaderFields: [:])
         }
         let approval = Task {
             while !Task.isCancelled, await !isSignedIn(id) { try? await Task.sleep(for: .seconds(2)) }

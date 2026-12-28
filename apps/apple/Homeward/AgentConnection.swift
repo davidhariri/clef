@@ -114,7 +114,7 @@ enum ConnectionError: String, Decodable, LocalizedError {
         case .needsKey: "This service needs a key. Save the key in Secrets, then ask an agent to connect it."
         case .missing: "This connection was already removed."
         case .internetOff: "Turn on Internet access in Settings first."
-        case .signInDisabled: "Set CLEF_PROVIDER_KEY on the server to sign in to connections."
+        case .signInDisabled: "Set HOMEWARD_PROVIDER_KEY on the server to sign in to connections."
         case .signInFailed: "The service couldn’t complete the sign-in. Try again."
         case .signInDenied: "Access wasn’t allowed. Sign in again to use your account."
         case .signInExpired: "This sign-in expired. Try again."

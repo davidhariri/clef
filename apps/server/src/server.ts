@@ -25,7 +25,7 @@ export type RunningServer = {
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
   const access = createAccess(options.token);
   if (options.providerKey?.toLowerCase() === options.token.toLowerCase()) {
-    throw new Error("Use a separate CLEF_PROVIDER_KEY");
+    throw new Error("Use a separate HOMEWARD_PROVIDER_KEY");
   }
 
   await mkdir(options.dataDirectory, {

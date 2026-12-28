@@ -89,7 +89,7 @@ export function connectionStore(directory: string, vault: SecretStore["vault"]) 
       throw new HttpError(
         503,
         "sign_in_disabled",
-        "Set CLEF_PROVIDER_KEY to sign in to connections",
+        "Set HOMEWARD_PROVIDER_KEY to sign in to connections",
       );
     return sealed;
   }

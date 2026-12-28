@@ -32,7 +32,7 @@ export type SignInPage = {
   returns: boolean;
 };
 
-const publisher = "https://davidhariri.github.io/clef";
+const publisher = "https://davidhariri.github.io/homeward";
 const redirectUrl = `${publisher}/connected/`;
 const clientName = "Homeward";
 const signInLifetime = 10 * 60_000;
@@ -276,7 +276,7 @@ export function connectionSignIn(store: ConnectionStore, resolve: (template: str
         throw new HttpError(
           503,
           "sign_in_disabled",
-          "Set CLEF_PROVIDER_KEY to sign in to connections",
+          "Set HOMEWARD_PROVIDER_KEY to sign in to connections",
         );
 
       approvals.get(connection.id)?.abort();

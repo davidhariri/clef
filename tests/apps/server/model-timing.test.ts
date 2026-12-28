@@ -29,7 +29,7 @@ function start() {
 }
 
 beforeEach(async () => {
-  directory = await mkdtemp(join(tmpdir(), "clef-rate-"));
+  directory = await mkdtemp(join(tmpdir(), "homeward-rate-"));
   now = 0;
   const origin = Date.now();
   wallClock = spyOn(Date, "now").mockImplementation(() => origin + now);
@@ -328,7 +328,7 @@ async function postMessage(text: string, key: string, installation: string) {
     "POST",
     {
       "idempotency-key": key,
-      "x-clef-installation": installation,
+      "x-homeward-installation": installation,
     },
   );
   expect(result.status).toBe(202);

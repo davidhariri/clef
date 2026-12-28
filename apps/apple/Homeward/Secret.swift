@@ -53,8 +53,8 @@ enum SecretError: String, Decodable, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .disabled: "Set CLEF_PROVIDER_KEY on the server to enable Secrets."
-        case .locked: "Homeward can’t open your secrets. Check the saved data and the original CLEF_PROVIDER_KEY on the server."
+        case .disabled: "Set HOMEWARD_PROVIDER_KEY on the server to enable Secrets."
+        case .locked: "Homeward can’t open your secrets. Check the saved data and the original HOMEWARD_PROVIDER_KEY on the server."
         case .changed: "This secret changed on another device. Close the editor and refresh the list."
         case .duplicate: "That name is already in this collection. Choose a different name or replace the existing value."
         case .full: "This server already has 100 secrets. Delete one before adding another."

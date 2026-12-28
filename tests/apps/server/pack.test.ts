@@ -8,7 +8,7 @@ const token = randomUUID();
 let directory: string;
 
 beforeAll(async () => {
-  directory = await mkdtemp(join(tmpdir(), "clef-pack-"));
+  directory = await mkdtemp(join(tmpdir(), "homeward-pack-"));
   const pack = Bun.spawn(
     [
       process.execPath,
@@ -43,10 +43,10 @@ test("the packed server runs without its source or packages", async () => {
     {
       cwd: directory,
       env: {
-        CLEF_HOME: join(directory, "home"),
-        CLEF_PORT: "0",
-        CLEF_TOKEN: token,
-        CLEF_MODEL: "ollama/local",
+        HOMEWARD_HOME: join(directory, "home"),
+        HOMEWARD_PORT: "0",
+        HOMEWARD_TOKEN: token,
+        HOMEWARD_MODEL: "ollama/local",
       },
       stdout: "pipe",
       stderr: "inherit",

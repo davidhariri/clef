@@ -131,12 +131,12 @@ async function build(folder: string) {
   const app = join(folder, "ReactionProbe.app");
   const sdk = (await $`xcrun --sdk iphonesimulator --show-sdk-path`.text()).trim();
   const sources = [
-    ...new Bun.Glob("apps/apple/Clef/**/*.swift").scanSync(),
-  ].filter((path) => !path.endsWith("/ClefApp.swift"));
+    ...new Bun.Glob("apps/apple/Homeward/**/*.swift").scanSync(),
+  ].filter((path) => !path.endsWith("/HomewardApp.swift"));
   await Bun.write(
     `${app}/Info.plist`,
     JSON.stringify({
-      CFBundleIdentifier: "app.clef.ReactionProbe",
+      CFBundleIdentifier: "app.homeward.ReactionProbe",
       CFBundleName: "ReactionProbe",
       CFBundleExecutable: "ReactionProbe",
       CFBundlePackageType: "APPL",
@@ -486,7 +486,7 @@ try {
     server: server.url,
     token: "fixture",
   });
-  await $`xcrun simctl launch ${device} app.clef.ReactionProbe ${connection}`;
+  await $`xcrun simctl launch ${device} app.homeward.ReactionProbe ${connection}`;
   await check(device);
   await checkUpdates(device);
   await $`axe tap --udid ${device} --label Cancel --wait-timeout 5 --post-delay 0.9`;
