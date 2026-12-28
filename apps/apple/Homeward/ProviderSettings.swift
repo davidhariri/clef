@@ -5,6 +5,7 @@ struct ProviderSettings: View {
         case load, signIn, disconnect
     }
 
+    let server: Server
     let connection: Connection
     @State private var provider: OpenAIProvider?
     @State private var action: Action? = .load
@@ -49,6 +50,9 @@ struct ProviderSettings: View {
 
             ProviderKeySection(connection: connection, provider: .anthropic)
             ProviderKeySection(connection: connection, provider: .google)
+            if let offer = server.searchOffer {
+                SearchAccountSection(server: server, connection: connection, offer: offer)
+            }
 
             #if os(macOS)
             if let cancelSignIn {
@@ -77,6 +81,7 @@ struct ProviderSettings: View {
                 .onDisappear(perform: browser.cancel)
         }
         #endif
+        .task { await server.refreshConnections() }
         .task(id: action) {
             if let action { await perform(action) }
         }

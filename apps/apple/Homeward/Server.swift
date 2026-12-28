@@ -8,6 +8,7 @@ final class Server {
         didSet { showUnread() }
     }
     private(set) var connections: [AgentConnection]?
+    private(set) var searchOffer: ConnectionOffer?
     private(set) var paused = Connection.paused {
         didSet {
             UserDefaults.standard.set(paused, forKey: Connection.pauseKey)
@@ -54,6 +55,7 @@ final class Server {
             if !paused { ReplyNotifications.shared.disconnect(connection) }
             agents = []
             connections = nil
+            searchOffer = nil
             loadID = nil
             reached = false
             reachable = false
@@ -157,9 +159,10 @@ final class Server {
     func loadConnections() async throws {
         guard let connection else { return }
 
-        let connections = try await ChatAPI.connections(connection)
-        guard connection == self.connection, connections != self.connections else { return }
-        self.connections = connections
+        let list = try await ChatAPI.connections(connection)
+        guard connection == self.connection else { return }
+        if list.connections != connections { connections = list.connections }
+        if list.search != searchOffer { searchOffer = list.search }
     }
 
     func refreshConnections() async {

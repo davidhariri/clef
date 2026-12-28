@@ -35,6 +35,14 @@ const table = `CREATE TABLE IF NOT EXISTS connections (
   client TEXT
 ) STRICT`;
 
+export function signInDisabled() {
+  return new HttpError(
+    503,
+    "sign_in_disabled",
+    "Set HOMEWARD_PROVIDER_KEY to sign in to connections",
+  );
+}
+
 function clientColumn(client: ConnectionClient | undefined) {
   return client ? JSON.stringify(client) : null;
 }
@@ -85,12 +93,7 @@ export function connectionStore(directory: string, vault: SecretStore["vault"]) 
   }
 
   function required() {
-    if (!sealed)
-      throw new HttpError(
-        503,
-        "sign_in_disabled",
-        "Set HOMEWARD_PROVIDER_KEY to sign in to connections",
-      );
+    if (!sealed) throw signInDisabled();
     return sealed;
   }
 

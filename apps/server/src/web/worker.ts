@@ -7,13 +7,19 @@ import {
 } from "@earendil-works/pi-codemode";
 import quickjs from "quickjs-wasi/quickjs.wasm" with { type: "file" };
 import {
+  countRequest,
   download,
   downloadIcon,
   downloadLinkPictures,
   downloadPicture,
   searchRequest,
 } from "./download.ts";
-import { searchPages } from "./search.ts";
+import {
+  type SearchAnswer,
+  type SearchRequest,
+  type SearchResults,
+  searchPages,
+} from "./search.ts";
 
 const maximumPage = 30_000;
 const maximumOutput = 50_000;
@@ -35,10 +41,33 @@ function argument(args: unknown, key: string, limit: number) {
   throw new Error(`Provide a single ${key} of at most ${limit} characters`);
 }
 
+let asked = 0;
+
+function askServer(query: string) {
+  countRequest();
+  const id = ++asked;
+  return new Promise<SearchResults>((resolve, reject) => {
+    function receive(answer: SearchAnswer) {
+      if (answer.id !== id) return;
+
+      process.off("message", receive);
+      if (answer.results) resolve(answer.results);
+      else reject(new Error(answer.error));
+    }
+
+    process.on("message", receive);
+    process.send?.({
+      id,
+      query,
+    } satisfies SearchRequest);
+  });
+}
+
 const search: CodemodeTool = {
   name: "search",
   async execute(args, { signal }) {
-    return searchPages(argument(args, "query", 300), signal);
+    const query = argument(args, "query", 300);
+    return process.connected ? askServer(query) : searchPages(query, signal);
   },
 };
 
@@ -130,4 +159,5 @@ if (typeof input.links === "string") {
 } else {
   const result = await run(input.code);
   process.stdout.write(result.slice(0, maximumOutput));
+  if (process.connected) process.disconnect?.();
 }

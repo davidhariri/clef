@@ -306,13 +306,24 @@ const buffered = [
 ];
 
 function holdToolResult() {
-  const exec = childProcess.execFile;
+  const spawn = childProcess.spawn;
   const ready = Promise.withResolvers<() => void>();
-  const spy = spyOn(childProcess, "execFile").mockImplementation((file, args, options, callback) =>
-    exec(file, args, options, (error, output, stderr) => {
-      ready.resolve(() => callback(error, output, stderr));
-    }),
-  );
+  const spy = spyOn(childProcess, "spawn").mockImplementation(((
+    file: string,
+    args: string[],
+    options: childProcess.SpawnOptions,
+  ) => {
+    const child = spawn(file, args, options);
+    const on = child.on.bind(child);
+    child.on = (event: string, listener: (...values: unknown[]) => void) =>
+      on(
+        event,
+        event === "close"
+          ? (...values: unknown[]) => ready.resolve(() => listener(...values))
+          : listener,
+      );
+    return child;
+  }) as typeof spawn);
   return {
     ready: ready.promise,
     restore: () => spy.mockRestore(),
