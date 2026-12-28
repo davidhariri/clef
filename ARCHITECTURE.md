@@ -160,7 +160,7 @@ The Mac app uses Sparkle to find and install a new release. It reads a signed fe
 
 Each update has an EdDSA signature and an Apple Developer ID signature. The app has the public update key. It refuses a feed or a download that the private key did not sign. It checks the download before it extracts the files. The private key stays in the Keychain of the maintainer. It is not in the repository or in GitHub.
 
-An update replaces the full app bundle, which includes the server and the Bun runtime. When the app opens again, it registers the launch agent again. This starts the new server. If the app does not open again, the old server finds that its program file changed and stops. Then launchd starts the new server. Agents continue their saved work after the restart. An update does not change the data directory.
+An update replaces the full app bundle, which includes the server and the Bun runtime. When the app opens again, it registers the launch agent again. This starts the new server. If the user quits the app before it opens again, the old server continues until the user opens the app. During this time, some tools can fail, because their files were replaced. Agents continue their saved work after the restart. An update does not change the data directory.
 
 A debug build, or a build without the public update key, does not check for updates.
 

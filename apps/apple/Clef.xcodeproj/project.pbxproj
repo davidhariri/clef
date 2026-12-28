@@ -210,7 +210,7 @@
 			repositoryURL = "https://github.com/sparkle-project/Sparkle";
 			requirement = {
 				kind = exactVersion;
-				version = 2.10.1;
+				version = 2.11.1;
 			};
 		};
 		CF0000000000000000000041 = {
@@ -220,7 +220,7 @@
 		};
 		CF0000000000000000000042 = {
 			isa = PBXBuildFile;
-			platformFilter = macos;
+			platformFilters = (macos);
 			productRef = CF0000000000000000000041;
 		};
 		CF0000000000000000000043 = {

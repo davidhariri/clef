@@ -23,7 +23,7 @@ codesign --verify --deep --strict "$app"
 xcrun stapler validate "$app"
 spctl --assess --type execute "$app"
 
-if [ -z "$(plutil -extract SUPublicEDKey raw "$app/Contents/Info.plist")" ]; then
+if [ -z "$(plutil -extract SUPublicEDKey raw "$app/Contents/Info.plist" 2>/dev/null || true)" ]; then
   echo "error: Clef.zip has no update key. Set UPDATE_PUBLIC_KEY, then build again" >&2
   exit 1
 fi
@@ -36,6 +36,7 @@ if [ "$build" -le "${published:-0}" ]; then
 fi
 
 xcodebuild -resolvePackageDependencies -project apps/apple/Clef.xcodeproj -scheme Clef \
+  -packageAuthorizationProvider netrc \
   -clonedSourcePackagesDirPath "$work/packages" > "$work/packages.log" || { cat "$work/packages.log" >&2; exit 1; }
 
 "$work/packages/artifacts/sparkle/Sparkle/bin/generate_appcast" \
@@ -43,7 +44,12 @@ xcodebuild -resolvePackageDependencies -project apps/apple/Clef.xcodeproj -schem
   --embed-release-notes --maximum-deltas 0 --maximum-versions 1 \
   -o "$work/appcast.xml" "$work/updates"
 
-grep -q 'sparkle:edSignature=' "$work/appcast.xml"
-grep -q "v$version/Clef.zip" "$work/appcast.xml"
+for expected in "<!-- sparkle-signatures:" "sparkle:edSignature=" "v$version/Clef.zip" "<sparkle:version>$build</sparkle:version>"; do
+  if ! grep -qF "$expected" "$work/appcast.xml"; then
+    echo "error: The new feed is missing $expected" >&2
+    exit 1
+  fi
+done
+
 cp "$work/appcast.xml" "$feed"
 echo "Wrote apps/site/appcast.xml for $version (build $build). Commit it and push main to offer the update."

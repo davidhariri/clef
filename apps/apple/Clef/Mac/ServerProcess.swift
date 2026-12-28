@@ -14,7 +14,6 @@ enum ServerProcess {
             "CLEF_HOME": LocalServerSettings.directory.path,
             "CLEF_TOKEN": keys.token,
             "CLEF_PROVIDER_KEY": keys.provider,
-            "CLEF_STOP_WHEN_REPLACED": "1",
             "CLEF_USER_HOME": NSHomeDirectory(),
             "HOME": NSHomeDirectory(),
             "USER": NSUserName(),

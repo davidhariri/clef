@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { cp, mkdtemp, rename, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -73,50 +73,6 @@ test("the packed server runs without its source or packages", async () => {
     expect(await server.exited).toBe(0);
   }
 });
-
-test("the included server stops when an update replaces it", async () => {
-  const installed = join(directory, "installed");
-  const update = join(directory, "update");
-  await cp(join(directory, "server"), installed, {
-    recursive: true,
-  });
-  await cp(join(directory, "server"), update, {
-    recursive: true,
-  });
-  const server = Bun.spawn(
-    [
-      process.execPath,
-      "--no-env-file",
-      "--no-install",
-      join(installed, "main.js"),
-    ],
-    {
-      cwd: installed,
-      env: {
-        CLEF_HOME: join(directory, "updated-home"),
-        CLEF_PORT: "0",
-        CLEF_TOKEN: token,
-        CLEF_MODEL: "ollama/local",
-        CLEF_STOP_WHEN_REPLACED: "1",
-      },
-      stdout: "pipe",
-      stderr: "inherit",
-    },
-  );
-
-  try {
-    const output = server.stdout.getReader();
-    await output.read();
-    await rename(installed, join(directory, "previous"));
-    await Bun.sleep(3_000);
-    expect(server.exitCode).toBeNull();
-
-    await rename(update, installed);
-    expect(await server.exited).toBe(0);
-  } finally {
-    server.kill();
-  }
-}, 15_000);
 
 test("the packed server runs restricted code from its own worker", async () => {
   const worker = Bun.spawn(
