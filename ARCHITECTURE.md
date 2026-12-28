@@ -183,6 +183,9 @@ GET    /v1/providers/openai
 POST   /v1/providers/openai/sign-in
 POST   /v1/providers/openai/callback
 DELETE /v1/providers/openai
+GET    /v1/providers/:provider
+PUT    /v1/providers/:provider
+DELETE /v1/providers/:provider
 GET    /v1/secrets
 POST   /v1/secrets
 PUT    /v1/secrets/:uuid
@@ -343,6 +346,14 @@ The app starts a temporary listener on the device loopback address. It sends the
 The server checks the state and exchanges the code with OpenAI. It uses `jose` to verify the ID token with the published OpenAI keys. It checks the issuer, audience, expiration, nonce, and permission to use the plan. The server stores a stable host ID and an encrypted session in `providers.sqlite`. Pi AI refreshes the credential before it expires. The store serializes writes and disconnects. A disconnect removes the local session and requests revocation at OpenAI. It does not change the model for any agent.
 
 As a temporary measure, the server sends a stable `session_id` header for ChatGPT plan requests. Each conversation has a separate random ID. It stays the same after a restart. The ID is not part of the prompt. The server does not send this header to Ollama or with an API key.
+
+## Provider keys
+
+The owner can save one API key for Claude (`anthropic`) and one for Gemini (`google`). `CLEF_PROVIDER_KEY` must be set. All authenticated devices can manage the keys. The API returns only the connection state.
+
+`PUT /v1/providers/:provider` accepts `{"key":"..."}`. The server gets the list of models from the provider before it saves the key. It does not save a key that the provider rejects. It refuses Claude plan tokens, because Anthropic does not permit other apps to use them. The server derives a separate encryption key from `CLEF_PROVIDER_KEY` and stores each API key and its model list in `provider-keys.sqlite`. If the server cannot decrypt a key, it reports the provider as disconnected.
+
+The server offers only the listed models that Pi supports. It checks the lists again at the same intervals as the ChatGPT list. A new agent uses a listed model if the default model is not available. When the owner removes a key, agents that use it need a new model. The key does not go into model context, logs, or tool environments.
 
 ## Push
 
