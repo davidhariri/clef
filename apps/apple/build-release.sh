@@ -1,0 +1,41 @@
+#!/bin/sh
+set -eu
+
+if [ $# -ne 1 ]; then
+  echo "usage: apps/apple/build-release.sh <output directory>" >&2
+  exit 64
+fi
+
+: "${NOTARY_KEY:?}" "${NOTARY_KEY_ID:?}" "${NOTARY_ISSUER_ID:?}"
+mkdir -p "$1"
+output="$(cd "$1" && pwd)"
+key="$output/notary.p8"
+trap 'rm -f "$key"' EXIT
+cd "$(dirname "$0")/../.."
+
+xcodebuild archive -project apps/apple/Clef.xcodeproj -scheme Clef -configuration Release \
+  -destination 'generic/platform=macOS' -archivePath "$output/Homeward.xcarchive" \
+  -packageAuthorizationProvider netrc -quiet \
+  CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="${SIGNING_IDENTITY:-Developer ID Application}" \
+  DEVELOPMENT_TEAM=QVX44SZ46V PROVISIONING_PROFILE_SPECIFIER="Homeward Developer ID"
+
+xcodebuild -exportArchive -archivePath "$output/Homeward.xcarchive" \
+  -exportPath "$output/export" -exportOptionsPlist apps/apple/ExportOptions.plist
+
+app="$output/export/Homeward.app"
+codesign --verify --deep --strict "$app"
+ditto -c -k --keepParent "$app" "$output/submission.zip"
+
+(umask 077 && printf '%s\n' "$NOTARY_KEY" > "$key")
+xcrun notarytool submit "$output/submission.zip" --wait --timeout 45m --output-format json \
+  --key "$key" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID" > "$output/notary.json" || true
+cat "$output/notary.json"
+if [ "$(plutil -extract status raw "$output/notary.json")" != Accepted ]; then
+  xcrun notarytool log "$(plutil -extract id raw "$output/notary.json")" \
+    --key "$key" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID"
+  exit 1
+fi
+
+xcrun stapler staple "$app"
+spctl --assess --type execute "$app"
+ditto -c -k --keepParent "$app" "$output/Homeward.zip"
