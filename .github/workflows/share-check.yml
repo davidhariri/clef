@@ -31,7 +31,21 @@ jobs:
       - run: npm install --global bun@1.5.0
       - run: bun install --frozen-lockfile --ignore-scripts
       - run: brew install cameroncooke/axe/axe
-      - run: mkdir -p "$RUNNER_TEMP/shots" && SCREENSHOTS="$RUNNER_TEMP/shots" bun tests/apps/apple/share.ts
+      - uses: actions/cache/restore@v4
+        id: app
+        with:
+          path: built
+          key: app-${{ hashFiles('apps/apple/**') }}
+      - if: steps.app.outputs.cache-hit != 'true'
+        run: |
+          xcodebuild build -project apps/apple/Homeward.xcodeproj -scheme Homeward -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/build" -packageAuthorizationProvider netrc -quiet ARCHS=arm64
+          mkdir built && cp -R "$RUNNER_TEMP/build/Build/Products/Debug-iphonesimulator/Homeward.app" built/
+      - uses: actions/cache/save@v4
+        if: steps.app.outputs.cache-hit != 'true'
+        with:
+          path: built
+          key: app-${{ hashFiles('apps/apple/**') }}
+      - run: mkdir -p "$RUNNER_TEMP/shots" && APP="$PWD/built/Homeward.app" SCREENSHOTS="$RUNNER_TEMP/shots" bun tests/apps/apple/share.ts
       - if: always()
         run: |
           cd "$RUNNER_TEMP/shots" && for f in *.png; do

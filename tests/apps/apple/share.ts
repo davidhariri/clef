@@ -256,7 +256,7 @@ try {
     await $`xcrun simctl create ShareProbe com.apple.CoreSimulator.SimDeviceType.iPhone-17`.text()
   ).trim();
   const [app] = await Promise.all([
-    build(),
+    process.env.APP ?? build(),
     boot(device),
   ]);
   await $`xcrun simctl keychain ${device} add-root-cert ${certificate}`;
