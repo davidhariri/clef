@@ -6,9 +6,13 @@ import {
   type McpOAuthState,
   type McpSignInRedirect,
   type OAuthChallenge,
+  type OAuthServerInfo,
+  selectResource,
   startMcpSignIn,
+  stepUpScope,
 } from "@earendil-works/pi-mcp/oauth";
 import { HttpError } from "../http/index.ts";
+import { startDeviceApproval, supportsDeviceApproval } from "./device.ts";
 import type { ConnectionStore, SavedConnection } from "./store.ts";
 
 type Registration = "cimd" | "dcr";
@@ -23,11 +27,17 @@ type Pending = {
   expires: number;
 };
 
+export type SignInPage = {
+  url: string;
+  returns: boolean;
+};
+
 const publisher = "https://davidhariri.github.io/clef";
 const redirectUrl = `${publisher}/connected/`;
 const clientName = "Homeward";
 const signInLifetime = 10 * 60_000;
 const discoveryTimeout = 10_000;
+const maximumRefusalPage = 256_000;
 
 const clientMetadataDocuments = {
   baseUrl: publisher,
@@ -47,27 +57,70 @@ function failed() {
   return new HttpError(502, "sign_in_failed", "The service could not complete the sign-in");
 }
 
-export function connectionSignIn(store: ConnectionStore) {
+function refused() {
+  return new HttpError(
+    502,
+    "sign_in_refused",
+    "The service does not accept this app. It needs an OAuth client ID that the service knows",
+  );
+}
+
+async function refuses(url: string) {
+  try {
+    const response = await fetch(url, {
+      headers: {
+        accept: "text/html",
+      },
+      redirect: "manual",
+      signal: AbortSignal.timeout(discoveryTimeout),
+    });
+    if (response.status < 400) {
+      await response.body?.cancel();
+      return false;
+    }
+
+    let page = "";
+    for await (const part of response.body?.pipeThrough(new TextDecoderStream()) ?? []) {
+      page += part;
+      if (page.length > maximumRefusalPage) break;
+    }
+    return /\b(?:invalid|unauthorized)_client\b/.test(page);
+  } catch {
+    return false;
+  }
+}
+
+function registers({ authorizationServerMetadata: metadata }: OAuthServerInfo) {
+  return !metadata || Boolean(metadata.registration_endpoint);
+}
+
+export function connectionSignIn(store: ConnectionStore, resolve: (template: string) => string) {
   const pending = new Map<string, Pending>();
   const challenges = new Map<string, OAuthChallenge>();
   const refreshing = new Map<string, Promise<unknown>>();
+  const approvals = new Map<string, AbortController>();
 
-  async function registrationFor(url: string, challenge?: OAuthChallenge): Promise<Registration> {
-    const metadata = (await serverInfo(url, challenge)).authorizationServerMetadata;
+  function registrationFor({ authorizationServerMetadata: metadata }: OAuthServerInfo) {
     const usesDocument =
       metadata?.client_id_metadata_document_supported &&
       metadata.authorization_response_iss_parameter_supported &&
       metadata.token_endpoint_auth_methods_supported?.includes("none");
-    return usesDocument ? "cimd" : "dcr";
+    return usesDocument ? ("cimd" as const) : ("dcr" as const);
   }
 
-  function options({ id, url }: SavedConnection, registration: Registration) {
-    const client: McpOAuthClientOptions = {
+  function options({ id, url, client: known }: SavedConnection, registration: Registration) {
+    const options: McpOAuthClientOptions = {
       serverUrl: url,
       clientName,
       clientMetadataDocuments,
       settings: {
         clientRegistration: registration,
+        ...(known && {
+          clientId: known.id,
+        }),
+        ...(known?.secret && {
+          clientSecret: resolve(known.secret),
+        }),
       },
       store: {
         load: () => store.credentials<Credentials>(id)?.state,
@@ -92,7 +145,107 @@ export function connectionSignIn(store: ConnectionStore) {
         },
       },
     };
-    return client;
+    return options;
+  }
+
+  async function redirect(connection: SavedConnection, registration: Registration) {
+    const challenge = challenges.get(connection.id);
+    const started = await startMcpSignIn({
+      ...options(connection, registration),
+      redirectUrl,
+      ...(challenge && {
+        challenge,
+      }),
+    });
+    if (started.kind === "authorized") return;
+
+    pending.set(connection.id, {
+      authorization: started,
+      expires: Date.now() + signInLifetime,
+    });
+    return {
+      url: started.authorizationUrl,
+      returns: true,
+    };
+  }
+
+  async function startInBrowser(connection: SavedConnection, info: OAuthServerInfo) {
+    const registration = registrationFor(info);
+    if (!connection.client && registration === "dcr") {
+      if (!registers(info)) throw refused();
+      return redirect(connection, registration);
+    }
+
+    const page = await redirect(connection, registration);
+    if (!page || !(await refuses(page.url))) return page;
+    if (connection.client || !registers(info)) throw refused();
+    return redirect(connection, "dcr");
+  }
+
+  async function startOnDevice(
+    connection: SavedConnection,
+    { authorizationServerMetadata: metadata, resourceMetadata }: OAuthServerInfo,
+    allowed: AbortSignal,
+    approved: () => Promise<void>,
+  ) {
+    const { id, url, client } = connection;
+    if (!client || client.secret || !metadata || !supportsDeviceApproval(metadata)) return;
+
+    const saved = store.credentials<Credentials>(id)?.state;
+    const scope =
+      stepUpScope(saved?.tokens?.scope, challenges.get(id)?.scope) ||
+      resourceMetadata?.scopes_supported?.join(" ");
+    const resource = selectResource(url, resourceMetadata);
+    const cancel = new AbortController();
+    const approval = await startDeviceApproval(
+      metadata,
+      {
+        id: client.id,
+        scope,
+        resource: resource && String(resource),
+      },
+      AbortSignal.any([
+        allowed,
+        cancel.signal,
+      ]),
+    );
+    if (!approval) return;
+
+    approvals.set(id, cancel);
+    void approval.tokens
+      .then(async (tokens) => {
+        if (!store.find(id) || cancel.signal.aborted) return;
+        store.saveCredentials(
+          id,
+          {
+            registration: "dcr",
+            state: {
+              serverUrl: new URL(url).href,
+              tokens: {
+                ...tokens,
+                ...(!tokens.scope &&
+                  scope && {
+                    scope,
+                  }),
+              },
+              ...(tokens.expires_in && {
+                tokensExpireAt: Date.now() + tokens.expires_in * 1000,
+              }),
+            },
+          } satisfies Credentials,
+          true,
+        );
+        challenges.delete(id);
+        await approved();
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (approvals.get(id) === cancel) approvals.delete(id);
+      });
+    return {
+      url: approval.url,
+      returns: false,
+    };
   }
 
   return {
@@ -114,7 +267,11 @@ export function connectionSignIn(store: ConnectionStore) {
         onChallenge: (challenge) => challenges.set(connection.id, challenge),
       });
     },
-    async start(connection: SavedConnection) {
+    async start(
+      connection: SavedConnection,
+      allowed: AbortSignal,
+      approved: () => Promise<void>,
+    ): Promise<SignInPage | undefined> {
       if (!store.canSeal)
         throw new HttpError(
           503,
@@ -122,25 +279,16 @@ export function connectionSignIn(store: ConnectionStore) {
           "Set CLEF_PROVIDER_KEY to sign in to connections",
         );
 
+      approvals.get(connection.id)?.abort();
       const challenge = challenges.get(connection.id);
       try {
-        const registration = await registrationFor(connection.url, challenge);
-        const started = await startMcpSignIn({
-          ...options(connection, registration),
-          redirectUrl,
-          ...(challenge && {
-            challenge,
-          }),
-        });
-        if (started.kind === "authorized") return;
-
-        pending.set(connection.id, {
-          authorization: started,
-          expires: Date.now() + signInLifetime,
-        });
-        return started.authorizationUrl;
-      } catch {
-        throw failed();
+        const info = await serverInfo(connection.url, challenge);
+        return (
+          (await startOnDevice(connection, info, allowed, approved)) ??
+          (await startInBrowser(connection, info))
+        );
+      } catch (error) {
+        throw error instanceof HttpError ? error : failed();
       }
     },
     async finish(connection: SavedConnection, callback: string) {
@@ -175,8 +323,13 @@ export function connectionSignIn(store: ConnectionStore) {
       challenges.delete(connection.id);
     },
     forget(id: string) {
+      approvals.get(id)?.abort();
+      approvals.delete(id);
       pending.delete(id);
       challenges.delete(id);
+    },
+    close() {
+      for (const approval of approvals.values()) approval.abort();
     },
   };
 }

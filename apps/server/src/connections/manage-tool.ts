@@ -1,8 +1,9 @@
 import { defineExtension, defineTool, section } from "@earendil-works/pi-durable";
-import { connectionEndpoint, connectionName } from "./input.ts";
+import { connectionClient, connectionEndpoint, connectionName } from "./input.ts";
 import type { ConnectionManager } from "./manager.ts";
 import { quoted, text } from "./output.ts";
 import type { DirectRequest } from "./spending.ts";
+import type { SavedConnection } from "./store.ts";
 import { useConnectionName } from "./use-tool.ts";
 
 const changes = [
@@ -29,6 +30,8 @@ type ManageInput = {
   name?: string;
   url?: string;
   headers?: unknown;
+  clientId?: unknown;
+  clientSecret?: unknown;
   newName?: string;
 };
 
@@ -77,9 +80,12 @@ export function manageConnections(connections: ConnectionManager, direct: Direct
     );
   }
 
-  async function add({ name, url, headers }: ManageInput, agent: string) {
+  async function add({ name, url, headers, clientId, clientSecret }: ManageInput, agent: string) {
     const connection = await connections.add(
-      connectionEndpoint(url, headers),
+      {
+        ...connectionEndpoint(url, headers),
+        client: connectionClient(clientId, clientSecret),
+      },
       connectionName(name),
       agent,
     );
@@ -104,19 +110,34 @@ export function manageConnections(connections: ConnectionManager, direct: Direct
     );
   }
 
-  async function change({ name, newName, url, headers }: ManageInput) {
+  function changedEndpoint(
+    { url, headers, clientId, clientSecret }: ManageInput,
+    current: SavedConnection,
+  ) {
+    const client = connectionClient(clientId, clientSecret);
+    if (url === undefined && headers === undefined && !client) return;
+    return {
+      ...connectionEndpoint(url ?? current.url, headers ?? current.headers),
+      client: client ?? (url === undefined ? current.client : undefined),
+    };
+  }
+
+  async function change(input: ManageInput) {
+    const { name, newName, clientId } = input;
     const current = connections.named(name);
-    if (newName === undefined && url === undefined && headers === undefined)
-      throw new Error("Give newName, url or headers.");
+    const endpoint = changedEndpoint(input, current);
+    if (newName === undefined && !endpoint)
+      throw new Error("Give newName, url, headers or clientId.");
     const next = await connections.change(
       current.id,
       newName === undefined ? undefined : connectionName(newName),
-      url === undefined && headers === undefined
-        ? undefined
-        : connectionEndpoint(url ?? current.url, headers ?? current.headers),
+      endpoint,
     );
+    const waits = next.status === "signIn" || (clientId !== undefined && next.canSignIn);
     return result(
-      next.status === "signIn" ? "Changed. The user has to sign in again." : "Changed.",
+      waits
+        ? "Changed. The user has to sign in: offer connection in send_message with its name and url and signIn true."
+        : "Changed.",
       "rename",
       next.name,
     );
@@ -126,8 +147,9 @@ export function manageConnections(connections: ConnectionManager, direct: Direct
     name: manageConnectionsName,
     description: [
       "Find, add, change or remove the remote MCP servers that all the user's agents share.",
-      "search finds the address of a service: give its website, such as linear.app, or its name. Always search when the user did not give a full address, and never guess one. add needs url and a short plain name, such as Linear, and works at once. change takes the current name with newName, url or headers. remove takes the name. list shows every connection and whether it needs sign-in.",
+      "search finds the address of a service: give its website, such as linear.app, or its name. Always search when the user did not give a full address, and never guess one. add needs url and a short plain name, such as Linear, and works at once. change takes the current name with newName, url, headers or clientId. remove takes the name. list shows every connection and whether it needs sign-in.",
       'If a service needs a key instead of sign-in, use a saved secret and pass headers that name its variable, never its value: {"Authorization":"Bearer $GITHUB_TOKEN"}.',
+      "If a service refuses Homeward at sign-in, such as with an invalid client error, look in the service's own documentation for an OAuth client ID that it publishes for other MCP clients, and pass it as clientId. If it has none, tell the user to register an OAuth app there with the redirect address https://davidhariri.github.io/clef/connected/ and give you its client ID. If that app has a client secret, pass clientSecret with the variable of a saved secret, such as $SERVICE_CLIENT_SECRET.",
       "Add, change or remove only when the user asks in this chat.",
     ].join(" "),
     parameters: {
@@ -160,6 +182,14 @@ export function manageConnections(connections: ConnectionManager, direct: Direct
           additionalProperties: {
             type: "string",
           },
+        },
+        clientId: {
+          type: "string",
+          maxLength: 500,
+        },
+        clientSecret: {
+          type: "string",
+          maxLength: 100,
         },
         newName: {
           type: "string",

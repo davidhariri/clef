@@ -3,6 +3,9 @@ import { randomUUID } from "node:crypto";
 type Options = {
   access?: "open" | "optional" | "required";
   documents?: boolean;
+  registration?: boolean;
+  refuses?: string;
+  device?: boolean;
   key?: string;
   padding?: string;
 };
@@ -39,7 +42,17 @@ const buyTool = {
   },
 };
 
-export function mcpServer({ access = "open", documents = false, key, padding = "" }: Options = {}) {
+const deviceGrant = "urn:ietf:params:oauth:grant-type:device_code";
+
+export function mcpServer({
+  access = "open",
+  documents = false,
+  registration: registers = true,
+  refuses,
+  device = false,
+  key,
+  padding = "",
+}: Options = {}) {
   const calls: {
     name: string;
     arguments: Record<string, unknown>;
@@ -48,6 +61,8 @@ export function mcpServer({ access = "open", documents = false, key, padding = "
   const tokens = new Set<string>();
   const registrations: unknown[] = [];
   const grants: URLSearchParams[] = [];
+  const devices: URLSearchParams[] = [];
+  let approved = false;
   const tools = [
     readTool,
     buyTool,
@@ -131,6 +146,72 @@ export function mcpServer({ access = "open", documents = false, key, padding = "
     });
   }
 
+  function metadata(origin: string) {
+    return Response.json({
+      issuer: origin,
+      authorization_endpoint: `${origin}/authorize`,
+      token_endpoint: `${origin}/token`,
+      ...(registers && {
+        registration_endpoint: `${origin}/register`,
+      }),
+      ...(device && {
+        device_authorization_endpoint: `${origin}/device`,
+        grant_types_supported: [
+          "authorization_code",
+          deviceGrant,
+        ],
+      }),
+      response_types_supported: [
+        "code",
+      ],
+      code_challenge_methods_supported: [
+        "S256",
+      ],
+      token_endpoint_auth_methods_supported: [
+        "none",
+        "client_secret_post",
+      ],
+      ...(documents && {
+        client_id_metadata_document_supported: true,
+        authorization_response_iss_parameter_supported: true,
+      }),
+    });
+  }
+
+  function authorize(request: Request) {
+    const client = new URL(request.url).searchParams.get("client_id");
+    return client === refuses
+      ? new Response(
+          '<meta name="errors" content="[{&quot;code&quot;:&quot;invalid_client&quot;}]">',
+          {
+            status: 403,
+          },
+        )
+      : new Response("Sign in");
+  }
+
+  async function exchange(request: Request) {
+    const grant = new URLSearchParams(await request.text());
+    if (grant.get("grant_type") === deviceGrant && !approved)
+      return Response.json(
+        {
+          error: "authorization_pending",
+        },
+        {
+          status: 400,
+        },
+      );
+    grants.push(grant);
+    const token = `access-${randomUUID()}`;
+    tokens.add(token);
+    return Response.json({
+      access_token: token,
+      refresh_token: `refresh-${randomUUID()}`,
+      token_type: "Bearer",
+      expires_in: 3600,
+    });
+  }
+
   async function oauth(request: Request, path: string, origin: string) {
     if (path === "/.well-known/oauth-protected-resource")
       return Response.json({
@@ -139,26 +220,9 @@ export function mcpServer({ access = "open", documents = false, key, padding = "
           origin,
         ],
       });
-    if (path === "/.well-known/oauth-authorization-server")
-      return Response.json({
-        issuer: origin,
-        authorization_endpoint: `${origin}/authorize`,
-        token_endpoint: `${origin}/token`,
-        registration_endpoint: `${origin}/register`,
-        response_types_supported: [
-          "code",
-        ],
-        code_challenge_methods_supported: [
-          "S256",
-        ],
-        token_endpoint_auth_methods_supported: [
-          "none",
-        ],
-        ...(documents && {
-          client_id_metadata_document_supported: true,
-          authorization_response_iss_parameter_supported: true,
-        }),
-      });
+    if (path === "/.well-known/oauth-authorization-server") return metadata(origin);
+    if (path === "/authorize") return authorize(request);
+    if (path === "/token") return exchange(request);
     if (path === "/register") {
       const registration = await request.json();
       registrations.push(registration);
@@ -172,15 +236,15 @@ export function mcpServer({ access = "open", documents = false, key, padding = "
         },
       );
     }
-    if (path === "/token") {
-      grants.push(new URLSearchParams(await request.text()));
-      const token = `access-${randomUUID()}`;
-      tokens.add(token);
+    if (path === "/device") {
+      devices.push(new URLSearchParams(await request.text()));
       return Response.json({
-        access_token: token,
-        refresh_token: `refresh-${randomUUID()}`,
-        token_type: "Bearer",
-        expires_in: 3600,
+        device_code: "device",
+        user_code: "ABCD",
+        verification_uri: `${origin}/activate`,
+        verification_uri_complete: `${origin}/activate?user_code=ABCD`,
+        expires_in: 60,
+        interval: 0.01,
       });
     }
     return new Response(null, {
@@ -209,6 +273,10 @@ export function mcpServer({ access = "open", documents = false, key, padding = "
     tokens,
     registrations,
     grants,
+    devices,
+    approve() {
+      approved = true;
+    },
     stop: () => server.stop(true),
   };
 }
