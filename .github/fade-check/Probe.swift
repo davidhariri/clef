@@ -1,0 +1,26 @@
+import SwiftUI
+
+@main
+struct FadeProbe: App {
+    @State private var server = Server(
+        connection: try! JSONDecoder().decode(Connection.self, from: Data(CommandLine.arguments[1].utf8))
+    )
+
+    init() {
+        #if os(iOS)
+        NavigationTitles.style()
+        #endif
+    }
+
+    var body: some Scene {
+        WindowGroup {
+            RootView(server: server).homewardStyle()
+                #if os(macOS)
+                .buttonBorderShape(.capsule)
+                #endif
+        }
+        #if os(macOS)
+        .defaultSize(width: 980, height: 680)
+        #endif
+    }
+}
