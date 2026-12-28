@@ -2,7 +2,7 @@ import XCTest
 
 final class ShareTest: XCTestCase {
     private let settings = ProcessInfo.processInfo.environment
-    private let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+    @MainActor private lazy var safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
 
     override func setUp() {
         continueAfterFailure = false
