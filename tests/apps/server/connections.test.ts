@@ -234,6 +234,46 @@ test("an agent connects a service when asked, uses it at once and shares it with
   expect(listed).toContain("complete_checkout");
   expect(listed).toContain("Tasks belong to a team.");
   expect(lastResult()).toContain("Three tasks are late");
+  expect(lastResult()).not.toContain("send_message");
+  await ask(
+    "Show me the open tasks",
+    tool("use_connection", {
+      connection: "Tasks",
+      tool: "list_tasks",
+      arguments: {
+        late: false,
+      },
+    }),
+    answer("Three tasks."),
+  );
+  expect(lastResult()).toContain("send_message");
+  await ask(
+    "Show me the late tasks",
+    tool("use_connection", {
+      connection: "Tasks",
+      tool: "list_tasks",
+      arguments: {
+        late: "yes",
+      },
+    }),
+    answer("That did not work."),
+  );
+  expect(lastResult()).toContain("wrong type");
+  expect(lastResult()).toContain('"late":{"type":"boolean"}');
+  const sent = async (text: string) => {
+    await ask(
+      "Show me the open tasks",
+      tool("use_connection", {
+        connection: "Tasks",
+        tool: "list_tasks",
+        arguments: text,
+      }),
+      answer("Done."),
+    );
+    return lastResult();
+  };
+  expect(await sent('{"late":false}')).toContain("https://tasks.example.org/3");
+  expect(await sent('{"late":false')).toContain("must be an object");
 
   expect(await connections()).toEqual([
     {

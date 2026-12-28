@@ -10,7 +10,7 @@ struct RichReplyView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if !reply.links.isEmpty {
-                ReplyLinks(links: reply.links, entry: message.id, api: api)
+                ReplyLinks(links: reply.links, message: message, draft: draft, api: api)
             }
 
             if latest, !reply.options.isEmpty {
@@ -79,7 +79,8 @@ private struct ChoiceButtonStyle: ButtonStyle {
 
 private struct ReplyLinks: View {
     let links: [RichReply.Link]
-    let entry: String
+    let message: Snapshot.Message
+    let draft: MessageDraft
     let api: ChatAPI?
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.openURL) private var openURL
@@ -89,9 +90,14 @@ private struct ReplyLinks: View {
             HStack(spacing: 8) {
                 ForEach(Array(links.enumerated()), id: \.element.url) { index, link in
                     VStack(spacing: 0) {
-                        if let host = link.photoHost {
-                            ReplyPhoto(entry: entry, index: index, host: host, api: api)
-                                .id(link.imageUrl)
+                        if let picture = link.picture {
+                            ReplyPicture(message: message, index: index, picture: picture, shape: pictureShape,
+                                         draft: draft, api: api)
+                        } else if links.contains(where: { $0.picture != nil }) {
+                            Image(systemName: "link").font(.title2).foregroundStyle(.tertiary)
+                                .accessibilityHidden(true)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .modifier(ReplyPictureFrame(shape: pictureShape))
                         }
                         destination(link)
                     }
@@ -110,6 +116,10 @@ private struct ReplyLinks: View {
         .scrollTargetBehavior(.viewAligned)
         .contentMargins(.horizontal, transcriptMargin, for: .scrollContent)
         .padding(.horizontal, -transcriptMargin)
+    }
+
+    private var pictureShape: CGFloat {
+        min(16 / 9, max(1, links.compactMap(\.picture?.shape).min() ?? 1))
     }
 
     private func destination(_ link: RichReply.Link) -> some View {
@@ -145,114 +155,99 @@ private struct ReplyLinks: View {
     }
 }
 
-private struct ReplyPhoto: View {
-    let entry: String
-    let index: Int
-    let host: String
-    let api: ChatAPI?
-    @State private var photo: MessageAttachment?
-    @State private var loading: Task<Void, Never>?
-    @State private var failure: String?
-    @State private var presenting = false
-    @State private var visible = false
+private struct ReplyPictureFrame: ViewModifier {
+    let shape: CGFloat
 
-    var body: some View {
-        Button(action: tap) {
-            ZStack {
-                Color.clear.aspectRatio(16 / 9, contentMode: .fit)
-                prompt.opacity(photo == nil ? 1 : 0).accessibilityHidden(true)
-            }
+    func body(content: Content) -> some View {
+        Color(.tertiarySystemFill)
+            .aspectRatio(shape, contentMode: .fit)
             .frame(maxWidth: .infinity)
             .fixedSize(horizontal: false, vertical: true)
-            .background {
-                Color(.tertiarySystemFill)
-                    .overlay { PictureShimmer(active: loading != nil && visible) }
-                    .clipped()
-            }
-            .overlay {
-                if let photo, let thumbnail = photo.thumbnail {
-                    #if os(iOS)
-                    if presenting {
-                        PhotoPresentation(thumbnail: thumbnail, radius: 0, load: { photo }) { presenting = false }
-                    } else {
-                        filled(thumbnail)
-                    }
-                    #else
-                    filled(thumbnail).modifier(QuickLookPresentation(presenting: $presenting) { photo })
-                    #endif
-                }
-            }
+            .overlay { content }
             .clipped()
             .contentShape(Rectangle())
+    }
+}
+
+private struct ReplyPicture: View {
+    let message: Snapshot.Message
+    let index: Int
+    let picture: WebPicture
+    let shape: CGFloat
+    let draft: MessageDraft
+    let api: ChatAPI?
+    @State private var file: MessageAttachment?
+    @State private var presenting = false
+    @State private var visible = false
+    @State private var failed = false
+
+    var body: some View {
+        let file = file ?? draft.attachments.cached(message, index: cacheIndex)
+
+        Button { presenting = true } label: {
+            ZStack {
+                #if os(iOS)
+                if presenting {
+                    PhotoPresentation(thumbnail: file?.thumbnail, radius: 0, load: load) { presenting = false }
+                } else {
+                    content(file?.thumbnail)
+                }
+                #else
+                content(file?.thumbnail)
+                #endif
+            }
+            .animation(.easeOut(duration: 0.25), value: file == nil)
+            .modifier(ReplyPictureFrame(shape: shape))
         }
         .buttonStyle(.plain)
-        .onScrollVisibilityChange(threshold: 0.99) { visible = $0 }
-        .disabled(photo == nil && loading == nil && (api == nil || !visible))
-        .accessibilityLabel([failure, action, host].compactMap { $0 }.joined(separator: ", "))
-        .onChange(of: api == nil) { if api == nil { cancel() } }
+        .accessibilityLabel(["Picture", picture.url?.host()].compactMap { $0 }.joined(separator: " from "))
+        .accessibilityValue(file == nil ? (failed ? "Couldn’t load" : "Loading") : "")
+        #if os(macOS)
+        .modifier(QuickLookPresentation(presenting: $presenting, load: load))
+        #else
+        .accessibilityHint("Opens full screen")
+        #endif
+        .onScrollVisibilityChange(threshold: 0.05) { visible = $0 }
+        .task(id: visible && api != nil && !presenting) {
+            guard visible, api != nil, !presenting, self.file == nil else { return }
+            failed = false
+            do {
+                _ = try await load()
+            } catch {
+                if !Task.isCancelled { failed = true }
+            }
+        }
         .onDisappear {
-            cancel()
-            if !presenting { photo = nil }
+            if !presenting { self.file = nil }
         }
     }
 
-    private func filled(_ thumbnail: CGImage) -> some View {
-        GeometryReader { geometry in
-            Image(decorative: thumbnail, scale: 1)
+    private var cacheIndex: Int { index + 1 }
+
+    @ViewBuilder
+    private func content(_ still: CGImage?) -> some View {
+        if let still {
+            Image(decorative: still, scale: 1)
                 .resizable()
                 .scaledToFill()
-                .frame(width: geometry.size.width, height: geometry.size.height)
+        } else if failed {
+            Image(systemName: "photo").font(.title2).foregroundStyle(.secondary)
+        } else {
+            PictureShimmer(active: visible && api != nil)
         }
     }
 
-    private var prompt: some View {
-        VStack(spacing: 6) {
-            ZStack {
-                Image(systemName: "photo").font(.title2)
-                    .opacity(failure == nil ? 1 : 0)
-                if let failure { Text(failure).font(.footnote) }
-            }
-            Text(action).font(.subheadline.weight(.semibold)).foregroundStyle(.tint)
-            Text(verbatim: host.replacingOccurrences(of: ".", with: ".\u{200B}"))
-                .font(.footnote)
+    private func load() async throws -> MessageAttachment {
+        if let file = file ?? draft.attachments.cached(message, index: cacheIndex) {
+            self.file = file
+            return file
         }
-        .foregroundStyle(.secondary)
-        .padding(12)
-    }
+        guard let api else { throw ChatError.unavailable }
 
-    private var action: String {
-        if photo != nil { return "View photo" }
-        if loading != nil { return "Cancel" }
-        return failure == nil ? "Load photo" : "Try again"
-    }
-
-    private func cancel() {
-        loading?.cancel()
-        loading = nil
-    }
-
-    private func tap() {
-        if photo != nil {
-            presenting = true
-            return
-        }
-        if loading != nil {
-            cancel()
-            return
-        }
-        guard let api else { return }
-
-        failure = nil
-        loading = Task {
-            do {
-                let file = try await api.replyPhoto(entry: entry, index: index, host: host)
-                try Task.checkCancellation()
-                photo = file
-            } catch {
-                guard !Task.isCancelled else { return }
-                failure = error is ChatAPI.PhotoError ? "Internet access is off" : "Couldn’t load photo"
-            }
-            loading = nil
-        }
+        let result = try await api.picture(entry: message.id, link: index, info: picture)
+        try Task.checkCancellation()
+        draft.attachments.cache(result, message: message, index: cacheIndex)
+        file = result
+        return result
     }
 }

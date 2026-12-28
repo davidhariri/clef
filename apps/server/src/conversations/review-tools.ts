@@ -11,7 +11,7 @@ import type { ConnectionManager } from "../connections/index.ts";
 import type { SecretStore } from "../secrets/index.ts";
 import { directInput } from "./direct-input.ts";
 import { listSecretsTool } from "./list-secrets.ts";
-import type { FetchPicture } from "./pictures.ts";
+import type { Pictures } from "./pictures.ts";
 import { routineTools, withoutRoutineScripts } from "./routine-tools.ts";
 import type { RoutineManager } from "./routines.ts";
 import { sendMessageTool } from "./send-message.ts";
@@ -23,7 +23,7 @@ export function reviewTools(
   isAgent: (id: string) => boolean,
   manager: RoutineManager,
   { savedFor, available }: Pick<SecretStore, "available" | "savedFor">,
-  fetchPicture: FetchPicture,
+  { save, saveForLinks }: Pick<Pictures, "save" | "saveForLinks">,
   savedConnection: ConnectionManager["saved"],
 ) {
   const direct: DirectInput = async (api, context) =>
@@ -33,7 +33,7 @@ export function reviewTools(
 
   const tools = [
     ...routineTools(direct, manager),
-    sendMessageTool(direct, savedFor, fetchPicture, savedConnection),
+    sendMessageTool(direct, savedFor, save, saveForLinks, savedConnection),
     ...(available
       ? [
           listSecretsTool(available),

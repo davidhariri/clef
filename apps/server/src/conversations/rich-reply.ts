@@ -1,4 +1,4 @@
-type ReplyLink = {
+export type ReplyLink = {
   url: string;
   imageUrl?: string;
   title: string;
@@ -47,65 +47,87 @@ export function publicLink(value: unknown): value is string {
   );
 }
 
-function publicPhoto(value: unknown) {
-  return (
-    publicLink(value) &&
-    !/[?#]/.test(value) &&
-    /\.jpe?g$/i.test(value) &&
-    URL.parse(value)?.href === value
-  );
-}
+function shortText(value: unknown, limit: number) {
+  if (typeof value !== "string") return "";
+  const text = value
+    .replace(/(?!\p{Join_Control})\p{Cf}/gu, "")
+    .replace(/[\s\p{Cc}]+/gu, " ")
+    .trim();
+  if (text.length <= limit) return text;
 
-function replyLink(value: unknown): value is ReplyLink {
-  return (
-    !!value &&
-    typeof value === "object" &&
-    Object.keys(value).length === ("imageUrl" in value ? 4 : 3) &&
-    (!("imageUrl" in value) || publicPhoto(value.imageUrl)) &&
-    "title" in value &&
-    label(value.title, titleLength) &&
-    "description" in value &&
-    label(value.description, descriptionLength) &&
-    "url" in value &&
-    publicLink(value.url)
-  );
-}
-
-function validOptions(options: unknown): options is string[] {
-  return (
-    Array.isArray(options) &&
-    options.length >= 2 &&
-    options.length <= maxOptions &&
-    options.every((option) => label(option, optionLength)) &&
-    new Set(options).size === options.length
-  );
-}
-
-export function richReply(value: unknown): RichReply | undefined {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return;
-  if (Object.keys(value).some((key) => key !== "options" && key !== "links")) return;
-
-  const reply: RichReply = {};
-  if ("options" in value) {
-    const { options } = value;
-    if (!validOptions(options)) return;
-    reply.options = options;
+  let clipped = "";
+  for (const character of text) {
+    if (clipped.length + character.length >= limit) break;
+    clipped += character;
   }
+  return `${clipped.trimEnd()}…`;
+}
 
-  if ("links" in value) {
-    const { links } = value;
-    if (
-      !Array.isArray(links) ||
-      !links.length ||
-      links.length > maxLinks ||
-      !links.every(replyLink) ||
-      new Set(links.map((link) => link.url)).size !== links.length
-    )
-      return;
-    reply.links = links;
+function replyLink(value: unknown, index: number): ReplyLink {
+  const name = `Link ${index + 1}`;
+  if (!value || typeof value !== "object")
+    throw new Error(`${name} must be an object with url, title and description.`);
+
+  const { url, imageUrl, title, description } = value as Record<string, unknown>;
+  if (!publicLink(url))
+    throw new Error(`${name} needs a url that is a full public https:// address.`);
+
+  const link = {
+    url,
+    title: shortText(title, titleLength),
+    description: shortText(description, descriptionLength),
+  };
+  if (!label(link.title, titleLength)) throw new Error(`${name} needs a title in words.`);
+  if (!label(link.description, descriptionLength))
+    throw new Error(`${name} needs a description in words.`);
+  return {
+    ...link,
+    ...(publicLink(imageUrl) && {
+      imageUrl,
+    }),
+  };
+}
+
+function replyLinks(value: unknown): ReplyLink[] {
+  if (!Array.isArray(value) || !value.length || value.length > maxLinks)
+    throw new Error(`links must be a list of 1 to ${maxLinks} links.`);
+
+  const links = value.map(replyLink);
+  return links.filter(({ url }, index) => links.findIndex((link) => link.url === url) === index);
+}
+
+function replyOptions(value: unknown): string[] {
+  if (
+    !Array.isArray(value) ||
+    value.length < 2 ||
+    value.length > maxOptions ||
+    !value.every((option) => label(option, optionLength)) ||
+    new Set(value).size !== value.length
+  )
+    throw new Error(
+      `options must be 2 to ${maxOptions} different choices of at most ${optionLength} characters each.`,
+    );
+  return value;
+}
+
+export function richReply(value: unknown): RichReply {
+  if (!value || typeof value !== "object") return {};
+  return {
+    ...("options" in value && {
+      options: replyOptions(value.options),
+    }),
+    ...("links" in value && {
+      links: replyLinks(value.links),
+    }),
+  };
+}
+
+export function savedReply<Reply>(read: () => Reply) {
+  try {
+    return read();
+  } catch {
+    return;
   }
-
-  return reply.options || reply.links ? reply : undefined;
 }
 
 export function textSchema(maxLength: number) {
@@ -134,7 +156,7 @@ export const linksSchema = {
       imageUrl: {
         ...textSchema(urlLength),
         description:
-          "Optional direct public HTTPS .jpg or .jpeg from the user or source, without query or fragment. Never guess. Only the user can load it.",
+          "The exact picture address that a tool or page gave for this link, such as a product photo. JPEG, PNG, GIF or WebP. Never guess. Without it, the server tries the picture of the linked page, which some shops refuse.",
       },
       title: textSchema(titleLength),
       description: textSchema(descriptionLength),

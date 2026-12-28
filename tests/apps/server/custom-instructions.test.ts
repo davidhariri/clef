@@ -318,8 +318,22 @@ test("an agent saves lasting guidance with its file tools, even after reading ou
   expect(calls[0]).toContain("Your lasting memory is ../AGENTS.md");
   expect(calls[2]).toContain(`Use lists.\\n${line}`);
   expect(await (await request()).json()).toEqual({
-    text: `Use lists.\n${line}`,
+    text: `Use lists.\n${line}\n`,
   });
+});
+
+test("a line that an agent appends stays apart from a file without a final line break", async () => {
+  await save("Use lists.\nPrices in dollars.");
+  const { calls } = await run("I need a water bottle", [
+    "bash",
+    {
+      command: "cat >> ../AGENTS.md <<'EOF'\n- Doesn't like wool\nEOF",
+    },
+  ]);
+  expect(await readFile(path, "utf8")).toBe(
+    "Use lists.\nPrices in dollars.\n- Doesn't like wool\n",
+  );
+  expect(calls[1]).toContain("dollars.\\n- Doesn't like wool");
 });
 
 test("an agent can start its guidance from an empty file and learns when it is too long", async () => {
@@ -333,7 +347,7 @@ test("an agent can start its guidance from an empty file and learns when it is t
   ]);
   expect(saved.calls[0]).not.toContain("cannot be used");
   expect(await (await request()).json()).toEqual({
-    text,
+    text: `${text}\n`,
   });
 
   const long = await run("Remember everything", [
@@ -354,7 +368,7 @@ test("an agent can start its guidance from an empty file and learns when it is t
     },
   ]);
   expect(await (await request()).json()).toEqual({
-    text,
+    text: `${text}\n`,
   });
 });
 

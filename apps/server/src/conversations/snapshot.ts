@@ -31,9 +31,15 @@ import { modelTiming } from "./model-timing.ts";
 import type { Picture } from "./pictures.ts";
 import { messageAgentName } from "./private-input.ts";
 import { agentReaction } from "./reactions.ts";
-import { type RichReply, richReply } from "./rich-reply.ts";
+import { type ReplyLink, richReply, savedReply } from "./rich-reply.ts";
 import { linkedRoutineId, linksRoutine } from "./routine-tools.ts";
-import { type SecretRequest, secretRequest, sendMessageName, sentMessage } from "./send-message.ts";
+import {
+  type SecretRequest,
+  secretRequest,
+  sendMessageName,
+  sentMessage,
+  withEarlierPictures,
+} from "./send-message.ts";
 
 const retiredRichReplyName = "rich_reply";
 const retiredSecretName = "request_secret";
@@ -71,6 +77,15 @@ type ChatFields = {
   reaction?: string;
 };
 
+type PictureInfo = Omit<Picture, "id">;
+
+type RichCards = {
+  options?: string[];
+  links?: (Omit<ReplyLink, "imageUrl"> & {
+    picture?: PictureInfo;
+  })[];
+};
+
 export type ConversationMessage = {
   id: string;
   state: "complete" | "error" | "streaming";
@@ -87,8 +102,8 @@ export type ConversationMessage = {
       role: "assistant";
       error?: string;
       interim?: true;
-      picture?: Omit<Picture, "id">;
-      rich?: RichReply;
+      picture?: PictureInfo;
+      rich?: RichCards;
       routineId?: string;
       secretRequest?: SecretRequest;
       connection?: ConnectionOffer & {
@@ -301,6 +316,49 @@ function appendInput(
   else if (stats.user) rows.push(stats.user);
 }
 
+function pictureInfo({ type, width, height, source }: Picture): PictureInfo {
+  return {
+    type,
+    width,
+    height,
+    source,
+  };
+}
+
+function earlierCards(details: unknown) {
+  const reply = savedReply(() => richReply(details));
+  return linkCards({
+    options: reply?.options,
+    links: reply?.links && withEarlierPictures(reply.links),
+  });
+}
+
+function linkCards(
+  reply:
+    | {
+        options?: string[] | undefined;
+        links?: NonNullable<ReturnType<typeof sentMessage>>["links"] | undefined;
+      }
+    | undefined,
+): RichCards | undefined {
+  if (!reply?.options && !reply?.links) return;
+  return {
+    ...(reply.options && {
+      options: reply.options,
+    }),
+    ...(reply.links && {
+      links: reply.links.map(({ url, title, description, picture }) => ({
+        url,
+        title,
+        description,
+        ...(picture && {
+          picture: pictureInfo(picture),
+        }),
+      })),
+    }),
+  };
+}
+
 function sentRow(
   id: string,
   {
@@ -315,6 +373,10 @@ function sentRow(
   reaction: string | null | undefined,
   agent: AgentReference | undefined,
 ): ConversationMessage {
+  const rich = linkCards({
+    options,
+    links,
+  });
   return {
     id,
     role: "assistant",
@@ -328,22 +390,10 @@ function sentRow(
       }),
     text,
     ...(picture && {
-      picture: {
-        type: picture.type,
-        width: picture.width,
-        height: picture.height,
-        source: picture.source,
-      },
+      picture: pictureInfo(picture),
     }),
-    ...((options || links) && {
-      rich: {
-        ...(options && {
-          options,
-        }),
-        ...(links && {
-          links,
-        }),
-      },
+    ...(rich && {
+      rich,
     }),
     ...(secret && {
       secretRequest: secret,
@@ -375,7 +425,7 @@ function appendResult(
     return;
   }
   if (message.toolName === retiredRichReplyName) {
-    stats.rich = message.isError ? undefined : richReply(message.details);
+    stats.rich = message.isError ? undefined : earlierCards(message.details);
     return;
   }
   if (message.toolName === retiredSecretName) {
@@ -467,7 +517,7 @@ type UserRow = Extract<
 type ChatStats = {
   agent: AgentReference | undefined;
   cached: number;
-  rich: RichReply | undefined;
+  rich: RichCards | undefined;
   routineId: string | undefined;
   secretRequest: SecretRequest | undefined;
   turn: UserMessage | undefined;

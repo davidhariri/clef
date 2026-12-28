@@ -7,7 +7,6 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { ConversationSnapshot } from "../../../apps/server/src/conversations/index.ts";
 import { type RunningServer, startServer } from "../../../apps/server/src/index.ts";
-import { jpeg } from "./fixtures/jpeg.ts";
 import { mockOllama } from "./fixtures/ollama.ts";
 import { ico, pictures } from "./fixtures/pictures.ts";
 
@@ -418,29 +417,10 @@ test("rich replies reject unsafe or excessive input before it reaches the transc
       links: Array(6).fill(link),
     },
     card({
-      image: link.url,
-    }),
-    ...[
-      "https://example.org/page",
-      "https://example.org/file.svg",
-      "https://example.org/file.jpg?token=example",
-      "https://example.org/file.jpg#river",
-      "http://example.org/file.jpg",
-      "https://user@example.org/file.jpg",
-      "https://127.0.0.1/file.jpg",
-      "https://a.local/file.jpg",
-      "https://example.org:8443/file.jpg",
-      "https://example.org/../file.jpg",
-    ].map((imageUrl) =>
-      card({
-        imageUrl,
-      }),
-    ),
-    card({
       title: "",
     }),
     card({
-      description: "x".repeat(161),
+      description: " \u200B",
     }),
     ...[
       "javascript:alert(1)",
@@ -471,7 +451,9 @@ test("rich replies reject unsafe or excessive input before it reaches the transc
     await send();
     const result = await completed();
     expect(result.messages.at(-1)).not.toHaveProperty("rich");
-    expect(requests.at(-1)?.messages.at(-1)?.content).toContain("Use distinct");
+    expect(requests.at(-1)?.messages.at(-1)?.content).toMatch(
+      /\[error\] (?:options must|links must|Link 1 needs)/,
+    );
     expect(JSON.stringify(result)).not.toContain('"Choose"');
   }
   expect(JSON.stringify(await snapshot("?nerd=1&tools=paired"))).not.toContain("send_message");
@@ -509,130 +491,14 @@ async function permission(internet: boolean) {
 
 const host = "news.example.com";
 
-function load(path: string, photoHost = host, body?: string) {
+function post(path: string) {
   return http(new URL(path, server.url), {
     method: "POST",
     headers: {
       authorization: `Bearer ${token}`,
-      "x-clef-photo-host": photoHost,
-    },
-    body,
-  });
-}
-
-async function illustrated(...photos: string[]) {
-  const links = photos.map((imageUrl, index) => ({
-    ...link,
-    url: `${link.url}${index}`,
-    imageUrl,
-  }));
-  responses.push(
-    tool({
-      text: "By the river",
-      links,
-      final: true,
-    }),
-  );
-  await send();
-  const result = await completed();
-  const saved = result.messages.at(-1);
-  expect(saved).toMatchObject({
-    rich: {
-      links,
     },
   });
-  return `${chat}/messages/${saved?.id}/photos/`;
 }
-
-test("only a confirmed photo on a saved answer can reach the worker", async () => {
-  const worker = offlineWorker();
-  try {
-    const path = `${await illustrated(`https://${host}/river.jpg`)}0`;
-    expect((await http(new URL(path, server.url))).status).toBe(401);
-    expect((await load(path)).status).toBe(403);
-    await permission(true);
-    expect(
-      (
-        await http(new URL(path, server.url), {
-          headers: {
-            authorization: `Bearer ${token}`,
-          },
-        })
-      ).status,
-    ).toBe(405);
-    expect((await load(`${path}?url=other`)).status).toBe(400);
-    expect((await load(path, host, "{}")).status).toBe(400);
-    expect((await load(path, "other.example.org")).status).toBe(404);
-    expect((await load(path.replace(/0$/, "1"))).status).toBe(404);
-    expect((await load(path.replace(chat, "/v1/conversations/2"))).status).toBe(404);
-    expect(
-      (await load(`${chat}/messages/${(await snapshot()).messages[0]?.id}/photos/0`)).status,
-    ).toBe(404);
-    expect(worker).not.toHaveBeenCalled();
-
-    const before = await snapshot("?nerd=1");
-    const result = await load(path);
-    expect(result.status).toBe(200);
-    expect(result.headers.get("cache-control")).toContain("no-store");
-    expect(result.headers.get("content-type")).toBe("image/jpeg");
-    expect(Buffer.from(await result.arrayBuffer()).toString("base64")).toBe(jpeg);
-    expect(worker).toHaveBeenCalledTimes(1);
-    expect(await snapshot("?nerd=1")).toEqual(before);
-    responses.push(answer("Done"));
-    await send();
-    await completed();
-    expect(JSON.stringify(requests)).not.toContain(jpeg);
-    expect(worker).toHaveBeenCalledTimes(1);
-  } finally {
-    worker.mockRestore();
-  }
-});
-
-test("photos refuse redirects, mixed addresses, incorrect MIME, malformed and oversized JPEGs", async () => {
-  const worker = offlineWorker();
-  try {
-    await permission(true);
-    const path = await illustrated(
-      "https://private.example.com/river.jpg",
-      ...[
-        "redirect",
-        "wrong",
-        "invalid",
-        "large",
-      ].map((name) => `https://${host}/${name}.jpg`),
-    );
-    for (let index = 0; index < 5; index++) {
-      const result = await load(path + index, index === 0 ? "private.example.com" : host);
-      expect(result.status).toBe(502);
-      expect((await result.json()).error).toBe("photo_unavailable");
-    }
-  } finally {
-    worker.mockRestore();
-  }
-});
-
-test("revoking Internet access stops all in-flight photo workers", async () => {
-  const worker = offlineWorker();
-  try {
-    await permission(true);
-    const path = `${await illustrated(`https://${host}/slow.jpg`)}0`;
-    const pending = Array.from(
-      {
-        length: 3,
-      },
-      () => load(path),
-    );
-    for (let i = 0; i < 100 && worker.mock.calls.length < 3; i++) await Bun.sleep(10);
-    expect(worker).toHaveBeenCalledTimes(3);
-    expect((await load(path)).status).toBe(502);
-    await permission(false);
-    for (const response of await Promise.all(pending)) expect(response.status).toBe(403);
-    expect((await load(path)).status).toBe(403);
-    expect(worker).toHaveBeenCalledTimes(3);
-  } finally {
-    worker.mockRestore();
-  }
-});
 
 function read(path: string, authorization = `Bearer ${token}`) {
   return http(new URL(path, server.url), {
@@ -641,6 +507,210 @@ function read(path: string, authorization = `Bearer ${token}`) {
     },
   });
 }
+
+async function cards(...links: object[]) {
+  responses.push(
+    tool({
+      text: "By the river",
+      links,
+    }),
+  );
+  await send();
+  return (await completed()).messages.at(-1);
+}
+
+test("long or untidy card text is fitted instead of refused, and cards end the turn", async () => {
+  const row = await cards(
+    {
+      ...link,
+      title: ` River\u200B\n trail ${"🌐".repeat(60)}`,
+      description: "x".repeat(400),
+      imageUrl: "not an address",
+    },
+    link,
+  );
+  expect(row).not.toHaveProperty("interim");
+  const [card, ...others] = row && "rich" in row && row.rich?.links ? row.rich.links : [];
+  expect(others).toEqual([]);
+  expect(card?.title).toStartWith("River trail 🌐");
+  expect(card?.title).toEndWith("🌐…");
+  expect(card?.title.length).toBeLessThanOrEqual(80);
+  expect(card?.description).toBe(`${"x".repeat(159)}…`);
+  expect(card).not.toHaveProperty("imageUrl");
+  expect(requests).toHaveLength(1);
+});
+
+test("a card takes its picture from the agent or else from the page, and stays without one", async () => {
+  const worker = offlineWorker();
+  try {
+    const page = `https://${host}/product`;
+    const offline = await cards({
+      ...link,
+      url: page,
+    });
+    expect(offline).toMatchObject({
+      rich: {
+        links: [
+          {
+            url: page,
+          },
+        ],
+      },
+    });
+    expect(JSON.stringify(offline)).not.toContain("picture");
+    expect(worker).not.toHaveBeenCalled();
+
+    await permission(true);
+    const row = await cards(
+      {
+        ...link,
+        url: page,
+      },
+      {
+        ...link,
+        url: `${page}?given`,
+        imageUrl: `https://${host}/webp?size=large`,
+      },
+      {
+        ...link,
+        url: `${page}?broken`,
+        imageUrl: `https://${host}/page`,
+      },
+      {
+        ...link,
+        url: `https://${host}/private`,
+        imageUrl: `https://${host}/moved-private`,
+      },
+      {
+        ...link,
+        url: `https://${host}/missing`,
+      },
+    );
+    const found = (source: string) => ({
+      type: "image/webp",
+      width: 3,
+      height: 2,
+      source: `https://${host}/${source}`,
+    });
+    const shown = row && "rich" in row ? row.rich?.links?.map(({ picture }) => picture) : [];
+    expect(shown).toEqual([
+      found("png?product"),
+      found("webp?size=large"),
+      found("png?product"),
+      undefined,
+      undefined,
+    ]);
+    expect(worker).toHaveBeenCalledTimes(1);
+    responses.push(answer("Done"));
+    await send();
+    await completed();
+    expect(requests.at(-1)?.messages.map(({ content }) => content)).toContainEqual(
+      expect.stringContaining("2 of 5 show no picture"),
+    );
+
+    await permission(false);
+    const path = `${chat}/messages/${row?.id}/pictures/`;
+    const result = await read(`${path}0`);
+    expect(result.status).toBe(200);
+    expect(result.headers.get("content-type")).toBe("image/webp");
+    expect(result.headers.get("cache-control")).toContain("no-store");
+    expect(await new Bun.Image(await result.arrayBuffer()).metadata()).toMatchObject({
+      width: 3,
+      height: 2,
+      format: "webp",
+    });
+    expect((await read(`${path}0`, "Bearer other")).status).toBe(401);
+    for (const missing of [
+      `${path}3`,
+      `${path}5`,
+      `${chat}/messages/${row?.id}/picture`,
+      `${path.replace(chat, "/v1/conversations/2")}0`,
+    ])
+      expect((await read(missing)).status).toBe(404);
+    expect(worker).toHaveBeenCalledTimes(1);
+  } finally {
+    worker.mockRestore();
+  }
+});
+
+test("a card from an earlier version still shows its photo", async () => {
+  const worker = offlineWorker();
+  try {
+    const row = await cards({
+      ...link,
+      imageUrl: `https://${host}/river.jpg`,
+    });
+    await server.close();
+    const store = new DatabaseSync(join(directory, "conversations.sqlite"));
+    const tables = store
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+      .all()
+      .map(({ name }) => String(name));
+    let changed = 0;
+    for (const table of tables)
+      for (const { name: column } of store.prepare(`PRAGMA table_info("${table}")`).all())
+        changed += Number(
+          store
+            .prepare(
+              `UPDATE "${table}" SET "${column}" = replace("${column}", ',"linkPictures":[null]', '') WHERE typeof("${column}") = 'text' AND "${column}" LIKE '%"linkPictures":[null]%'`,
+            )
+            .run().changes,
+        );
+    store.close();
+    expect(changed).toBeGreaterThan(0);
+
+    server = await start();
+    const saved = (await snapshot()).messages.at(-1);
+    expect(saved).toMatchObject({
+      rich: {
+        links: [
+          {
+            picture: {
+              type: "image/webp",
+              source: `https://${host}/river.jpg`,
+            },
+          },
+        ],
+      },
+    });
+    const path = `${chat}/messages/${row?.id}/pictures/0`;
+    expect((await read(path)).status).toBe(404);
+    expect(worker).not.toHaveBeenCalled();
+    await permission(true);
+    const result = await read(path);
+    expect(result.status).toBe(200);
+    expect(result.headers.get("content-type")).toBe("image/webp");
+  } finally {
+    worker.mockRestore();
+  }
+});
+
+test("turning off Internet access sends the cards without waiting for their pictures", async () => {
+  const worker = offlineWorker();
+  try {
+    await permission(true);
+    responses.push(
+      tool({
+        text: "By the river",
+        links: [
+          {
+            ...link,
+            imageUrl: `https://${host}/slow`,
+          },
+        ],
+      }),
+    );
+    await send();
+    for (let i = 0; i < 100 && !worker.mock.calls.length; i++) await Bun.sleep(10);
+    expect(worker).toHaveBeenCalledTimes(1);
+    await permission(false);
+    const row = (await completed()).messages.at(-1);
+    expect(row?.text).toBe("By the river");
+    expect(JSON.stringify(row)).not.toContain("picture");
+  } finally {
+    worker.mockRestore();
+  }
+});
 
 test("an agent can show just a web picture, which stays in the chat without the web", async () => {
   const worker = offlineWorker();
@@ -690,7 +760,7 @@ test("an agent can show just a web picture, which stays in the chat without the 
     expect((await read(path)).status).toBe(200);
     expect(worker).toHaveBeenCalledTimes(4);
     expect((await read(path, "Bearer other")).status).toBe(401);
-    expect((await load(path)).status).toBe(405);
+    expect((await post(path)).status).toBe(405);
     expect((await read(`${chat}/messages/${messages[0]?.id}/picture`)).status).toBe(404);
     expect((await read(path.replace(chat, "/v1/conversations/2"))).status).toBe(404);
     expect(JSON.stringify(requests)).not.toContain(pictures.png);
@@ -795,7 +865,7 @@ test("a site icon loads through the server, only for a site linked in that messa
     const path = `${chat}/messages/${row?.id}/icons/${host}`;
     expect((await read(path, "Bearer other")).status).toBe(401);
     expect((await read(path.replace(chat, "/v1/conversations/2"))).status).toBe(404);
-    expect((await load(path)).status).toBe(405);
+    expect((await post(path)).status).toBe(405);
     expect(worker).not.toHaveBeenCalled();
 
     const [listed, again, favicon, missing] = await Promise.all([

@@ -19,15 +19,28 @@ function publicPicture(path: string | null, url: string) {
   }
 }
 
-function photoHint(head: ParentNode, url: string) {
-  const candidates = Array.from(
-    head.querySelectorAll('meta[property="og:image"], meta[name="twitter:image"]'),
-  )
-    .slice(0, 8)
-    .flatMap((element) => publicPicture(element.getAttribute("content"), url));
-  const photo = candidates.find((picture) => /^[^?]+\.jpe?g$/i.test(picture));
-  if (photo) return `\nPhoto: ${photo}`;
-  return candidates[0] ? `\nPicture: ${candidates[0]}` : "";
+function listedPictures(document: ParentNode, url: string) {
+  const sources = Array.from(document.querySelectorAll("meta[content]")).flatMap((element) => {
+    const name = element.getAttribute("property") ?? element.getAttribute("name") ?? "";
+    const content = element
+      .getAttribute("content")
+      ?.trim()
+      .replace(/^http:/i, "https:");
+    return content && /^(?:og:image(?::url|:secure_url)?|twitter:image(?::src)?)$/i.test(name)
+      ? [
+          content,
+        ]
+      : [];
+  });
+  return Array.from(new Set(sources.slice(0, 8).flatMap((source) => publicPicture(source, url))));
+}
+
+function pageHead(html: string) {
+  return parseHTML(html.split(/<\/head>|<body[\s>]/i, 1)[0] ?? "").document;
+}
+
+export function pagePictures(html: string, url: string) {
+  return listedPictures(pageHead(html), url);
 }
 
 function iconSize(link: Element) {
@@ -36,8 +49,7 @@ function iconSize(link: Element) {
 }
 
 export function pageIcons(html: string, url: string) {
-  const { document } = parseHTML(html.split(/<\/head>|<body[\s>]/i, 1)[0] ?? "");
-  return Array.from(document.querySelectorAll("link[rel][href]"))
+  return Array.from(pageHead(html).querySelectorAll("link[rel][href]"))
     .filter(
       (link) =>
         /(?:^|\s)(?:icon|apple-touch-icon(?:-precomposed)?)(?:\s|$)/i.test(
@@ -71,16 +83,17 @@ export function article(html: string, url: string) {
   Object.defineProperty(document, "baseURI", {
     value: url,
   });
-  const photo = photoHint(document.head, url);
+  const [listed] = listedPictures(document.head, url);
+  const picture = listed ? `\nPicture: ${listed}` : "";
   const reader = new Readability(document as unknown as Document, {
     maxElemsToParse: 25_000,
     serializer: (node) => markdown.turndown(node as HTMLElement),
   });
   const result = reader.parse();
   if (!result?.content || !result.textContent?.trim()) {
-    if (photo) return `Title: ${document.title}\nURL: ${url}${photo}`;
+    if (picture) return `Title: ${document.title}\nURL: ${url}${picture}`;
     throw new Error("No readable article. Try another source.");
   }
 
-  return `Title: ${result.title || document.title}\nURL: ${url}${photo}\n\n${result.content}`;
+  return `Title: ${result.title || document.title}\nURL: ${url}${picture}\n\n${result.content}`;
 }

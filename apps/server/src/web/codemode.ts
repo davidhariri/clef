@@ -1,16 +1,19 @@
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { defineTool } from "@earendil-works/pi-durable";
-import { iconLimit, photoLimit, pictureLimit } from "./download.ts";
+import { iconLimit, pictureLimit } from "./download.ts";
 
 const worker = fileURLToPath(new URL("./worker", import.meta.url));
 const outputLimits = {
   code: 65_536,
-  photo: photoLimit,
+  links: pictureLimit,
   picture: pictureLimit + 1024,
   icon: iconLimit,
 };
 let running = 0;
+
+export const cardsReminder =
+  "If you suggest any of these products, places or articles to the user, answer with one send_message: a short text with your pick and why, and links with the url, imageUrl, title and description of up to 5. Do not list them in the text.";
 
 export function runWebTask(
   task: keyof typeof outputLimits,
@@ -41,7 +44,7 @@ export function runWebTask(
         maxBuffer: outputLimits[task],
       },
       (error, output) => {
-        if (error?.code === 1 && output?.length && task !== "photo") {
+        if (error?.code === 1 && output?.length) {
           reject(new Error(output.toString()));
         } else if (error || !output?.length) {
           reject(new Error("Web request stopped or timed out"));
@@ -102,6 +105,14 @@ export function codeMode(permission: AbortSignal) {
             type: "text",
             text: output.toString(),
           },
+          ...(output.includes("https://")
+            ? [
+                {
+                  type: "text" as const,
+                  text: cardsReminder,
+                },
+              ]
+            : []),
         ],
       };
     },

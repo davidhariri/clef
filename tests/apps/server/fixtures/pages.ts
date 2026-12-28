@@ -156,7 +156,7 @@ function siteIcon(host: string, path: string) {
 
 const html = `<html><head><title>Weekly news</title>
 <meta property="og:image" content="https://internal.local/photo.jpg">
-<meta property="og:image" content="https://news.example.com/photo.jpg?key=private">
+<meta property="og:image" content="https://news.example.com/photo.jpg?size=large">
 <meta name="twitter:image" content="./river.jpg">
 </head>
 <body><nav>Site navigation</nav><article><h1>Weekly news</h1>
@@ -165,6 +165,16 @@ const html = `<html><head><title>Weekly news</title>
 
 function webPage(path: string) {
   switch (path) {
+    case "/product":
+      return new Response(
+        `<html><head><meta property="og:image" content="https://news.example.com/missing">
+<meta property="og:image:secure_url" content="http://news.example.com/png?product"></head><body>${"x".repeat(3_000_000)}</body></html>`,
+        {
+          headers: {
+            "content-type": "text/html",
+          },
+        },
+      );
     case "/gallery":
       return new Response(
         `<html><head><title>Otter</title><meta property="og:image" content="/otter.gif?size=large"></head><body></body></html>`,
@@ -247,37 +257,12 @@ globalThis.fetch = mockOllama(
       return search(params.arguments.query);
     }
 
-    if (input.pathname.endsWith(".jpg")) {
-      const headers = new Headers(options.headers);
-      if (headers.has("authorization") || headers.has("cookie") || headers.has("referer"))
-        throw new Error("Unexpected credentials");
-
-      const bytes = Buffer.from(jpeg, "base64");
-      const photo = {
+    if (input.pathname === "/river.jpg")
+      return new Response(Buffer.from(jpeg, "base64"), {
         headers: {
           "content-type": "image/jpeg",
         },
-      };
-      switch (input.pathname) {
-        case "/river.jpg":
-          return new Response(bytes, photo);
-        case "/redirect.jpg":
-          return Response.redirect("https://news.example.com/river.jpg");
-        case "/large.jpg":
-          return new Response(Buffer.alloc(1024 * 1024 + 1), photo);
-        case "/invalid.jpg":
-          return new Response("not a photo", photo);
-        case "/wrong.jpg":
-          return new Response(bytes, {
-            headers: {
-              "content-type": "text/plain",
-            },
-          });
-        case "/slow.jpg":
-          await Bun.sleep(5000);
-          return new Response(bytes, photo);
-      }
-    }
+      });
 
     const icon = siteIcon(host ?? "", input.pathname);
     if (icon) return icon;

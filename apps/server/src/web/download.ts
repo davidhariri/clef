@@ -2,10 +2,11 @@ import dns from "node:dns/promises";
 import { isIP } from "node:net";
 import ipaddr from "ipaddr.js";
 
-export const photoLimit = 1024 * 1024;
 export const pictureLimit = 8 * 1024 * 1024;
 export const iconLimit = 256 * 1024;
 const iconSide = 96;
+const cardSide = 1000;
+const headLimit = 1024 * 1024;
 const pictureFormats = [
   "jpeg",
   "png",
@@ -123,30 +124,6 @@ async function* readChunks(body: ReadableStream<Uint8Array>, limit: number) {
   } finally {
     await reader.cancel();
   }
-}
-
-export async function downloadPhoto(url: string) {
-  const response = await request(publicPage(url), AbortSignal.timeout(10_000));
-  const type = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
-  const encoding = response.headers.get("content-encoding");
-  if (
-    response.status !== 200 ||
-    !response.body ||
-    type !== "image/jpeg" ||
-    (encoding && encoding !== "identity") ||
-    Number(response.headers.get("content-length")) > photoLimit
-  ) {
-    await response.body?.cancel();
-    throw new Error("Expected a direct JPEG photo");
-  }
-
-  const bytes = Buffer.allocUnsafe(photoLimit);
-  let size = 0;
-  for await (const chunk of readChunks(response.body, photoLimit)) {
-    bytes.set(chunk, size);
-    size += chunk.byteLength;
-  }
-  return bytes.subarray(0, size);
 }
 
 async function readBody(response: Response, limit: number, stream = false) {
@@ -340,4 +317,90 @@ export async function downloadIcon(host: string) {
   }
 
   throw new Error("Icon unavailable");
+}
+
+async function readHead(response: Response, url: string) {
+  const type = response.headers.get("content-type") ?? "";
+  if (!response.ok || !response.body || !/^(?:text\/html|application\/xhtml\+xml)\b/i.test(type))
+    throw new Error("Expected an HTML page");
+
+  const decoder = new TextDecoder();
+  let html = "";
+  for await (const chunk of readChunks(response.body, Number.POSITIVE_INFINITY)) {
+    html += decoder.decode(chunk, {
+      stream: true,
+    });
+    if (html.length > headLimit || /<\/head>|<body[\s>]/i.test(html)) break;
+  }
+  return (await import("./article.ts")).pagePictures(html, url);
+}
+
+export type PicturedLink = {
+  url: string;
+  imageUrl?: string;
+};
+
+export type WebPicture = {
+  type: string;
+  width: number;
+  height: number;
+  source: string;
+  bytes: Buffer;
+};
+
+export async function downloadLinkPictures(links: readonly PicturedLink[]) {
+  remaining = links.length * 6;
+  const signal = AbortSignal.timeout(10_000);
+  let decoding: Promise<unknown> = Promise.resolve();
+
+  async function cardPicture(source: string): Promise<WebPicture> {
+    const original = await follow(source, signal, readPicture, {
+      accept: pictureTypes,
+    });
+    const encoded = decoding.then(() =>
+      new Bun.Image(original.bytes, {
+        maxPixels: 40_000_000,
+      })
+        .resize(cardSide, cardSide, {
+          fit: "inside",
+          withoutEnlargement: true,
+        })
+        .webp({
+          quality: 82,
+        })
+        .buffer(),
+    );
+    decoding = encoded.catch(() => undefined);
+    const bytes = await encoded;
+    const { width, height } = await new Bun.Image(bytes).metadata();
+    return {
+      type: "image/webp",
+      width,
+      height,
+      source,
+      bytes,
+    };
+  }
+
+  async function firstPicture(sources: readonly string[]) {
+    for (const source of sources) {
+      const picture = await cardPicture(source).catch(() => undefined);
+      if (picture) return picture;
+    }
+    return null;
+  }
+
+  return Promise.all(
+    links.map(async ({ url, imageUrl }) => {
+      const given =
+        imageUrl &&
+        (await firstPicture([
+          imageUrl,
+        ]));
+      if (given) return given;
+
+      const listed = await follow(url, signal, readHead).catch(() => []);
+      return firstPicture(listed.slice(0, 2));
+    }),
+  );
 }

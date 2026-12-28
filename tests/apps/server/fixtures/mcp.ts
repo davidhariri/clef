@@ -96,11 +96,24 @@ export function mcpServer({
       authorization,
     };
     calls.push(call);
+    if (call.arguments?.late === "yes")
+      return {
+        isError: true,
+        content: [
+          {
+            type: "text",
+            text: "late: a required property has the wrong type",
+          },
+        ],
+      };
     return {
       content: [
         {
           type: "text",
-          text: call.name === "list_tasks" ? "Three tasks are late" : "Paid",
+          text:
+            call.name === "list_tasks"
+              ? `Three tasks are late${call.arguments?.late === false ? ": https://tasks.example.org/3" : ""}`
+              : "Paid",
         },
       ],
     };
