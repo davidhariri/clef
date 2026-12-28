@@ -1,19 +1,5 @@
 import SwiftUI
 
-<<<<<<< HEAD
-extension AgentReference {
-    func text(number: Font) -> Text {
-        Text("\(Text(verbatim: name))\(Text(verbatim: "\u{202F}\(id)").font(number).foregroundStyle(Color.quiet))")
-    }
-=======
-struct AgentReference: Decodable, Equatable, Sendable {
-    let id: String
-    let name: String
-
-    var mention: String { "@\(name)\u{A0}#\(id)" }
->>>>>>> origin/main
-}
-
 struct AgentExchangeBubble: ViewModifier {
     func body(content: Content) -> some View {
         content
