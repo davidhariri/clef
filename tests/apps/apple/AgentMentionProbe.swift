@@ -131,9 +131,9 @@ struct AgentMentionProbe {
         precondition(mentions[1]["name"] as? String == "Map Maker" && mentions[1]["offset"] as? Int == 15)
         precondition(body["text"] as? String == item.message.text)
         precondition(body["attachments"] != nil && body["replyTo"] as? String == "42")
-        let shown = item.message.userText(.white)
+        let shown = item.message.userText
         let bold = shown.runs.filter { $0.inlinePresentationIntent == .stronglyEmphasized }
-        precondition(String(shown.characters) == "  Scout\u{202F}3 🌊 Map Maker\u{202F}2 ")
+        precondition(String(shown.characters) == "  Scout 🌊 Map Maker ")
         precondition(bold.map { String(shown[$0.range].characters) } == ["Scout", "Map Maker"])
         var retry = item.input
         retry.removeMentions()

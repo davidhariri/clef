@@ -53,17 +53,14 @@ struct Snapshot: Decodable, Equatable, Sendable {
         var isIncoming: Bool { isChat || role == "fromAgent" }
         var isAlwaysShown: Bool { isIncoming || isRoutine || isSetting || role == "toAgent" }
 
-        func userText(_ foreground: Color) -> AttributedString {
+        var userText: AttributedString {
             var content = AttributedString(text)
             for mention in mentions ?? [] {
                 guard let range = content.range(of: mention.mention) else { continue }
 
                 var name = AttributedString(mention.name)
                 name.inlinePresentationIntent = .stronglyEmphasized
-                var number = AttributedString("\u{202F}\(mention.id)")
-                number.font = .caption
-                number.foregroundColor = foreground.opacity(0.75)
-                content.replaceSubrange(range, with: name + number)
+                content.replaceSubrange(range, with: name)
             }
             return content
         }
