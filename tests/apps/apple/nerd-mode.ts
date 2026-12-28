@@ -250,10 +250,12 @@ async function check(device: string, folder: string) {
   await tap(device, "Done");
   assert.deepEqual(find(await inspect(device), answer).frame, find(before, answer).frame);
 
-  await tap(device, "Input tokens: 22,828");
+  await tap(device, "57.5 tok/s · 1.6 s · 99.7% cached");
   const stats = await inspect(device);
   find(stats, "Output speed: 57.5 tok/s");
   find(stats, "Turn duration: 1.6 s");
+  find(stats, "Input tokens: 22,828");
+  find(stats, "Output tokens: 91");
   await tap(device, "Done");
   await tap(device, "Cache break");
   find(await inspect(device), "Cached input fell from 22,770 to 2,623 tokens");

@@ -114,18 +114,15 @@ struct ActivityStats {
         return (Double(ms) / 1000).formatted(.number.precision(.fractionLength(1))) + " s"
     }
 
-    var compact: String {
-        guard let input = message.input, let output = message.output else { return "Usage unavailable" }
-        return "\(Self.count(input)) in · \(Self.count(output)) out · \(cache) cached"
+    var summary: String {
+        [speed, latency, "\(cache) cached"].compactMap { $0 }.joined(separator: " · ")
     }
 
-    var full: String { ([compact] + [speed, latency].compactMap { $0 }).joined(separator: " · ") }
-
     var details: String {
-        [message.input.map { "Input tokens: \($0.formatted())" },
-         message.output.map { "Output tokens: \($0.formatted())" },
+        [speed.map { "Output speed: \($0)" }, latency.map { "Turn duration: \($0)" },
          message.cached.map { "Cached tokens: \($0.formatted()) (\(cache))" },
-         speed.map { "Output speed: \($0)" }, latency.map { "Turn duration: \($0)" }]
+         message.input.map { "Input tokens: \($0.formatted())" },
+         message.output.map { "Output tokens: \($0.formatted())" }]
             .compactMap { $0 }.joined(separator: "\n")
     }
 }
