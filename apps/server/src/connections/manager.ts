@@ -4,13 +4,14 @@ import { HttpError } from "../http/index.ts";
 import type { SecretStore } from "../secrets/index.ts";
 import { connectionClients, needsSignIn } from "./client.ts";
 import { searchDirectory, siteIn, usualAddresses } from "./directory.ts";
-import type { ConnectionOffer } from "./input.ts";
+import type { ConnectionClient, ConnectionOffer } from "./input.ts";
 import { connectionSignIn } from "./sign-in.ts";
 import { type ConnectionStatus, connectionStore, type SavedConnection } from "./store.ts";
 
 export type Endpoint = {
   url: string;
   headers?: Record<string, string>;
+  client?: ConnectionClient | undefined;
 };
 
 export type ConnectionOptions = {
@@ -49,24 +50,25 @@ function unreachable(error: unknown) {
 
 export function openConnections({ directory, secrets, internet }: ConnectionOptions) {
   const store = connectionStore(directory, secrets.vault);
-  const signIn = connectionSignIn(store);
+  const signIn = connectionSignIn(store, resolve);
   const clients = connectionClients(signIn, ({ headers }) => resolveHeaders(headers));
+
+  function resolve(template: string) {
+    const values = secrets.forCommand(template);
+    return template.replace(/\$\{?(\w+)\}?/g, (_, variable: string) => {
+      const secret = values[variable];
+      if (secret === undefined)
+        throw new HttpError(400, "missing_secret", `There is no saved secret ${variable}`);
+      return secret.trim();
+    });
+  }
 
   function resolveHeaders(headers: Record<string, string>) {
     return Object.fromEntries(
-      Object.entries(headers).map(([name, template]) => {
-        const values = secrets.forCommand(template);
-        const value = template.replace(/\$\{?(\w+)\}?/g, (_, variable: string) => {
-          const secret = values[variable];
-          if (secret === undefined)
-            throw new HttpError(400, "missing_secret", `There is no saved secret ${variable}`);
-          return secret.trim();
-        });
-        return [
-          name,
-          value,
-        ];
-      }),
+      Object.entries(headers).map(([name, template]) => [
+        name,
+        resolve(template),
+      ]),
     );
   }
 
@@ -189,6 +191,18 @@ export function openConnections({ directory, secrets, internet }: ConnectionOpti
     }
   }
 
+  async function signedIn(connection: SavedConnection) {
+    const { id } = connection;
+    clients.drop(id);
+    try {
+      await clients.probe(connection);
+      store.setStatus(id, "ready");
+    } catch (error) {
+      store.setStatus(id, needsSignIn(error) ? "signIn" : "error");
+    }
+    return required(id);
+  }
+
   function at(url: string) {
     return store.list().find((connection) => connection.url === url);
   }
@@ -198,7 +212,7 @@ export function openConnections({ directory, secrets, internet }: ConnectionOpti
     required,
     named,
     saved,
-    async add({ url, headers = {} }: Endpoint, name: string, addedBy?: string) {
+    async add({ url, headers = {}, client }: Endpoint, name: string, addedBy?: string) {
       const existing = at(url);
       if (existing) return existing;
 
@@ -209,6 +223,7 @@ export function openConnections({ directory, secrets, internet }: ConnectionOpti
         name,
         url,
         headers,
+        client,
         addedBy,
       };
       store.add({
@@ -221,12 +236,13 @@ export function openConnections({ directory, secrets, internet }: ConnectionOpti
       const connection = required(id);
       if (name !== undefined) store.checkName(name, id);
       if (endpoint) {
-        const { url, headers = {} } = endpoint;
+        const { url, headers = {}, client } = endpoint;
         if (at(url) && url !== connection.url)
           throw new HttpError(409, "duplicate_connection", "This address is already connected");
         const next = {
           url,
           headers,
+          client,
         };
         const checked = await check({
           ...connection,
@@ -249,29 +265,24 @@ export function openConnections({ directory, secrets, internet }: ConnectionOpti
       signIn.forget(id);
       store.remove(id);
     },
-    async startSignIn(id: string) {
+    async startSignIn(id: string, approved: (connection: SavedConnection) => void) {
       const connection = required(id);
-      internet();
+      const allowed = internet();
       await clients.probe(connection).catch(() => undefined);
-      const url = await signIn.start(connection);
-      if (!url) {
+      const page = await signIn.start(connection, allowed, async () =>
+        approved(await signedIn(connection)),
+      );
+      if (!page) {
         clients.drop(id);
         store.setStatus(id, "ready");
       }
-      return url;
+      return page;
     },
     async finishSignIn(id: string, callback: string) {
       const connection = required(id);
       internet();
       await signIn.finish(connection, callback);
-      clients.drop(id);
-      try {
-        await clients.probe(connection);
-        store.setStatus(id, "ready");
-      } catch (error) {
-        store.setStatus(id, needsSignIn(error) ? "signIn" : "error");
-      }
-      return required(id);
+      return signedIn(connection);
     },
     async signOut(id: string) {
       const connection = required(id);
@@ -323,6 +334,7 @@ export function openConnections({ directory, secrets, internet }: ConnectionOpti
       );
     },
     close() {
+      signIn.close();
       clients.close();
       store.close();
     },

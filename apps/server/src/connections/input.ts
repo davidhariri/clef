@@ -13,6 +13,11 @@ const localHosts = new Set([
 ]);
 const reservedHeaders = /^(?:accept|connection|content-.*|cookie|host|mcp-.*|transfer-encoding)$/i;
 
+export type ConnectionClient = {
+  id: string;
+  secret?: string;
+};
+
 export type ConnectionOffer = {
   name: string;
   url: string;
@@ -61,6 +66,26 @@ function connectionHeaders(value: unknown) {
   return valid && entries.length <= maximumHeaders
     ? (Object.fromEntries(entries) as Record<string, string>)
     : undefined;
+}
+
+export function connectionClient(id: unknown, secret: unknown): ConnectionClient | undefined {
+  if (id === undefined && secret === undefined) return;
+  if (typeof id !== "string" || !/^[\x21-\x7e]{1,500}$/.test(id))
+    throw new HttpError(400, "invalid_connection", "Give the OAuth client ID of the service");
+  if (secret === undefined)
+    return {
+      id,
+    };
+  if (typeof secret !== "string" || !/^\$(?:\w+|\{\w+\})$/.test(secret))
+    throw new HttpError(
+      400,
+      "invalid_connection",
+      "The client secret must name a saved secret variable, never its value, such as $SERVICE_CLIENT_SECRET",
+    );
+  return {
+    id,
+    secret,
+  };
 }
 
 export function connectionEndpoint(url: unknown, headers?: unknown): Endpoint {

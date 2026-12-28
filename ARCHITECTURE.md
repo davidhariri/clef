@@ -314,6 +314,8 @@ sequenceDiagram
     Server->>Server: Seal the tokens and tell the agent to continue
 ```
 
+The server identifies itself to a service with its published client document. If the service refuses the document or does not support it, the server registers a client. If the service accepts neither, the server reports this before the app opens a page. The user can then give an agent an OAuth client ID that the service knows, and the name of a saved secret if the client has one. If such a client has no secret and the service supports device approval, the user approves on the page of the service. That page does not return a result to the app. The server asks the service for the tokens for up to 15 minutes, and the app closes the page when the connection is signed in. A restart of the server stops this wait.
+
 An agent can change connections only in a turn that a direct message from the user starts. A suggestion does not connect. The user must tap the card. The server then starts a hidden turn, so the agent continues the task. The return page is static. It passes the result to the app and keeps nothing.
 
 The user can request a photo from a link card. The app sends the displayed host in `X-Clef-Photo-Host`. The server checks it against the saved message and link index. The web worker requests only that public HTTPS JPEG. It rejects redirects. The server limits the response to 1 MiB and 1,600 pixels on each axis. The app keeps the photo in memory. Turning off Internet access stops active downloads.
