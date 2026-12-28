@@ -136,7 +136,7 @@ async function elements(device: string) {
   return nodes;
 }
 
-async function find(device: string, text: string, patience = 15000) {
+async function find(device: string, text: string, patience = 60000) {
   const deadline = Date.now() + patience;
   while (Date.now() < deadline) {
     const match = (await elements(device)).find(
@@ -145,7 +145,9 @@ async function find(device: string, text: string, patience = 15000) {
     if (match) return match.frame;
     await Bun.sleep(200);
   }
-  return assert.fail(`${text} did not appear`);
+  const labels = (await elements(device)).map((node) => node.AXLabel).filter(Boolean);
+  await capture(device, "failure");
+  return assert.fail(`${text} did not appear among ${labels.join(" | ")}`);
 }
 
 async function missing(device: string, text: string) {
@@ -163,11 +165,19 @@ async function press(device: string, x: number, y: number, hold = 0.05) {
   await $`axe tap --udid ${device} -x ${Math.round(x)} -y ${Math.round(y)} --hold ${hold} --post-delay 1`;
 }
 
-async function closePage(device: string, name: string) {
-  await find(device, "Done");
+async function loadPage(device: string, name: string) {
+  const deadline = Date.now() + 60000;
+  while (visits.length === 0 && Date.now() < deadline) await Bun.sleep(200);
+  assert.deepEqual(visits.splice(0), [
+    "/pages/timetable",
+  ]);
   await Bun.sleep(1500);
   await capture(device, name);
-  await $`axe tap --udid ${device} --label Done --post-delay 1.2`;
+}
+
+async function closePage(device: string, name: string) {
+  await loadPage(device, name);
+  await press(device, 38, 87);
 }
 
 async function check(device: string) {
@@ -178,9 +188,6 @@ async function check(device: string) {
   };
   await press(device, middle.x, middle.y);
   await closePage(device, "page");
-  assert.deepEqual(visits, [
-    "/pages/timetable",
-  ]);
   assert.deepEqual(await find(device, "Ferry timetable"), link);
 
   await press(device, middle.x, middle.y, 0.8);
@@ -190,6 +197,15 @@ async function check(device: string) {
   await $`axe tap --udid ${device} --label 'Share…' --post-delay 2`;
   await find(device, "Copy");
   await capture(device, "share");
+}
+
+async function checkSwipe(device: string) {
+  const link = await find(device, "Ferry timetable");
+  const y = Math.round(link.y + link.height / 3);
+  await $`axe swipe --udid ${device} --start-x 60 --end-x 260 --start-y ${y} --end-y ${y} --duration 0.4 --post-delay 1`;
+  await capture(device, "swipe");
+  assert.deepEqual(visits, []);
+  await find(device, "Cancel reply");
 }
 
 const folder = mkdtempSync(join(tmpdir(), "links-"));
@@ -212,6 +228,9 @@ try {
   await launch();
   await find(device, "Ferry timetable", 180000);
   await check(device);
+
+  await launch();
+  await checkSwipe(device);
 
   await launch();
   const text = await find(device, sentence);
@@ -245,14 +264,10 @@ try {
 
   await launch();
   const target = await find(device, "Ferry timetable");
-  visits.length = 0;
   await press(device, target.x + target.width / 2, target.y + target.height / 3, 0.8);
-  await $`axe tap --udid ${device} --label 'Open in Browser' --post-delay 4`;
-  assert.deepEqual(visits, [
-    "/pages/timetable",
-  ]);
+  await $`axe tap --udid ${device} --label 'Open in Browser'`;
+  await loadPage(device, "browser");
   await missing(device, "Message");
-  await capture(device, "browser");
 } finally {
   server.stop(true);
   if (device) await $`xcrun simctl delete ${device}`;

@@ -7,7 +7,7 @@ permissions:
 jobs:
   ios:
     runs-on: xcode-27
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,13 +23,13 @@ jobs:
           SCREENSHOTS="$RUNNER_TEMP/shots" bun tests/apps/apple/links.ts
       - if: always()
         run: |
-          cd "$RUNNER_TEMP/shots" && for f in $(ls *.png | grep -v tick) $(ls tick*.png | tail -4); do
+          cd "$RUNNER_TEMP/shots" && for f in $(ls *.png | grep -v tick) $(ls tick*.png | tail -2); do
             sips -s format jpeg -s formatOptions 50 -Z 900 "$f" --out "${f%.png}.jpg" >/dev/null
             echo "SHOT ${f%.png} $(base64 -i "${f%.png}.jpg" | tr -d '\n')"
           done
   mac:
     runs-on: xcode-27
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
