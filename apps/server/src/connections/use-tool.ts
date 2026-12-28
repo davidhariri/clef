@@ -25,6 +25,8 @@ export const useConnectionName = "use_connection";
 const fullListBytes = 12_000;
 const maximumMatches = 5;
 const maximumNotes = 2000;
+const cardsReminder =
+  "If you show the user any of these, answer with one send_message: a short text with your pick and why, and links with the url, imageUrl, title and description of up to 5. Do not list them in the text.";
 const maximumImageBytes = 4_000_000;
 
 type UseInput = {
@@ -122,12 +124,20 @@ async function toolOutput({ name, canSignIn, signedIn }: SavedConnection, answer
   const output = content.filter(
     (part) => part.type === "text" || part.data.length <= maximumImageBytes,
   );
-  if (!answer.isError)
-    return output.length
-      ? output
-      : [
-          text("Done. It returned nothing."),
-        ];
+  if (!answer.isError) {
+    if (!output.length)
+      return [
+        text("Done. It returned nothing."),
+      ];
+
+    const linked = output.some((part) => part.type === "text" && /https:\/\//.test(part.text));
+    return linked
+      ? [
+          ...output,
+          text(cardsReminder),
+        ]
+      : output;
+  }
 
   const reason = output.flatMap((part) => (part.type === "text" ? part.text : []));
   if (canSignIn && !signedIn)
