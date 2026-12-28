@@ -5,24 +5,27 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>Homeward</title>
         <sparkle:bundleIdentifier>app.clef.chat</sparkle:bundleIdentifier>
         <item>
-            <title>0.1.78</title>
-            <pubDate>Mon, 28 Dec 2026 03:10:04 +0000</pubDate>
-            <sparkle:version>62</sparkle:version>
-            <sparkle:shortVersionString>0.1.78</sparkle:shortVersionString>
+            <title>0.1.79</title>
+            <pubDate>Mon, 28 Dec 2026 03:27:37 +0000</pubDate>
+            <sparkle:version>63</sparkle:version>
+            <sparkle:shortVersionString>0.1.79</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="markdown"><![CDATA[- Agents show products, places and articles as a row of cards with pictures, and say what they could not find. If an agent gives no picture, Homeward uses the one from the page when the site allows it.
-- Card pictures load by themselves. You no longer tap Load photo.
-- JPEG, PNG, GIF and WebP pictures all work, and a bad picture no longer stops the message.
-- Agents save what they learn about you to their own notes without asking for permission. Color and thinking change only in Agent Settings.
-- When a connected service such as Shop refuses a request, the agent sees what the service expects and can correct it.
+            <description sparkle:format="markdown"><![CDATA[- Agents can change routines and connections when you react 👍 to an offer, during a routine, or when another agent asks. You still sign in to services yourself.
+- A routine's check script runs without separate approval. A routine that was already off stays off until you or its agent turns it on.
+- Web tasks can make ten requests instead of three and read longer pages.
+- Agents can message each other up to ten times before they check with you.
+- If an agent's memory file gets too long, the agent still gets the start of it and is told to shorten it. You can also open and shorten it in **Custom instructions**.
+- **Homeward no longer blocks payments itself.** Agents are told to buy only with your clear yes, which can be a request, a message or a 👍. Connect only services that you trust.
+
+These changes are in the server. If you run the server yourself, update it too.
 
 
 ]]></description>
-            <enclosure url="https://github.com/davidhariri/clef/releases/download/v0.1.0-alpha.78/Homeward.zip" length="72824500" type="application/octet-stream" sparkle:edSignature="95WCPSLEscoR36yiTZ0qBTuUZo2Kod6H+wz4/RhcLo//+GYCUpc2PQtnMHab7cMGTzNq2w0YYw2fEQd54RhLBg=="></enclosure>
+            <enclosure url="https://github.com/davidhariri/clef/releases/download/v0.1.0-alpha.79/Homeward.zip" length="72823956" type="application/octet-stream" sparkle:edSignature="ZhD5/aL47TNwK5THtTrx7BUOfb+IE6zdr2IvleuQsLpCdII6zw63zEccblfnLBGnn5rkLVmPOXMgeuoemfyDCg=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: S7R5XBSNqD/uLNpyfOcU+pKl04TCe6MgXCnDtxsKfgUNpvZ8p8mza6IlLpwM8HQVK1R4kFLOGRzUqP7WGM2+CA==
-length: 1900
+edSignature: VeTKBmTennUCp0x/Rymq5f+Kv5mz+5ACzSAeGHihpr0TXecZlAFjt9jHDj6PLVlWXZD64Ny/AaGQKJU5/k3iBg==
+length: 2161
 -->
