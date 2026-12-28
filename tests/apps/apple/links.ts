@@ -180,94 +180,104 @@ async function closePage(device: string, name: string) {
   await press(device, 38, 87);
 }
 
-async function check(device: string) {
-  const link = await find(device, "Ferry timetable");
-  const middle = {
-    x: link.x + link.width / 2,
-    y: link.y + link.height / 3,
-  };
-  await press(device, middle.x, middle.y);
-  await closePage(device, "page");
-  assert.deepEqual(await find(device, "Ferry timetable"), link);
+const checks: Record<string, (device: string) => Promise<void>> = {
+  async page(device) {
+    const link = await find(device, "Ferry timetable");
+    await press(device, link.x + link.width / 2, link.y + link.height / 3);
+    await closePage(device, "page");
+    assert.deepEqual(await find(device, "Ferry timetable"), link);
+  },
 
-  await press(device, middle.x, middle.y, 0.8);
-  await find(device, "Open in Browser");
-  await missing(device, "Reply");
-  await capture(device, "link-menu");
-  await $`axe tap --udid ${device} --label 'Share…' --post-delay 2`;
-  await find(device, "Copy");
-  await capture(device, "share");
-}
+  async linkMenu(device) {
+    const link = await find(device, "Ferry timetable");
+    await press(device, link.x + link.width / 2, link.y + link.height / 3, 0.8);
+    await find(device, "Open in Browser");
+    await missing(device, "Reply");
+    await capture(device, "link-menu");
+    await $`axe tap --udid ${device} --label 'Share…' --post-delay 2`;
+    await find(device, "Copy");
+    await capture(device, "share");
+  },
 
-async function checkSwipe(device: string) {
-  const link = await find(device, "Ferry timetable");
-  const y = Math.round(link.y + link.height / 3);
-  await $`axe swipe --udid ${device} --start-x 60 --end-x 260 --start-y ${y} --end-y ${y} --duration 0.4 --post-delay 1`;
-  await capture(device, "swipe");
-  assert.deepEqual(visits, []);
-  await find(device, "Cancel reply");
-}
+  async messageMenu(device) {
+    const text = await find(device, sentence);
+    await press(device, text.x + 40, text.y + 20, 0.8);
+    await find(device, "Reply");
+    await missing(device, "Open in Browser");
+    await capture(device, "message-menu");
+  },
+
+  async cardMenu(device) {
+    const card = await find(device, "Two ferry pages.");
+    await press(device, card.x + 60, card.y + card.height + 40, 0.8);
+    await find(device, "Open in Browser");
+    await capture(device, "card-menu");
+  },
+
+  async swipe(device) {
+    const link = await find(device, "Ferry timetable");
+    const y = Math.round(link.y + link.height / 3);
+    await $`axe swipe --udid ${device} --start-x 60 --end-x 260 --start-y ${y} --end-y ${y} --duration 0.4 --post-delay 1`;
+    await capture(device, "swipe");
+    assert.deepEqual(visits, []);
+    await find(device, "Cancel reply");
+  },
+
+  async sheet(device) {
+    const field = await find(device, "Message");
+    await press(device, field.x + field.width / 2, field.y + field.height / 2);
+    await $`axe type Draft --udid ${device}`;
+    await Bun.sleep(600);
+    const typing = await find(device, "Message");
+    const row = await find(device, "1 link");
+    await press(device, row.x + row.width / 2, row.y + row.height / 2);
+    const title = await find(device, "1 Link");
+    await press(device, title.x + title.width / 2, title.y + 90);
+    await closePage(device, "sheet-page");
+    await find(device, "1 Link");
+    await capture(device, "sheet");
+    await $`axe tap --udid ${device} --label Done --post-delay 1.2`;
+    await capture(device, "draft");
+    assert.deepEqual(await find(device, "Message"), typing);
+  },
+
+  async browser(device) {
+    const link = await find(device, "Ferry timetable");
+    await press(device, link.x + link.width / 2, link.y + link.height / 3, 0.8);
+    await $`axe tap --udid ${device} --label 'Open in Browser'`;
+    await loadPage(device, "browser");
+    await missing(device, "Message");
+  },
+};
 
 const folder = mkdtempSync(join(tmpdir(), "links-"));
+const failures: unknown[] = [];
 let device = "";
 try {
+  const app = await build(folder);
   device = (
     await $`xcrun simctl create LinkProbe com.apple.CoreSimulator.SimDeviceType.iPhone-17`.text()
   ).trim();
   await $`xcrun simctl boot ${device}`;
-  const app = await build(folder);
   await $`xcrun simctl bootstatus ${device}`.quiet();
   await $`xcrun simctl install ${device} ${app}`;
-  const launch = () =>
-    $`xcrun simctl launch --terminate-running-process ${device} app.homeward.LinkProbe ${JSON.stringify(
-      {
-        server: server.url,
-        token: "fixture",
-      },
-    )}`;
-  await launch();
-  await find(device, "Ferry timetable", 180000);
-  await check(device);
+  const connection = JSON.stringify({
+    server: server.url,
+    token: "fixture",
+  });
 
-  await launch();
-  await checkSwipe(device);
-
-  await launch();
-  const text = await find(device, sentence);
-  await press(device, text.x + 40, text.y + 20, 0.8);
-  await find(device, "Reply");
-  await missing(device, "Open in Browser");
-  await capture(device, "message-menu");
-
-  await launch();
-  const card = await find(device, "Two ferry pages.");
-  await press(device, card.x + 60, card.y + card.height + 40, 0.8);
-  await find(device, "Open in Browser");
-  await capture(device, "card-menu");
-
-  await launch();
-  const field = await find(device, "Message");
-  await press(device, field.x + field.width / 2, field.y + field.height / 2);
-  await $`axe type Draft --udid ${device}`;
-  await Bun.sleep(600);
-  const typing = await find(device, "Message");
-  const row = await find(device, "1 link");
-  await press(device, row.x + row.width / 2, row.y + row.height / 2);
-  const title = await find(device, "1 Link");
-  await press(device, title.x + title.width / 2, title.y + 90);
-  await closePage(device, "sheet-page");
-  await find(device, "1 Link");
-  await capture(device, "sheet");
-  await $`axe tap --udid ${device} --label Done --post-delay 1.2`;
-  assert.deepEqual(await find(device, "Message"), typing);
-  await capture(device, "draft");
-
-  await launch();
-  const target = await find(device, "Ferry timetable");
-  await press(device, target.x + target.width / 2, target.y + target.height / 3, 0.8);
-  await $`axe tap --udid ${device} --label 'Open in Browser'`;
-  await loadPage(device, "browser");
-  await missing(device, "Message");
+  for (const [name, check] of Object.entries(checks)) {
+    visits.length = 0;
+    await $`xcrun simctl launch --terminate-running-process ${device} app.homeward.LinkProbe ${connection}`.quiet();
+    try {
+      await find(device, "Ferry timetable", 180000);
+      await check(device);
+      console.log("Passed", name);
+    } catch (error) {
+      console.error("Failed", name, error);
+      failures.push(error);
+    }
+  }
 } finally {
   server.stop(true);
   if (device) await $`xcrun simctl delete ${device}`;
@@ -276,3 +286,4 @@ try {
     force: true,
   });
 }
+assert.equal(failures.length, 0, `${failures.length} link checks failed`);

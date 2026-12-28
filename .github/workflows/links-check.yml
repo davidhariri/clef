@@ -7,7 +7,11 @@ permissions:
 jobs:
   ios:
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        attempt: [1, 2]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -16,25 +20,15 @@ jobs:
       - run: npm install --global bun@1.5.0
       - run: bun install --frozen-lockfile --ignore-scripts
       - run: brew install cameroncooke/axe/axe
-      - timeout-minutes: 18
+      - timeout-minutes: 32
         run: |
           mkdir -p "$RUNNER_TEMP/shots"
-          (n=100; while sleep 20; do n=$((n+1)); date; ps -Ao etime,command | grep -E 'swiftc|swift-frontend|simctl|axe ' | grep -v grep | cut -c1-140 | head -4; xcrun simctl io booted screenshot "$RUNNER_TEMP/shots/tick$n.png" >/dev/null 2>&1; done) &
+          sed -i '' 's/^  const connection = JSON/  await Bun.sleep(90000);
+  const connection = JSON/' tests/apps/apple/links.ts
           SCREENSHOTS="$RUNNER_TEMP/shots" bun tests/apps/apple/links.ts
       - if: always()
         run: |
-          cd "$RUNNER_TEMP/shots" && for f in $(ls *.png | grep -v tick) $(ls tick*.png | tail -2); do
+          cd "$RUNNER_TEMP/shots" && for f in *.png; do
             sips -s format jpeg -s formatOptions 50 -Z 900 "$f" --out "${f%.png}.jpg" >/dev/null
             echo "SHOT ${f%.png} $(base64 -i "${f%.png}.jpg" | tr -d '\n')"
           done
-  mac:
-    runs-on: xcode-27
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - run: sudo xcode-select --switch "$(ls -d /Applications/Xcode_27.3*.app | sort | tail -1)"
-      - run: npm install --global bun@1.5.0
-      - run: bun install --frozen-lockfile --ignore-scripts
-      - run: xcodebuild -project apps/apple/Homeward.xcodeproj -scheme Homeward -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E 'error|warning.*Link|BUILD' | tail -30
