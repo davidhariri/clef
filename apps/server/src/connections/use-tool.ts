@@ -15,6 +15,7 @@ import {
   type Tool,
   toMcpModelContent,
 } from "@earendil-works/pi-mcp";
+import { cardsReminder } from "../web/index.ts";
 import type { ConnectionManager } from "./manager.ts";
 import { quoted, text } from "./output.ts";
 import { type DirectRequest, maySpend, requireApproval } from "./spending.ts";
@@ -25,8 +26,7 @@ export const useConnectionName = "use_connection";
 const fullListBytes = 12_000;
 const maximumMatches = 5;
 const maximumNotes = 2000;
-const cardsReminder =
-  "If you show the user any of these, answer with one send_message: a short text with your pick and why, and links with the url, imageUrl, title and description of up to 5. Do not list them in the text.";
+const maximumArgumentsBytes = 8000;
 const maximumImageBytes = 4_000_000;
 
 type UseInput = {
@@ -119,7 +119,26 @@ async function toolList(
   return content;
 }
 
-async function toolOutput({ name, canSignIn, signedIn }: SavedConnection, answer: CallToolResult) {
+function expected({ name, inputSchema }: Tool) {
+  const schema = quoted(normalizeMcpInputSchema(inputSchema));
+  return schema.length <= maximumArgumentsBytes
+    ? `If the arguments were wrong, call it again with these: ${schema}`
+    : `If the arguments were wrong, call ${useConnectionName} with find ${quoted(name)} to see them.`;
+}
+
+function explained(error: unknown, tool: Tool) {
+  return error instanceof Error && /-32602|argument|param|required|schema/i.test(error.message)
+    ? new Error(`${error.message}\n${expected(tool)}`, {
+        cause: error,
+      })
+    : error;
+}
+
+async function toolOutput(
+  { name, canSignIn, signedIn }: SavedConnection,
+  tool: Tool,
+  answer: CallToolResult,
+) {
   const { content } = await limitMcpContent(await toMcpModelContent(name, answer));
   const output = content.filter(
     (part) => part.type === "text" || part.data.length <= maximumImageBytes,
@@ -144,7 +163,7 @@ async function toolOutput({ name, canSignIn, signedIn }: SavedConnection, answer
     reason.push(
       "If this needs the user's own account, offer connection in send_message with signIn true.",
     );
-  throw new Error(reason.join("\n").trim() || "The connection reported an error.");
+  throw explained(new Error(reason.join("\n").trim() || "The connection reported an error."), tool);
 }
 
 export function useConnections(connections: ConnectionManager, direct: DirectRequest) {
@@ -169,9 +188,13 @@ export function useConnections(connections: ConnectionManager, direct: DirectReq
         values,
       ]);
 
-    const answer = await connections.call(connection, tool.name, values, context.abortSignal);
+    const answer = await connections
+      .call(connection, tool.name, values, context.abortSignal)
+      .catch((error: unknown) => {
+        throw explained(error, tool);
+      });
     return {
-      output: await toolOutput(connection, answer),
+      output: await toolOutput(connection, tool, answer),
     };
   }
 

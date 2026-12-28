@@ -12,6 +12,9 @@ const outputLimits = {
 };
 let running = 0;
 
+export const cardsReminder =
+  "If you suggest any of these products, places or articles to the user, answer with one send_message: a short text with your pick and why, and links with the url, imageUrl, title and description of up to 5. Do not list them in the text.";
+
 export function runWebTask(
   task: keyof typeof outputLimits,
   value: string,
@@ -102,6 +105,14 @@ export function codeMode(permission: AbortSignal) {
             type: "text",
             text: output.toString(),
           },
+          ...(output.includes("https://")
+            ? [
+                {
+                  type: "text" as const,
+                  text: cardsReminder,
+                },
+              ]
+            : []),
         ],
       };
     },

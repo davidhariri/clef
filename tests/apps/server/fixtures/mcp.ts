@@ -96,6 +96,16 @@ export function mcpServer({
       authorization,
     };
     calls.push(call);
+    if (call.arguments?.late === "yes")
+      return {
+        isError: true,
+        content: [
+          {
+            type: "text",
+            text: "late: a required property has the wrong type",
+          },
+        ],
+      };
     return {
       content: [
         {

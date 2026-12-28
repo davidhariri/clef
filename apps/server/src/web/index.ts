@@ -40,6 +40,7 @@ function instructions(enabled: boolean) {
   ].join(" ");
 }
 
+export { cardsReminder } from "./codemode.ts";
 export type { PicturedLink, WebPicture } from "./download.ts";
 
 export const webExtension = defineExtension({

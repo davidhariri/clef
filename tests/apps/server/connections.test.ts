@@ -247,6 +247,19 @@ test("an agent connects a service when asked, uses it at once and shares it with
     answer("Three tasks."),
   );
   expect(lastResult()).toContain("send_message");
+  await ask(
+    "Show me the late tasks",
+    tool("use_connection", {
+      connection: "Tasks",
+      tool: "list_tasks",
+      arguments: {
+        late: "yes",
+      },
+    }),
+    answer("That did not work."),
+  );
+  expect(lastResult()).toContain("wrong type");
+  expect(lastResult()).toContain('"late":{"type":"boolean"}');
 
   expect(await connections()).toEqual([
     {
