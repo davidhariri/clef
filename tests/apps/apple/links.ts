@@ -146,7 +146,6 @@ async function find(device: string, text: string, patience = 60000) {
     await Bun.sleep(200);
   }
   const labels = (await elements(device)).map((node) => node.AXLabel).filter(Boolean);
-  await capture(device, "failure");
   return assert.fail(`${text} did not appear among ${labels.join(" | ")}`);
 }
 
@@ -161,8 +160,29 @@ async function capture(device: string, name: string) {
     await $`xcrun simctl io ${device} screenshot ${join(process.env.SCREENSHOTS, `${name}.png`)}`.quiet();
 }
 
+async function act(device: string, input: string[]) {
+  for (let attempt = 1; ; attempt++) {
+    const result = await $`axe ${input} --udid ${device}`.quiet().nothrow();
+    if (result.exitCode === 0) return;
+
+    const reason = result.stderr.toString();
+    assert(attempt < 10 && reason.includes("No input was sent"), reason);
+    await Bun.sleep(3000);
+  }
+}
+
 async function press(device: string, x: number, y: number, hold = 0.05) {
-  await $`axe tap --udid ${device} -x ${Math.round(x)} -y ${Math.round(y)} --hold ${hold} --post-delay 1`;
+  await act(device, [
+    "tap",
+    "-x",
+    String(Math.round(x)),
+    "-y",
+    String(Math.round(y)),
+    "--hold",
+    String(hold),
+    "--post-delay",
+    "1",
+  ]);
 }
 
 async function loadPage(device: string, name: string) {
@@ -177,7 +197,8 @@ async function loadPage(device: string, name: string) {
 
 async function closePage(device: string, name: string) {
   await loadPage(device, name);
-  await press(device, 38, 87);
+  const [app] = await elements(device);
+  await press(device, 36, app.frame.width > 700 ? 57 : 87);
 }
 
 const checks: Record<string, (device: string) => Promise<void>> = {
@@ -194,7 +215,13 @@ const checks: Record<string, (device: string) => Promise<void>> = {
     await find(device, "Open in Browser");
     await missing(device, "Reply");
     await capture(device, "link-menu");
-    await $`axe tap --udid ${device} --label 'Share…' --post-delay 2`;
+    await act(device, [
+      "tap",
+      "--label",
+      "Share…",
+      "--post-delay",
+      "2",
+    ]);
     await find(device, "dismiss popup");
     await missing(device, "Open in Browser");
     await capture(device, "share");
@@ -218,7 +245,21 @@ const checks: Record<string, (device: string) => Promise<void>> = {
   async swipe(device) {
     const link = await find(device, "Ferry timetable");
     const y = Math.round(link.y + link.height / 3);
-    await $`axe swipe --udid ${device} --start-x 60 --end-x 260 --start-y ${y} --end-y ${y} --duration 0.4 --post-delay 1`;
+    await act(device, [
+      "swipe",
+      "--start-x",
+      String(Math.round(link.x + 20)),
+      "--end-x",
+      String(Math.round(link.x + 220)),
+      "--start-y",
+      String(y),
+      "--end-y",
+      String(y),
+      "--duration",
+      "0.4",
+      "--post-delay",
+      "1",
+    ]);
     await capture(device, "swipe");
     assert.deepEqual(visits, []);
     await find(device, "Cancel reply");
@@ -227,7 +268,10 @@ const checks: Record<string, (device: string) => Promise<void>> = {
   async sheet(device) {
     const field = await find(device, "Message");
     await press(device, field.x + field.width / 2, field.y + field.height / 2);
-    await $`axe type Draft --udid ${device}`;
+    await act(device, [
+      "type",
+      "Draft",
+    ]);
     await Bun.sleep(600);
     const typing = await find(device, "Message");
     const row = await find(device, "1 link");
@@ -237,7 +281,13 @@ const checks: Record<string, (device: string) => Promise<void>> = {
     await closePage(device, "sheet-page");
     await find(device, "1 Link");
     await capture(device, "sheet");
-    await $`axe tap --udid ${device} --label Done --post-delay 1.2`;
+    await act(device, [
+      "tap",
+      "--label",
+      "Done",
+      "--post-delay",
+      "1.2",
+    ]);
     await capture(device, "draft");
     assert.deepEqual(await find(device, "Message"), typing);
   },
@@ -245,7 +295,11 @@ const checks: Record<string, (device: string) => Promise<void>> = {
   async browser(device) {
     const link = await find(device, "Ferry timetable");
     await press(device, link.x + link.width / 2, link.y + link.height / 3, 0.8);
-    await $`axe tap --udid ${device} --label 'Open in Browser'`;
+    await act(device, [
+      "tap",
+      "--label",
+      "Open in Browser",
+    ]);
     await loadPage(device, "browser");
     await missing(device, "Message");
   },
@@ -261,6 +315,8 @@ try {
   ).trim();
   await $`xcrun simctl boot ${device}`;
   await $`xcrun simctl bootstatus ${device}`.quiet();
+  while ((await $`axe displays --udid ${device}`.quiet().nothrow()).exitCode !== 0)
+    await Bun.sleep(1000);
   await $`xcrun simctl install ${device} ${app}`;
   const connection = JSON.stringify({
     server: server.url,
@@ -275,6 +331,7 @@ try {
       await check(device);
       console.log("Passed", name);
     } catch (error) {
+      await capture(device, `failed-${name}`);
       console.error("Failed", name, error);
       failures.push(error);
     }
