@@ -143,7 +143,8 @@ async function serve() {
 }
 
 async function elements(device: string) {
-  const nodes: Element[] = await $`axe describe-ui --udid ${device}`.json();
+  const reading = await $`axe describe-ui --udid ${device}`.quiet().nothrow();
+  const nodes: Element[] = reading.exitCode === 0 ? reading.json() : [];
   for (const node of nodes) nodes.push(...node.children);
   return nodes;
 }
@@ -191,6 +192,7 @@ async function boot(device: string) {
 }
 
 async function connect(device: string, address: string) {
+  assert(await look(device, /^Server address$/, 120), "Homeward did not open");
   await tap(device, /^Server address$/);
   await $`axe type ${address} --udid ${device}`;
   await tap(device, /^Access token$/);
