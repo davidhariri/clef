@@ -6,7 +6,12 @@ import { connectionClients, needsSignIn } from "./client.ts";
 import { searchDirectory, siteIn, usualAddresses } from "./directory.ts";
 import type { ConnectionClient, ConnectionOffer } from "./input.ts";
 import { connectionSignIn } from "./sign-in.ts";
-import { type ConnectionStatus, connectionStore, type SavedConnection } from "./store.ts";
+import {
+  type ConnectionStatus,
+  connectionStore,
+  type SavedConnection,
+  signInDisabled,
+} from "./store.ts";
 
 export type Endpoint = {
   url: string;
@@ -142,22 +147,28 @@ export function openConnections({ directory, secrets, internet }: ConnectionOpti
     }
   }
 
+  async function probed(connection: SavedConnection): Promise<ConnectionStatus> {
+    try {
+      await clients.probe(connection);
+      return "ready";
+    } catch (error) {
+      if (error instanceof HttpError) throw error;
+      if (!needsSignIn(error)) throw unreachable(error);
+      return "signIn";
+    }
+  }
+
   async function check(connection: SavedConnection): Promise<{
     status: ConnectionStatus;
     canSignIn: boolean;
   }> {
     internet();
     const usesKey = Object.keys(connection.headers).length > 0;
-    let status: ConnectionStatus = "ready";
-    try {
-      await clients.probe(connection);
-    } catch (error) {
-      if (error instanceof HttpError) throw error;
-      if (!needsSignIn(error)) throw unreachable(error);
-      status = "signIn";
-    }
+    const status = await probed(connection);
+    const offersSignIn = !usesKey && (await signIn.offered(connection));
+    if (status === "signIn" && offersSignIn && !store.canSeal) throw signInDisabled();
 
-    const canSignIn = !usesKey && (await signIn.supported(connection));
+    const canSignIn = offersSignIn && store.canSeal;
     if (status === "signIn" && !canSignIn)
       throw new HttpError(
         502,
@@ -208,6 +219,7 @@ export function openConnections({ directory, secrets, internet }: ConnectionOpti
   }
 
   return {
+    canSignIn: store.canSeal,
     list: store.list,
     required,
     named,

@@ -70,6 +70,17 @@ enum AttachmentError: LocalizedError {
     }
 }
 
+extension UTType {
+    static func picture(in identifiers: [String]) -> String? {
+        let preferred = identifiers.first { identifier in
+            guard let type = UTType(identifier) else { return false }
+            return type.conforms(to: .image) || type.conforms(to: .plainText)
+        }
+        guard let preferred, UTType(preferred)?.conforms(to: .image) == true else { return nil }
+        return preferred
+    }
+}
+
 struct SelectedPhoto: Transferable {
     let attachment: MessageAttachment
 
