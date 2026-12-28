@@ -8,7 +8,7 @@ struct FadeProbe: App {
 
     init() {
         #if os(macOS)
-        print("REDUCE", NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency)
+        NSLog("REDUCE %d", NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency ? 1 : 0)
         #else
         NavigationTitles.style()
         #endif

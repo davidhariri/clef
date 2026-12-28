@@ -20,7 +20,6 @@ struct ChatView: View {
             .toolbar { toolbar }
             #if os(macOS)
             .toolbar(removing: .title)
-            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
             .dropDestination(for: URL.self) { files, _ in
                 chat.draft.attachments.add(files.filter(\.isFileURL))
                 return true

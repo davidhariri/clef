@@ -14,16 +14,16 @@ if [ "$DEVICE" = Mac ]; then
   grep -v Probe.swift "$F/sources" > "$F/mention"; echo tests/apps/apple/AgentMentionProbe.swift >> "$F/mention"
   xargs xcrun --sdk macosx swiftc -parse-as-library -j 3 -swift-version 6 -target arm64-apple-macos26.0 -F "$W" -Xlinker -rpath -Xlinker "$W" -o "$F/mention-probe" < "$F/mention" 2>&1 | grep -A3 error:
   "$F/mention-probe" 2>&1 | tail -5
-  defaults read com.apple.universalaccess reduceTransparency; system_profiler SPDisplaysDataType | head -20
-  V=apps/apple/Homeward/ChatView.swift; cp $V "$F/ChatView"
-  for v in now bare hard; do
-    cp "$F/ChatView" $V
-    [ $v = bare ] && sed -i '' '/toolbarBackgroundVisibility(.hidden, for: .windowToolbar)/d' $V
-    [ $v = hard ] && sed -i '' 's/scrollEdgeEffectStyle(.soft/scrollEdgeEffectStyle(.hard/' apps/apple/Homeward/Transcript.swift
-    xargs xcrun --sdk macosx swiftc -parse-as-library -j 3 -swift-version 6 -target arm64-apple-macos26.0 -F "$W" -Xlinker -rpath -Xlinker "$W" -o "$A/MacOS/FadeProbe" < "$F/sources" 2>&1 | grep -A3 error:
-    "$A/MacOS/FadeProbe" 2>/dev/null & M=$!; sleep 12
+  defaults write com.apple.universalaccess reduceTransparency -bool false; sudo defaults write com.apple.universalaccess reduceTransparency -bool false
+  defaults write com.apple.Accessibility EnhancedBackgroundContrastEnabled -bool false
+  killall cfprefsd Dock SystemUIServer; sleep 5; defaults read com.apple.universalaccess reduceTransparency
+  xargs xcrun --sdk macosx swiftc -parse-as-library -j 3 -swift-version 6 -target arm64-apple-macos26.0 -F "$W" -Xlinker -rpath -Xlinker "$W" -o "$A/MacOS/FadeProbe" < "$F/sources" 2>&1 | grep -A3 error:
+  for m in light dark busy; do
+    [ $m = busy ] && serve 1
+    osascript -e "tell application \"System Events\" to tell appearance preferences to set dark mode to $([ $m = dark ] && echo true || echo false)"
+    "$A/MacOS/FadeProbe" 2> "$F/err" > /dev/null & M=$!; sleep 12
     osascript -e 'tell application "System Events" to set frontmost of (first process whose unix id is '$M') to true'; sleep 3
-    screencapture -x "$S/mac-$v.png"; kill $M
+    screencapture -x "$S/mac-$m.png"; grep REDUCE "$F/err"; kill $M
   done
 else
   A="$F/FadeProbe.app"; mkdir -p "$A"; plist '"UIDeviceFamily":[1,2],"UILaunchScreen":{},"UISupportedInterfaceOrientations":["UIInterfaceOrientationPortrait","UIInterfaceOrientationLandscapeLeft"],' "$A/Info.plist"
