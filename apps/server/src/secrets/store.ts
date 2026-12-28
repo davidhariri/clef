@@ -171,13 +171,17 @@ export function secretStore(directory: string, providerKey?: string) {
 
   function entries(change?: Change) {
     if (!key) {
-      throw new HttpError(503, "secrets_disabled", "Set CLEF_PROVIDER_KEY to store secrets");
+      throw new HttpError(503, "secrets_disabled", "Set HOMEWARD_PROVIDER_KEY to store secrets");
     }
     try {
       return accessCatalog(path, key, change);
     } catch (error) {
       if (error instanceof HttpError) throw error;
-      throw new HttpError(503, "secrets_locked", "Check the secret database and CLEF_PROVIDER_KEY");
+      throw new HttpError(
+        503,
+        "secrets_locked",
+        "Check the secret database and HOMEWARD_PROVIDER_KEY",
+      );
     }
   }
 

@@ -99,7 +99,7 @@ struct ProviderSettings: View {
         case .serverManaged:
             Text("This server uses an OpenAI API key. Remove the key on the server to sign in with ChatGPT.")
         case .unavailable:
-            Text("Set CLEF_PROVIDER_KEY on the server to enable sign-in with ChatGPT.")
+            Text("Set HOMEWARD_PROVIDER_KEY on the server to enable sign-in with ChatGPT.")
         }
     }
 

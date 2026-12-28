@@ -6,33 +6,44 @@ import { parseEnv } from "node:util";
 export const defaultModel = "gpt-4.1-mini";
 
 const defaults = {
-  CLEF_HOST: "127.0.0.1",
-  CLEF_PORT: "8787",
-  CLEF_MODEL: defaultModel,
-  CLEF_MODELS: "",
+  HOMEWARD_HOST: "127.0.0.1",
+  HOMEWARD_PORT: "8787",
+  HOMEWARD_MODEL: defaultModel,
+  HOMEWARD_MODELS: "",
 };
 
-function serverDirectory(): string {
-  const { CLEF_HOME, XDG_CONFIG_HOME } = process.env;
+function currentNames(values: NodeJS.Dict<string>): NodeJS.Dict<string> {
+  const earlier = Object.entries(values).filter(([key]) => key.startsWith("CLEF_"));
+  const current = Object.entries(values).filter(([key]) => !key.startsWith("CLEF_"));
 
-  if (CLEF_HOME) {
-    return resolve(CLEF_HOME);
+  return Object.fromEntries([
+    ...earlier.map(([key, value]) => [
+      key.replace("CLEF_", "HOMEWARD_"),
+      value,
+    ]),
+    ...current,
+  ]);
+}
+
+function serverDirectory({ HOMEWARD_HOME, XDG_CONFIG_HOME }: NodeJS.Dict<string>): string {
+  if (HOMEWARD_HOME) {
+    return resolve(HOMEWARD_HOME);
   }
 
   const base =
     XDG_CONFIG_HOME && isAbsolute(XDG_CONFIG_HOME) ? XDG_CONFIG_HOME : join(homedir(), ".config");
-  const directory = join(base, "clef");
+  const directory = join(base, "homeward");
+  const earlier = [
+    join(base, "clef"),
+    join(homedir(), ".clef"),
+  ];
 
-  if (
-    !existsSync(join(directory, "conversations.sqlite")) &&
-    existsSync(join(homedir(), ".clef", "conversations.sqlite"))
-  ) {
-    throw new Error(
-      'Existing history found. Set CLEF_HOME="$HOME/.clef" or move the directory first.',
-    );
-  }
-
-  return directory;
+  return (
+    [
+      directory,
+      ...earlier,
+    ].find((path) => existsSync(join(path, "conversations.sqlite"))) ?? directory
+  );
 }
 
 function readSettings(directory: string) {
@@ -56,10 +67,12 @@ function readSettings(directory: string) {
     return defaults;
   }
 
-  const settings = parseEnv(readFileSync(path, "utf8"));
+  const settings = currentNames(parseEnv(readFileSync(path, "utf8")));
 
   if (Object.keys(settings).some((key) => !Object.hasOwn(defaults, key))) {
-    throw new Error("config.env accepts only CLEF_HOST, CLEF_PORT, CLEF_MODEL, and CLEF_MODELS");
+    throw new Error(
+      "config.env accepts only HOMEWARD_HOST, HOMEWARD_PORT, HOMEWARD_MODEL, and HOMEWARD_MODELS",
+    );
   }
 
   return {
@@ -69,31 +82,32 @@ function readSettings(directory: string) {
 }
 
 export function loadConfig() {
-  const token = process.env.CLEF_TOKEN;
+  const environment = currentNames(process.env);
+  const token = environment.HOMEWARD_TOKEN;
 
   if (!token) {
-    throw new Error("CLEF_TOKEN is required");
+    throw new Error("HOMEWARD_TOKEN is required");
   }
 
-  const dataDirectory = serverDirectory();
+  const dataDirectory = serverDirectory(environment);
   const settings = readSettings(dataDirectory);
-  const host = process.env.CLEF_HOST ?? settings.CLEF_HOST;
-  const extraModels = process.env.CLEF_MODELS ?? settings.CLEF_MODELS;
-  const port = Number(process.env.CLEF_PORT ?? settings.CLEF_PORT);
+  const host = environment.HOMEWARD_HOST ?? settings.HOMEWARD_HOST;
+  const extraModels = environment.HOMEWARD_MODELS ?? settings.HOMEWARD_MODELS;
+  const port = Number(environment.HOMEWARD_PORT ?? settings.HOMEWARD_PORT);
 
   if (!host.trim()) {
-    throw new Error("CLEF_HOST must not be empty");
+    throw new Error("HOMEWARD_HOST must not be empty");
   }
 
   if (!Number.isInteger(port) || port < 0 || port > 65_535) {
-    throw new Error("CLEF_PORT must be an integer between 0 and 65535");
+    throw new Error("HOMEWARD_PORT must be an integer between 0 and 65535");
   }
 
   return {
     dataDirectory,
-    providerKey: process.env.CLEF_PROVIDER_KEY,
+    providerKey: environment.HOMEWARD_PROVIDER_KEY,
     host,
-    modelId: process.env.CLEF_MODEL ?? settings.CLEF_MODEL,
+    modelId: environment.HOMEWARD_MODEL ?? settings.HOMEWARD_MODEL,
     additionalModelIds: extraModels.trim() ? extraModels.split(",").map((id) => id.trim()) : [],
     port,
     token,

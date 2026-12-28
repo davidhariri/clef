@@ -11,7 +11,7 @@ import { mockOllama } from "./fixtures/ollama.ts";
 const http = globalThis.fetch;
 const token = randomUUID();
 const providerKey = randomUUID().replaceAll("-", "").repeat(2);
-const redirect = "https://davidhariri.github.io/clef/connected/";
+const redirect = "https://davidhariri.github.io/homeward/connected/";
 type ModelRequest = {
   messages: {
     role: string;
@@ -48,7 +48,7 @@ function service(options?: Parameters<typeof mcpServer>[0]) {
 }
 
 beforeEach(async () => {
-  directory = await mkdtemp(join(tmpdir(), "clef-connections-"));
+  directory = await mkdtemp(join(tmpdir(), "homeward-connections-"));
   requests.length = 0;
   responses.length = 0;
   sites.clear();
@@ -551,7 +551,9 @@ test("a service that supports published client documents needs no registration",
   const signIn = `/v1/connections/${added.id}/sign-in`;
   const { signInUrl } = await (await call(signIn, "POST", {})).json();
   const page = new URL(signInUrl);
-  expect(page.searchParams.get("client_id")).toBe("https://davidhariri.github.io/clef/client.json");
+  expect(page.searchParams.get("client_id")).toBe(
+    "https://davidhariri.github.io/homeward/client.json",
+  );
   expect(tasks.registrations).toEqual([]);
   const finished = await call(signIn, "PUT", {
     callback: `${redirect}?${new URLSearchParams({
@@ -565,7 +567,7 @@ test("a service that supports published client documents needs no registration",
   });
 });
 
-const document = "https://davidhariri.github.io/clef/client.json";
+const document = "https://davidhariri.github.io/homeward/client.json";
 
 test("a service that refuses the published client document gets a registered client", async () => {
   const tasks = service({

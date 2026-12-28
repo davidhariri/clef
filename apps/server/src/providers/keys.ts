@@ -14,7 +14,7 @@ const catalogLifetime = 5 * 60_000;
 const retryDelay = 30_000;
 
 function domain(provider: KeyProvider) {
-  return Buffer.from(`clef.provider-key.v1:${provider}`);
+  return Buffer.from(`homeward.provider-key.v1:${provider}`);
 }
 
 function seal(secret: Buffer, provider: KeyProvider, value: SavedKey) {
@@ -55,7 +55,7 @@ function keyFrom(body: unknown) {
 
 export function openKeys(directory: string, providerKey: string) {
   const secret = Buffer.from(
-    hkdfSync("sha256", Buffer.from(providerKey, "hex"), "", "clef.provider-keys.v1", 32),
+    hkdfSync("sha256", Buffer.from(providerKey, "hex"), "", "homeward.provider-keys.v1", 32),
   );
   const db = new DatabaseSync(join(directory, "provider-keys.sqlite"));
   db.exec("CREATE TABLE IF NOT EXISTS keys (provider TEXT PRIMARY KEY, data BLOB NOT NULL)");

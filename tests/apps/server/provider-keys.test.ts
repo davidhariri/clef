@@ -19,7 +19,7 @@ let server: RunningServer | undefined;
 
 beforeEach(async () => {
   delete process.env.OPENAI_API_KEY;
-  directory = await mkdtemp(join(tmpdir(), "clef-provider-keys-"));
+  directory = await mkdtemp(join(tmpdir(), "homeward-provider-keys-"));
 });
 
 afterEach(async () => {

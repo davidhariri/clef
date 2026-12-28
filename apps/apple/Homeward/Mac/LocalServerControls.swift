@@ -20,7 +20,7 @@ struct LocalServerControls: View {
             }
             Toggle("Keep agents working when Homeward is closed", isOn: $keepsRunning)
             LabeledContent("Data") {
-                Text(verbatim: "~/.config/clef")
+                Text(verbatim: (LocalServer.directory.path as NSString).abbreviatingWithTildeInPath)
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([LocalServer.directory]) }
             }
         } footer: {
@@ -63,7 +63,7 @@ struct LocalServerControls: View {
     private func copyKeys() {
         guard let keys = try? LocalServerKeys.saved() else { return }
 
-        Clipboard.copy("CLEF_TOKEN=\(keys.token)\nCLEF_PROVIDER_KEY=\(keys.provider)")
+        Clipboard.copy("HOMEWARD_TOKEN=\(keys.token)\nHOMEWARD_PROVIDER_KEY=\(keys.provider)")
         copied = true
     }
 }

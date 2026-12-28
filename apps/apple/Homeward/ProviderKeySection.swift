@@ -40,7 +40,7 @@ enum KeyProviderError: LocalizedError {
         switch self {
         case .rejected: "This key wasn’t accepted. Copy the whole API key and try again."
         case .unsupported: "Update your Homeward server to use an API key here."
-        case .conflict: "Set CLEF_PROVIDER_KEY on the server to save API keys."
+        case .conflict: "Set HOMEWARD_PROVIDER_KEY on the server to save API keys."
         case .noModels: "This key has no models that work with Homeward."
         case .providerFailed: "Homeward couldn’t check this key. Try again later."
         }
@@ -114,7 +114,7 @@ struct ProviderKeySection: View {
             Link("Manage keys", destination: provider.keyPage)
             Button(action == .remove ? "Removing…" : "Remove Key", role: .destructive) { confirmRemove = true }
         case .unavailable:
-            Text("Set CLEF_PROVIDER_KEY on the server to save API keys.")
+            Text("Set HOMEWARD_PROVIDER_KEY on the server to save API keys.")
         }
     }
 

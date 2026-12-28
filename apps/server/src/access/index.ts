@@ -7,7 +7,7 @@ export type Access = {
 
 export function createAccess(token: string): Access {
   if (token.length < 32) {
-    throw new Error("CLEF_TOKEN must contain at least 32 characters");
+    throw new Error("HOMEWARD_TOKEN must contain at least 32 characters");
   }
 
   const expected = Buffer.from(`Bearer ${token}`);

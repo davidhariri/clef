@@ -48,7 +48,7 @@ async function handleReaction(
     throw new HttpError(405, "method_not_allowed", "Method is not allowed");
   }
 
-  const installation = request.headers["x-clef-installation"];
+  const installation = installationHeader(request);
   await conversations.react(
     target[1],
     messageId(target[2]),
@@ -57,6 +57,10 @@ async function handleReaction(
   );
   sendEmpty(response, 204);
   return true;
+}
+
+function installationHeader({ headers }: IncomingMessage) {
+  return headers["x-homeward-installation"] ?? headers["x-clef-installation"];
 }
 
 export async function handleConversationRequest(
@@ -242,7 +246,7 @@ async function handleMessage(
 ) {
   const requestId = idempotencyKey(request);
   const body = await readJson(request, maximumUploadBytes);
-  const input = userInput(body, request.headers["x-clef-installation"]);
+  const input = userInput(body, installationHeader(request));
   const submissionId = await conversations.send(id, input, requestId);
 
   if (submissionId === undefined) {

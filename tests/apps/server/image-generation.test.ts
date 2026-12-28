@@ -36,7 +36,7 @@ function image(data: string) {
 
 beforeEach(async () => {
   process.env.OPENAI_API_KEY = key;
-  directory = await mkdtemp(join(tmpdir(), "clef-image-"));
+  directory = await mkdtemp(join(tmpdir(), "homeward-image-"));
   calls.length = 0;
   respond = () => image(jpeg);
   globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {

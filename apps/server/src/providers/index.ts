@@ -150,7 +150,8 @@ export function openProviders(directory: string, key?: string) {
 
   async function requestKey(provider: KeyProvider, req: IncomingMessage) {
     if (req.method === "GET") return keyStatus(provider);
-    if (!keys) throw new HttpError(409, "provider_conflict", "Set CLEF_PROVIDER_KEY to save keys");
+    if (!keys)
+      throw new HttpError(409, "provider_conflict", "Set HOMEWARD_PROVIDER_KEY to save keys");
 
     if (req.method === "PUT") await keys.connect(provider, await readJson(req, 16_384));
     else if (req.method === "DELETE") keys.disconnect(provider);

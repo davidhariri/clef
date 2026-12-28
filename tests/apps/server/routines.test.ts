@@ -47,7 +47,7 @@ function request(
       "idempotency-key": key,
       ...(installation
         ? {
-            "x-clef-installation": installation,
+            "x-homeward-installation": installation,
           }
         : {}),
       "content-type": "application/json",
@@ -58,7 +58,7 @@ function request(
 }
 
 beforeEach(async () => {
-  directory = await mkdtemp(join(tmpdir(), "clef-routines-"));
+  directory = await mkdtemp(join(tmpdir(), "homeward-routines-"));
   calls.length = 0;
   responses.length = 0;
   alerts.length = 0;
@@ -312,11 +312,11 @@ test("routines require authentication, and start only after explicit opt-in", as
 });
 
 test("one overdue run after restart, with script output, durable status and no inherited secrets", async () => {
-  const prior = process.env.CLEF_ROUTINE_TEST;
-  process.env.CLEF_ROUTINE_TEST = "synthetic";
+  const prior = process.env.HOMEWARD_ROUTINE_TEST;
+  process.env.HOMEWARD_ROUTINE_TEST = "synthetic";
   try {
     const key = await create(
-      'echo "3 <new> emails"; echo private-error >&2; test -z "$CLEF_ROUTINE_TEST" && printf "%s" "$HOME" > checked',
+      'echo "3 <new> emails"; echo private-error >&2; test -z "$HOMEWARD_ROUTINE_TEST" && printf "%s" "$HOME" > checked',
     );
     const first = await enable(key);
     expect(await enable(key)).toBe(first);
@@ -360,8 +360,8 @@ test("one overdue run after restart, with script output, durable status and no i
     expect(repeated.tools).toEqual(initial.tools);
     expect(repeated.messages.slice(0, initial.messages.length)).toEqual(initial.messages);
   } finally {
-    if (prior === undefined) delete process.env.CLEF_ROUTINE_TEST;
-    else process.env.CLEF_ROUTINE_TEST = prior;
+    if (prior === undefined) delete process.env.HOMEWARD_ROUTINE_TEST;
+    else process.env.HOMEWARD_ROUTINE_TEST = prior;
   }
 });
 

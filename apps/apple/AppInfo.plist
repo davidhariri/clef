@@ -8,7 +8,7 @@
 		<true/>
 	</dict>
 	<key>SUFeedURL</key>
-	<string>https://davidhariri.github.io/clef/appcast.xml</string>
+	<string>https://davidhariri.github.io/homeward/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>$(UPDATE_PUBLIC_KEY)</string>
 	<key>SUEnableAutomaticChecks</key>

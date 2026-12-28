@@ -44,7 +44,7 @@ function queue<T>(items: Record<string, T[]>, id: string) {
 }
 
 beforeEach(async () => {
-  directory = await mkdtemp(join(tmpdir(), "clef-agents-"));
+  directory = await mkdtemp(join(tmpdir(), "homeward-agents-"));
   globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
     if (request.url.endsWith("/api/show")) return Response.json({});

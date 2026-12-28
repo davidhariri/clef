@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -8,7 +9,7 @@ const token = randomUUID();
 let directory: string;
 
 beforeEach(async () => {
-  directory = await mkdtemp(join(tmpdir(), "clef-config-"));
+  directory = await mkdtemp(join(tmpdir(), "homeward-config-"));
 });
 
 afterEach(async () => {
@@ -27,9 +28,9 @@ function launch(env: Record<string, string>) {
     ],
     {
       env: {
-        CLEF_HOME: directory,
-        CLEF_PORT: "0",
-        CLEF_TOKEN: token,
+        HOMEWARD_HOME: directory,
+        HOMEWARD_PORT: "0",
+        HOMEWARD_TOKEN: token,
         ...env,
       },
       stdout: "pipe",
@@ -60,10 +61,10 @@ async function choices(env: Record<string, string>) {
   }
 }
 
-test("CLEF_MODELS adds only distinct file or environment choices after CLEF_MODEL", async () => {
+test("HOMEWARD_MODELS adds only distinct file or environment choices after HOMEWARD_MODEL", async () => {
   await writeFile(
     join(directory, "config.env"),
-    "CLEF_MODEL=ollama/local\nCLEF_MODELS=ollama/local, ollama/extra:tag, ollama/extra:tag\n",
+    "HOMEWARD_MODEL=ollama/local\nHOMEWARD_MODELS=ollama/local, ollama/extra:tag, ollama/extra:tag\n",
   );
   const local = {
     provider: "ollama",
@@ -84,7 +85,7 @@ test("CLEF_MODELS adds only distinct file or environment choices after CLEF_MODE
   expect(
     (
       await choices({
-        CLEF_MODELS: "gpt-4.1-mini,ollama/new",
+        HOMEWARD_MODELS: "gpt-4.1-mini,ollama/new",
         OPENAI_API_KEY: `sk-${randomUUID()}`,
       })
     ).models,
@@ -102,7 +103,7 @@ test("CLEF_MODELS adds only distinct file or environment choices after CLEF_MODE
   expect(
     (
       await choices({
-        CLEF_MODELS: "",
+        HOMEWARD_MODELS: "",
       })
     ).models,
   ).toEqual([
@@ -114,25 +115,25 @@ test("invalid model configuration, nonlocal Ollama and missing OpenAI keys fail 
   for (const env of [
     {},
     {
-      CLEF_MODEL: "ollama/local",
-      CLEF_MODELS: "gpt-4.1-mini",
+      HOMEWARD_MODEL: "ollama/local",
+      HOMEWARD_MODELS: "gpt-4.1-mini",
     },
     {
-      CLEF_MODEL: "ollama/local",
-      CLEF_MODELS: "ollama/",
+      HOMEWARD_MODEL: "ollama/local",
+      HOMEWARD_MODELS: "ollama/",
     },
     {
-      CLEF_MODEL: "ollama/local",
-      CLEF_MODELS: "ollama/https://other",
+      HOMEWARD_MODEL: "ollama/local",
+      HOMEWARD_MODELS: "ollama/https://other",
     },
     {
-      CLEF_MODEL: "ollama/local",
-      CLEF_MODELS: "unknown/model",
+      HOMEWARD_MODEL: "ollama/local",
+      HOMEWARD_MODELS: "unknown/model",
       OPENAI_API_KEY: `sk-${randomUUID()}`,
     },
     {
-      CLEF_MODEL: "ollama/local",
-      CLEF_OLLAMA_HOST: "outside",
+      HOMEWARD_MODEL: "ollama/local",
+      HOMEWARD_OLLAMA_HOST: "outside",
     },
   ]) {
     const server = launch(env);
@@ -149,4 +150,50 @@ test("invalid model configuration, nonlocal Ollama and missing OpenAI keys fail 
       server.kill();
     }
   }
+});
+
+test("settings and history saved under the earlier name still work", async () => {
+  const home = join(directory, "home");
+  const earlier = join(home, ".config", "clef");
+  await mkdir(earlier, {
+    recursive: true,
+  });
+  await writeFile(join(earlier, "config.env"), "CLEF_MODEL=ollama/local\n");
+  await writeFile(join(earlier, "conversations.sqlite"), "");
+
+  const start = (env: Record<string, string>) =>
+    Bun.spawn(
+      [
+        process.execPath,
+        "--no-env-file",
+        join(import.meta.dir, "../../../apps/server/src/main.ts"),
+      ],
+      {
+        env: {
+          HOME: home,
+          CLEF_TOKEN: token,
+          ...env,
+        },
+        stdout: "pipe",
+        stderr: "pipe",
+      },
+    );
+  const server = start({
+    CLEF_PORT: "0",
+  });
+  try {
+    const output = await server.stdout.getReader().read();
+    expect(new TextDecoder().decode(output.value)).toContain(" at http://127.0.0.1:");
+  } finally {
+    server.kill();
+    await server.exited;
+  }
+  expect(existsSync(join(home, ".config", "homeward"))).toBe(false);
+
+  const invalid = start({
+    CLEF_PORT: "0",
+    HOMEWARD_PORT: "invalid",
+  });
+  expect(await invalid.exited).not.toBe(0);
+  expect(await new Response(invalid.stderr).text()).toContain("HOMEWARD_PORT must be an integer");
 });

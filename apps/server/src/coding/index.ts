@@ -54,7 +54,7 @@ export async function codingEnvironment(directory: string, secrets: SecretStore[
     ...inherited("LC_ALL"),
   };
 
-  const userHome = process.env.CLEF_USER_HOME;
+  const userHome = process.env.HOMEWARD_USER_HOME;
   const extension = defineExtension({
     name: "coding",
     sections: userHome
