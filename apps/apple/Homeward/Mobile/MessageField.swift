@@ -154,24 +154,18 @@ struct MessageField: UIViewRepresentable {
         }
 
         override func paste(_ sender: Any?) {
-            let pictures = UIPasteboard.general.itemProviders.filter {
-                UTType.picture(in: $0.registeredTypeIdentifiers) != nil
+            let pasteboard = UIPasteboard.general
+            let pictures = (pasteboard.types(forItemSet: nil) ?? []).enumerated().compactMap { index, types in
+                UTType.picture(in: types).map { type in
+                    pasteboard.data(forPasteboardType: type, inItemSet: IndexSet(integer: index))?.first
+                }
             }
             guard !pictures.isEmpty, let attachments = field?.draft.attachments else {
                 super.paste(sender)
                 return
             }
 
-            let photos = pictures.map { picture in
-                Task { @MainActor in
-                    try await withCheckedThrowingContinuation { continuation in
-                        _ = picture.loadTransferable(type: SelectedPhoto.self) { photo in
-                            continuation.resume(with: photo.map(\.attachment))
-                        }
-                    }
-                }
-            }
-            attachments.add(count: photos.count) { try await photos[$0].value }
+            attachments.add(pictures: pictures)
         }
 
         override func insertText(_ text: String) {

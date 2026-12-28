@@ -196,7 +196,7 @@ struct MessageField: NSViewRepresentable {
         override func paste(_ sender: Any?) {
             let pasteboard = NSPasteboard.general
             let pictures = (pasteboard.pasteboardItems ?? []).compactMap { item in
-                UTType.picture(in: item.types.map(\.rawValue)).flatMap { item.data(forType: .init($0)) }
+                UTType.picture(in: item.types.map(\.rawValue)).map { item.data(forType: .init($0)) }
             }
             guard pasteboard.availableType(from: [.fileURL]) == nil, !pictures.isEmpty,
                   let attachments = field?.draft.attachments else {
@@ -204,7 +204,7 @@ struct MessageField: NSViewRepresentable {
                 return
             }
 
-            attachments.add(count: pictures.count) { try await AttachmentProcessor.shared.photo(pictures[$0]) }
+            attachments.add(pictures: pictures)
         }
 
         override func readSelection(from pasteboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
@@ -220,7 +220,7 @@ struct MessageField: NSViewRepresentable {
             }
 
             guard let picture = pasteboard.data(forType: type) else { return false }
-            attachments.add(count: 1) { _ in try await AttachmentProcessor.shared.photo(picture) }
+            attachments.add(pictures: [picture])
             return true
         }
     }

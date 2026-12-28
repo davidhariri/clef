@@ -25,7 +25,7 @@ struct PasteProbe: App {
             }
             .frame(minWidth: 320, minHeight: 400)
             .task {
-                guard CommandLine.arguments.contains("check") else { return }
+                guard UserDefaults.standard.bool(forKey: "check") else { return }
                 await PasteChecks(draft: draft).run()
             }
         }

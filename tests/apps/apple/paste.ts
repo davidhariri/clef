@@ -87,7 +87,8 @@ async function mac() {
   await $`xcrun --sdk macosx swiftc -parse-as-library -j 3 -swift-version 6 -target arm64-apple-macos26.0 -F ${frameworks} -Xlinker -rpath -Xlinker ${frameworks} ${sources} -o ${app}/MacOS/PasteProbe`;
   await results([
     `${app}/MacOS/PasteProbe`,
-    "check",
+    "-check",
+    "YES",
   ]);
 }
 
@@ -115,7 +116,8 @@ async function phone(type: string) {
       "--console-pty",
       device,
       bundle,
-      "check",
+      "-check",
+      "YES",
     ]);
 
     const copied = join(folder, "copied.png");
@@ -130,7 +132,8 @@ async function phone(type: string) {
     const focused = await find(device, "Message");
     await $`axe tap --udid ${device} -x ${x} -y ${Math.round(focused.y + focused.height / 2)} --hold 1 --post-delay 1`;
     await capture(device, "menu");
-    await $`axe tap --udid ${device} --label Paste --post-delay 2`;
+    const paste = await find(device, "Paste");
+    await $`axe tap --udid ${device} -x ${Math.round(paste.x + paste.width / 2)} -y ${Math.round(paste.y + paste.height / 2)} --post-delay 2`;
     await capture(device, "pasted");
     await find(device, "Remove Photo.jpg");
   } finally {
