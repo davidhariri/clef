@@ -11,3 +11,4 @@ DerivedData/
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
+tests/apps/server/evals/results/
