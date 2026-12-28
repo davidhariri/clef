@@ -84,6 +84,8 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing system boundaries.
 - Before reporting a system change as complete, bump the version, run `bun run check` and `docker build .`, commit, push `main`, tag the version, and publish GitHub release notes.
 - Release only from a clean `main` branch after the required checks pass.
 - Tag releases as `v<version>` and publish them as GitHub releases. Mark development releases as prereleases.
+- For a release with `Clef.zip`, increase `CURRENT_PROJECT_VERSION`, also when only the server changed. Notarize the app from `xcodebuild -exportArchive`, not the copy in the archive, because only the export signs the update helpers. After the GitHub release is public, run `apps/apple/appcast.sh <version>` on the Mac that has the update key. Commit `apps/site/appcast.xml` and push `main`. The Mac app offers the update only after this step.
+- Never commit, print, or upload the private update key.
 - Keep release notes in GitHub. Do not add a changelog file.
 - Do not publish npm packages until distribution through npm is an explicit project decision.
 

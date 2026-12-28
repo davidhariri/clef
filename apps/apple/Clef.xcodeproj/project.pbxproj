@@ -13,6 +13,7 @@
 			preferredProjectObjectVersion = 77;
 			projectDirPath = "";
 			projectRoot = "";
+			packageReferences = (CF0000000000000000000040);
 			targets = (CF0000000000000000000006, CF0000000000000000000020);
 		};
 		CF0000000000000000000002 = {
@@ -41,11 +42,12 @@
 		CF0000000000000000000006 = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = CF0000000000000000000010;
-			buildPhases = (CF0000000000000000000007, CF0000000000000000000008, CF0000000000000000000030, CF0000000000000000000023);
+			buildPhases = (CF0000000000000000000007, CF0000000000000000000043, CF0000000000000000000008, CF0000000000000000000030, CF0000000000000000000023);
 			buildRules = ();
 			dependencies = (CF0000000000000000000024);
 			fileSystemSynchronizedGroups = (CF0000000000000000000004);
 			name = Clef;
+			packageProductDependencies = (CF0000000000000000000041);
 			productName = Clef;
 			productReference = CF0000000000000000000005;
 			productType = "com.apple.product-type.application";
@@ -158,6 +160,7 @@
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				PRODUCT_BUNDLE_IDENTIFIER = app.clef.chat;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				UPDATE_PUBLIC_KEY = "";
 			};
 			name = Release;
 		};
@@ -207,6 +210,30 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "exec \"$SRCROOT/embed-server.sh\"\n";
+		};
+		CF0000000000000000000040 = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = exactVersion;
+				version = 2.11.1;
+			};
+		};
+		CF0000000000000000000041 = {
+			isa = XCSwiftPackageProductDependency;
+			package = CF0000000000000000000040;
+			productName = Sparkle;
+		};
+		CF0000000000000000000042 = {
+			isa = PBXBuildFile;
+			platformFilters = (macos);
+			productRef = CF0000000000000000000041;
+		};
+		CF0000000000000000000043 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (CF0000000000000000000042);
+			runOnlyForDeploymentPostprocessing = 0;
 		};
 		CF0000000000000000000024 = {
 			isa = PBXTargetDependency;

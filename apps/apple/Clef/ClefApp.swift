@@ -24,6 +24,7 @@ struct ClefApp: App {
         _server = State(initialValue: server)
         #if os(macOS)
         ReplyWatch(server: server).start()
+        Updates.start()
         if LocalServer.manages(server.connection) {
             Task { _ = try? await LocalServer.start() }
         }
