@@ -1,12 +1,19 @@
+@font-face {
+  font-display: swap;
+  font-family: Nunito;
+  font-weight: 200 1000;
+  src: url("fonts/nunito.woff2") format("woff2");
+}
+
 :root {
   color-scheme: light dark;
-  --text: light-dark(#1d1d1f, #f5f5f7);
-  --soft: light-dark(#5f5f66, #a1a1a8);
-  --page: light-dark(#ffffff, #000000);
-  --panel: light-dark(#f4f5f8, #151517);
-  --line: light-dark(#d9dade, #333338);
-  --tint: #007893;
-  --link: light-dark(#007893, #4cc3dc);
+  --text: light-dark(#0b2f3c, #f3efe7);
+  --soft: light-dark(#48606a, #a6bbbc);
+  --page: light-dark(#f8f6f1, #0a2631);
+  --panel: light-dark(#eeeae2, #0e303d);
+  --card: light-dark(#fefdfa, #143a48);
+  --line: light-dark(#d8d2c6, #235160);
+  --link: light-dark(#00728b, #5cc3d6);
 }
 
 * {
@@ -18,10 +25,9 @@ body {
   background: var(--page);
   color: var(--text);
   font:
-    400 18px / 1.5 -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    Roboto,
+    400 18px / 1.5 ui-rounded,
+    "SF Pro Rounded",
+    Nunito,
     sans-serif;
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
@@ -96,8 +102,8 @@ p {
 }
 
 .button.main {
-  background: var(--tint);
-  color: #ffffff;
+  background: var(--text);
+  color: var(--page);
 }
 
 .button.other {
@@ -180,7 +186,7 @@ a:focus-visible {
 }
 
 .place {
-  background: var(--page);
+  background: var(--card);
   border-radius: 20px;
   box-shadow: 0 0 0 1px var(--line);
   padding: 24px;
@@ -258,6 +264,11 @@ a:focus-visible {
 
 .tablet p {
   margin-top: 16px;
+}
+
+.agents {
+  margin-top: 28px;
+  width: 100%;
 }
 
 .ipad {
