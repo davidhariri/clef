@@ -251,37 +251,6 @@ async function openShareSheet(device: string, page: string) {
   await Bun.sleep(3000);
 }
 
-async function shareFromApp(device: string, page: string) {
-  await openShareSheet(device, page);
-  await capture(device, "share-sheet");
-  await tap(device, /^Homeward$/);
-  await find(device, /^Send to Agent$/);
-  await capture(device, "homeward");
-  await tap(device, /^Chief$/);
-  await tap(device, /^Add a message$/);
-  await type(device, "Plan this");
-  await capture(device, "ready");
-  await tap(device, /^Send$/);
-  await Bun.sleep(2000);
-  assert.deepEqual(
-    sent["1"]?.map((message) => message.text),
-    [
-      `Plan this\n\n${page}`,
-    ],
-  );
-}
-
-async function shareFromSuggestion(device: string, page: string) {
-  await openShareSheet(device, page);
-  await capture(device, "suggestions");
-  await tap(device, /^Scout/);
-  await find(device, /^Send to Agent$/);
-  await capture(device, "suggested");
-  await tap(device, /^Send$/);
-  await Bun.sleep(2000);
-  assert.equal(sent["2"]?.at(-1)?.text, page);
-}
-
 const { server, certificate } = await serve();
 let device = "";
 try {
