@@ -107,7 +107,7 @@ Agents can show a picture or a moving GIF from the web when Internet access is o
 
 Products, places and articles can appear as a row of cards. Each card shows the picture that its page provides. Tap the picture to open it full screen, or the text to visit the page.
 
-Links in an answer are underlined. To see them all, tap the row of site icons at the bottom of the message.
+Links in an answer are underlined. To see them all, tap the row of site icons at the bottom of the message. On iPhone and iPad, a tapped link opens in a browser window inside Homeward. Touch and hold a link or a card to open it in your browser or share it. On a Mac, links open in your browser.
 
 Some messages include choices or link cards. Tap a choice to send it. To answer in your own words, type instead. The menu turns off while you type and closes when a newer message arrives. Swipe across the cards to compare sources.
 
