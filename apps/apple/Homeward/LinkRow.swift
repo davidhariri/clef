@@ -43,18 +43,16 @@ struct LinkSheet: View {
     let links: MessageLinks
     let api: ChatAPI?
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.openURL) private var openURL
     @ScaledMetric(relativeTo: .body) private var size: CGFloat = 28
+    #if os(iOS)
+    @State private var page: URL?
+    #endif
 
     var body: some View {
         NavigationStack {
             SettingsForm {
                 ForEach(links.pages) { page in
-                    Button { openURL(page.url) } label: { row(page) }
-                        .buttonStyle(.plain)
-                        .accessibilityRemoveTraits(.isButton)
-                        .accessibilityAddTraits(.isLink)
-                        .accessibilityHint("Open in browser")
+                    LinkSheetRow(page: page) { row(page) }
                 }
             }
             .navigationTitle(links.count.capitalized)
@@ -68,6 +66,9 @@ struct LinkSheet: View {
         .sheetSize(height: min(460, 170 + 52 * CGFloat(links.pages.count)))
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        #if os(iOS)
+        .modifier(LinkBrowser(page: $page))
+        #endif
     }
 
     private func row(_ page: MessageLinks.Page) -> some View {
@@ -87,5 +88,22 @@ struct LinkSheet: View {
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+}
+
+private struct LinkSheetRow<Label: View>: View {
+    let page: MessageLinks.Page
+    @ViewBuilder let label: Label
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        Button { openURL(page.url) } label: { label }
+            .buttonStyle(.plain)
+            .accessibilityRemoveTraits(.isButton)
+            .accessibilityAddTraits(.isLink)
+            .accessibilityHint("Opens the page")
+            #if os(iOS)
+            .modifier(LinkMenu(url: page.url))
+            #endif
     }
 }

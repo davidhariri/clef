@@ -35,6 +35,9 @@ struct ChatView: View {
                     }
                 }
             }
+            #if os(iOS)
+            .modifier(LinkBrowser(page: $chat.page))
+            #endif
     }
 
     #if os(macOS)

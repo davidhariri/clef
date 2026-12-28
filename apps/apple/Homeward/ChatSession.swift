@@ -39,6 +39,9 @@ final class ChatSession {
     var highlighted: String?
     var activityDetail: ActivityDetail?
     var links: MessageLinks?
+    #if os(iOS)
+    var page: URL?
+    #endif
     @ObservationIgnored var reduceMotion = false
     @ObservationIgnored var reading = false {
         didSet { if reading { markRead() } }

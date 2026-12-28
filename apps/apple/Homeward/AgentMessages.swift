@@ -74,7 +74,7 @@ struct IncomingAgentMessage: View {
             .accessibilityLabel("From \(reference.name)")
             .accessibilityHint(agent == nil ? "" : "Opens this agent’s chat")
 
-            Text(AttributedString.reply(text))
+            LinkedText(content: .reply(text))
                 .tint(Color.ink)
                 .padding(bubblePadding)
                 .frame(minHeight: minimumReplyHeight)
