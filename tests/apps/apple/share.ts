@@ -300,16 +300,38 @@ try {
   await connect(device, address);
   await find(device, /^Ready when you are\.$/);
   const at = async (x: number, y: number, name: string, wait = 3000) => {
-    await act(device, ["tap", "-x", `${x}`, "-y", `${y}`]);
+    await act(device, [
+      "tap",
+      "-x",
+      `${x}`,
+      "-y",
+      `${y}`,
+    ]);
     await Bun.sleep(wait);
     await capture(device, name);
   };
   const probe = async (name: string) => {
-    const all = (await elements(device)).map((node) => node.AXLabel ?? node.AXValue).filter(Boolean);
+    const all = (await elements(device))
+      .map((node) => node.AXLabel ?? node.AXValue)
+      .filter(Boolean);
     console.log("PROBE", name, JSON.stringify(all));
-    for (const y of [85, 200, 300, 400, 500, 600]) {
-      const found = await $`axe describe-ui --udid ${device} --point ${`200,${y}`}`.quiet().nothrow();
-      console.log("PROBE", name, y, (found.stdout.toString() + found.stderr).replace(/\s+/g, " ").slice(0, 300));
+    for (const y of [
+      85,
+      200,
+      300,
+      400,
+      500,
+      600,
+    ]) {
+      const found = await $`axe describe-ui --udid ${device} --point ${`200,${y}`}`
+        .quiet()
+        .nothrow();
+      console.log(
+        "PROBE",
+        name,
+        y,
+        (found.stdout.toString() + found.stderr).replace(/\s+/g, " ").slice(0, 300),
+      );
     }
   };
   const page = `${address}/walks`;
