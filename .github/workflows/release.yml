@@ -123,7 +123,8 @@ jobs:
           CERTIFICATE: ${{ secrets.DISTRIBUTION_CERTIFICATE }}
           CERTIFICATE_PASSWORD: ${{ secrets.DISTRIBUTION_CERTIFICATE_PASSWORD }}
           PROFILE: ${{ secrets.APP_STORE_PROFILE }}
-          EXTENSION_PROFILE: ${{ secrets.APP_STORE_PREVIEWS_PROFILE }}
+          PREVIEWS_PROFILE: ${{ secrets.APP_STORE_PREVIEWS_PROFILE }}
+          SHARE_PROFILE: ${{ secrets.APP_STORE_SHARE_PROFILE }}
           PROFILE_EXTENSION: mobileprovision
       - run: apps/apple/build-mobile.sh "$RUNNER_TEMP/release"
       - uses: actions/upload-artifact@v4

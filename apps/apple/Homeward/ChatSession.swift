@@ -171,6 +171,9 @@ final class ChatSession {
         guard reading, let api,
               let latest = messages.last(where: { $0.isChat && Int($0.id) != nil })?.id, latest != readMessage else { return }
 
+        #if os(iOS)
+        if readMessage != nil, let agent { Task { await AgentSuggestion.donate(agent) } }
+        #endif
         readMessage = latest
         server.markRead(api.id)
         Task { try? await api.read(through: latest) }

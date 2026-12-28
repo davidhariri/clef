@@ -1,0 +1,268 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { $ } from "bun";
+
+type Message = {
+  text: string;
+  attachments?: {
+    type: string;
+  }[];
+};
+
+type Element = {
+  AXLabel: string | null;
+  AXValue: string | null;
+  frame: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  };
+  children: Element[];
+};
+
+const agents = [
+  {
+    id: "1",
+    title: "Chief",
+    tint: 0x00728b,
+    shape: "home",
+    status: "idle",
+    activity: 1,
+  },
+  {
+    id: "2",
+    title: "Scout",
+    tint: 0xba471b,
+    shape: "mug",
+    status: "idle",
+    activity: 2,
+  },
+];
+const sent: Record<string, Message[]> = {
+  "1": [],
+  "2": [],
+};
+const transcript: object[] = [
+  {
+    id: "10",
+    role: "assistant",
+    state: "complete",
+    text: "Ready when you are.",
+  },
+];
+const listeners = new Set<() => void>();
+const folder = mkdtempSync(join(tmpdir(), "share-"));
+
+function events(id: string) {
+  let update = () => {};
+  const stream = new ReadableStream({
+    start(controller) {
+      update = () => {
+        const agent = agents.find((item) => item.id === id);
+        const messages = id === "2" ? transcript : [];
+        controller.enqueue(
+          new TextEncoder().encode(
+            `data: ${JSON.stringify({
+              ...agent,
+              messages,
+            })}\n\n`,
+          ),
+        );
+      };
+      update();
+      listeners.add(update);
+    },
+    cancel() {
+      listeners.delete(update);
+    },
+  });
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "text/event-stream",
+    },
+  });
+}
+
+async function receive(id: string, request: Request) {
+  const message = (await request.json()) as Message;
+  sent[id]?.push(message);
+  transcript.push({
+    id: String(10 + transcript.length),
+    requestId: request.headers.get("Idempotency-Key"),
+    role: "user",
+    state: "complete",
+    text: message.text,
+  });
+  for (const update of listeners) update();
+  return new Response(null, {
+    status: 202,
+  });
+}
+
+async function serve() {
+  const key = join(folder, "key.pem");
+  const certificate = join(folder, "certificate.pem");
+  await $`openssl req -x509 -newkey rsa:2048 -nodes -days 30 -keyout ${key} -out ${certificate} -subj /CN=localhost -addext subjectAltName=DNS:localhost -addext extendedKeyUsage=serverAuth`.quiet();
+
+  const server = Bun.serve({
+    port: 0,
+    idleTimeout: 0,
+    tls: {
+      key: Bun.file(key),
+      cert: Bun.file(certificate),
+    },
+    fetch(request) {
+      const [, , collection, id, action] = new URL(request.url).pathname.split("/");
+      if (new URL(request.url).pathname === "/walks")
+        return new Response(
+          '<meta name="viewport" content="width=device-width"><title>Harbour walks</title><h1>Harbour walks</h1>',
+          {
+            headers: {
+              "Content-Type": "text/html",
+            },
+          },
+        );
+      if (collection === "conversations" && !id)
+        return Response.json({
+          conversations: agents,
+        });
+      if (action === "events" && id) return events(id);
+      if (action === "messages" && id) return receive(id, request);
+      return new Response(null, {
+        status: 204,
+      });
+    },
+  });
+  return {
+    server,
+    certificate,
+  };
+}
+
+async function elements(device: string) {
+  const nodes: Element[] = await $`axe describe-ui --udid ${device}`.json();
+  for (const node of nodes) nodes.push(...node.children);
+  return nodes;
+}
+
+async function look(device: string, pattern: RegExp, seconds = 20) {
+  const deadline = Date.now() + seconds * 1000;
+  while (Date.now() < deadline) {
+    const match = (await elements(device)).find(
+      (node) => pattern.test(node.AXLabel ?? "") || pattern.test(node.AXValue ?? ""),
+    );
+    if (match) return match.frame;
+    await Bun.sleep(300);
+  }
+}
+
+async function find(device: string, pattern: RegExp) {
+  const frame = await look(device, pattern);
+  if (frame) return frame;
+
+  await capture(device, "missing");
+  const labels = (await elements(device)).map((node) => node.AXLabel ?? node.AXValue);
+  return assert.fail(`${pattern} did not appear among ${JSON.stringify(labels)}`);
+}
+
+async function tap(device: string, pattern: RegExp) {
+  const { x, y, width, height } = await find(device, pattern);
+  await $`axe tap --udid ${device} -x ${Math.round(x + width / 2)} -y ${Math.round(y + height / 2)} --post-delay 1.5`;
+}
+
+async function capture(device: string, name: string) {
+  if (process.env.SCREENSHOTS)
+    await $`xcrun simctl io ${device} screenshot ${join(process.env.SCREENSHOTS, `${name}.png`)}`.quiet();
+}
+
+async function build() {
+  await $`xcodebuild build -project apps/apple/Homeward.xcodeproj -scheme Homeward -configuration Debug -destination ${"generic/platform=iOS Simulator"} -derivedDataPath ${folder}/build -packageAuthorizationProvider netrc -quiet ARCHS=arm64`;
+  return `${folder}/build/Build/Products/Debug-iphonesimulator/Homeward.app`;
+}
+
+async function connect(device: string, address: string) {
+  await tap(device, /^Server address$/);
+  await $`axe type ${address} --udid ${device}`;
+  await tap(device, /^Access token$/);
+  await $`axe type fixture --udid ${device}`;
+  await tap(device, /^Connect$/);
+}
+
+async function chat(device: string) {
+  await tap(device, /^Message$/);
+  await $`axe type Hello --udid ${device}`;
+  await tap(device, /^Send$/);
+  const allow = await look(device, /^(Allow|Don.t Allow)$/, 5);
+  if (allow) await tap(device, /^Don.t Allow$/);
+  await capture(device, "chat");
+  assert.equal(sent["2"]?.at(-1)?.text, "Hello");
+}
+
+async function openShareSheet(device: string, page: string) {
+  await $`xcrun simctl openurl ${device} ${page}`;
+  await find(device, /^Harbour walks$/);
+  if (!(await look(device, /^Share$/, 3))) await tap(device, /^(More|Page Menu|Menu)$/);
+  await tap(device, /^Share/);
+  await Bun.sleep(3000);
+}
+
+async function shareFromApp(device: string, page: string) {
+  await openShareSheet(device, page);
+  await capture(device, "share-sheet");
+  await tap(device, /^Homeward$/);
+  await find(device, /^Send to Agent$/);
+  await capture(device, "homeward");
+  await tap(device, /^Chief$/);
+  await tap(device, /^Add a message$/);
+  await $`axe type ${"Plan this"} --udid ${device}`;
+  await capture(device, "ready");
+  await tap(device, /^Send$/);
+  await Bun.sleep(2000);
+  assert.deepEqual(
+    sent["1"]?.map((message) => message.text),
+    [
+      `Plan this\n\n${page}`,
+    ],
+  );
+}
+
+async function shareFromSuggestion(device: string, page: string) {
+  await openShareSheet(device, page);
+  await capture(device, "suggestions");
+  await tap(device, /^Scout/);
+  await find(device, /^Send to Agent$/);
+  await capture(device, "suggested");
+  await tap(device, /^Send$/);
+  await Bun.sleep(2000);
+  assert.equal(sent["2"]?.at(-1)?.text, page);
+}
+
+const { server, certificate } = await serve();
+let device = "";
+try {
+  const app = await build();
+  device = (
+    await $`xcrun simctl create ShareProbe com.apple.CoreSimulator.SimDeviceType.iPhone-17`.text()
+  ).trim();
+  await $`xcrun simctl boot ${device}`;
+  await $`xcrun simctl bootstatus ${device}`.quiet();
+  await $`xcrun simctl keychain ${device} add-root-cert ${certificate}`;
+  await $`xcrun simctl install ${device} ${app}`;
+  await $`xcrun simctl launch ${device} app.clef.chat`;
+
+  const address = `https://localhost:${server.port}`;
+  await connect(device, address);
+  await chat(device);
+  await shareFromApp(device, `${address}/walks`);
+  await shareFromSuggestion(device, `${address}/walks`);
+} finally {
+  server.stop(true);
+  if (device) await $`xcrun simctl delete ${device}`;
+  rmSync(folder, {
+    recursive: true,
+    force: true,
+  });
+}

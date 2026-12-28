@@ -1,3 +1,4 @@
+#if os(iOS)
 import Intents
 import SwiftUI
 import UIKit
@@ -41,3 +42,4 @@ enum AgentPicture {
         context.restoreGState()
     }
 }
+#endif

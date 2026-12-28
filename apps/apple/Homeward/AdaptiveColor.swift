@@ -2,8 +2,10 @@ import SwiftUI
 
 #if os(macOS)
 typealias PlatformColor = NSColor
+typealias PlatformFont = NSFont
 #else
 typealias PlatformColor = UIColor
+typealias PlatformFont = UIFont
 #endif
 
 extension PlatformColor {

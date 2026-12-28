@@ -14,22 +14,22 @@
 			projectDirPath = "";
 			projectRoot = "";
 			packageReferences = (CF0000000000000000000040);
-			targets = (CF0000000000000000000006, CF0000000000000000000020);
+			targets = (CF0000000000000000000006, CF0000000000000000000020, CF0000000000000000000050);
 		};
 		CF0000000000000000000002 = {
 			isa = PBXGroup;
-			children = (CF0000000000000000000004, CF0000000000000000000021, CF0000000000000000000003);
+			children = (CF0000000000000000000004, CF0000000000000000000021, CF0000000000000000000051, CF0000000000000000000003);
 			sourceTree = "<group>";
 		};
 		CF0000000000000000000003 = {
 			isa = PBXGroup;
-			children = (CF0000000000000000000005, CF0000000000000000000022);
+			children = (CF0000000000000000000005, CF0000000000000000000022, CF0000000000000000000052);
 			name = Products;
 			sourceTree = "<group>";
 		};
 		CF0000000000000000000004 = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (CF0000000000000000000031);
+			exceptions = (CF0000000000000000000031, CF0000000000000000000061);
 			path = Homeward;
 			sourceTree = "<group>";
 		};
@@ -44,7 +44,7 @@
 			buildConfigurationList = CF0000000000000000000010;
 			buildPhases = (CF0000000000000000000007, CF0000000000000000000043, CF0000000000000000000008, CF0000000000000000000030, CF0000000000000000000023);
 			buildRules = ();
-			dependencies = (CF0000000000000000000024);
+			dependencies = (CF0000000000000000000024, CF0000000000000000000054);
 			fileSystemSynchronizedGroups = (CF0000000000000000000004);
 			name = Homeward;
 			packageProductDependencies = (CF0000000000000000000041);
@@ -187,7 +187,7 @@
 		};
 		CF0000000000000000000031 = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (AdaptiveColor.swift, AgentColor.swift, AgentShape.swift);
+			membershipExceptions = (AdaptiveColor.swift, AgentColor.swift, AgentShape.swift, Mobile/AgentPicture.swift);
 			target = CF0000000000000000000020;
 		};
 		CF0000000000000000000022 = {
@@ -201,7 +201,7 @@
 			buildActionMask = 2147483647;
 			dstPath = "";
 			dstSubfolderSpec = 13;
-			files = (CF0000000000000000000025);
+			files = (CF0000000000000000000025, CF0000000000000000000055);
 			name = "Embed App Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -295,6 +295,95 @@
 				STORE_PROFILE = "Homeward App Store Previews";
 			};
 			name = Release;
+		};
+		CF0000000000000000000050 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CF0000000000000000000057;
+			buildPhases = (CF0000000000000000000056, CF0000000000000000000060);
+			fileSystemSynchronizedGroups = (CF0000000000000000000051);
+			name = Share;
+			productName = Share;
+			productReference = CF0000000000000000000052;
+			productType = "com.apple.product-type.app-extension";
+		};
+		CF0000000000000000000051 = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Share;
+			sourceTree = "<group>";
+		};
+		CF0000000000000000000052 = {
+			isa = PBXFileReference;
+			explicitFileType = "wrapper.app-extension";
+			path = Share.appex;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		CF0000000000000000000054 = {
+			isa = PBXTargetDependency;
+			platformFilter = ios;
+			target = CF0000000000000000000050;
+		};
+		CF0000000000000000000055 = {
+			isa = PBXBuildFile;
+			fileRef = CF0000000000000000000052;
+			platformFilter = ios;
+			settings = { ATTRIBUTES = (RemoveHeadersOnCopy); };
+		};
+		CF0000000000000000000056 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CF0000000000000000000057 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (CF0000000000000000000058, CF0000000000000000000059);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		CF0000000000000000000058 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = ShareInfo.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = app.clef.chat.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SKIP_INSTALL = YES;
+				STORE_PROFILE = "Homeward App Store Share";
+			};
+			name = Debug;
+		};
+		CF0000000000000000000059 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = ShareInfo.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = app.clef.chat.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SKIP_INSTALL = YES;
+				STORE_PROFILE = "Homeward App Store Share";
+			};
+			name = Release;
+		};
+		CF0000000000000000000061 = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (AdaptiveColor.swift, AgentAvatar.swift, AgentColor.swift, AgentMention.swift, AgentShape.swift, Assets.xcassets, ChatRequests.swift, Connection.swift, Conversation.swift, KeychainItem.swift, MessageAttachment.swift, Mobile/AgentPicture.swift, Mobile/AgentSuggestion.swift, Mobile/ShareAccess.swift, PlatformStyle.swift, PrivacyInfo.xcprivacy, WebPicture.swift);
+			target = CF0000000000000000000050;
+		};
+		CF0000000000000000000060 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
 		};
 	};
 	rootObject = CF0000000000000000000001;

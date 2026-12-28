@@ -1,5 +1,13 @@
 import Foundation
 
+struct AgentReference: Decodable, Equatable, Sendable {
+    let id: String
+    let name: String
+
+    var label: String { "\(name) #\(id)" }
+    var mention: String { "@\(name)\u{A0}#\(id)" }
+}
+
 struct AgentMention: Encodable, Equatable, Sendable {
     let id: String
     let name: String

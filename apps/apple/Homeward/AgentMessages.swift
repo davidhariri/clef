@@ -1,12 +1,6 @@
 import SwiftUI
 
-struct AgentReference: Decodable, Equatable, Sendable {
-    let id: String
-    let name: String
-
-    var label: String { "\(name) #\(id)" }
-    var mention: String { "@\(name)\u{A0}#\(id)" }
-
+extension AgentReference {
     func text(number: Font) -> Text {
         Text("\(Text(verbatim: name))\(Text(verbatim: "\u{202F}\(id)").font(number).foregroundStyle(Color.quiet))")
     }

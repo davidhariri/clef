@@ -25,5 +25,7 @@
 	</array>
 	<key>PreviewKeyGroup</key>
 	<string>$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER).previews</string>
+	<key>ShareKeyGroup</key>
+	<string>$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER).share</string>
 </dict>
 </plist>
