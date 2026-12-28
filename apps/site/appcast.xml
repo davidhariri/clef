@@ -5,24 +5,24 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>Homeward</title>
         <sparkle:bundleIdentifier>app.clef.chat</sparkle:bundleIdentifier>
         <item>
-            <title>0.1.80</title>
-            <pubDate>Mon, 28 Dec 2026 13:56:43 +0000</pubDate>
-            <sparkle:version>64</sparkle:version>
-            <sparkle:shortVersionString>0.1.80</sparkle:shortVersionString>
+            <title>0.1.81</title>
+            <pubDate>Mon, 28 Dec 2026 14:57:45 +0000</pubDate>
+            <sparkle:version>65</sparkle:version>
+            <sparkle:shortVersionString>0.1.81</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="markdown"><![CDATA[Homeward is now the name everywhere, including the website and the source code, which moved to new addresses.
+            <description sparkle:format="markdown"><![CDATA[- See what you haven't read. Each agent shows an unread count in the list, and the app icon and the Mac Dock show the total. Opening a chat clears its count on all your devices.
+- Connect Claude or Gemini with an API key in Settings, Providers. Update Homeward on every device before you connect a key, because older versions can't open Agent Settings once those models are listed.
+- Nerd Mode shows output speed, latency and cache rate first. Tap the row for tokens in and out.
 
-- If you have Homeward for Mac from alpha 76 to 79, download this version once from https://davidhariri.github.io/homeward/. Those versions look for updates at the old address. Later updates arrive in the app again.
-- Update your server together with the app, so that signing in to connections works.
-- Your agents, chats and settings stay where they are.
+Update your server to this version for unread counts and API keys. If the icon shows no count, turn on Badges for Homeward in the notification settings of the device.
 
 
 ]]></description>
-            <enclosure url="https://github.com/davidhariri/homeward/releases/download/v0.1.0-alpha.80/Homeward.zip" length="72822876" type="application/octet-stream" sparkle:edSignature="kDnjkPVKYPM9KhuD9JBHmvOxNgDSpTRsT2CpXiGdrWwyHcz97eQ08iTtmmbvuUW3A7jtsiXSGhyC1E9esOW2BQ=="></enclosure>
+            <enclosure url="https://github.com/davidhariri/homeward/releases/download/v0.1.0-alpha.81/Homeward.zip" length="73084018" type="application/octet-stream" sparkle:edSignature="GuZnZQQH0EarFp9PBwcU8pnGIzaIJur8z0t9mUcGW3Q9Dd6b78SkzHQv7o1MO/Z7hzjJ+fFqMDrlHJa0rXFrBQ=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: mnnesTBZrEullEqrvOLBI8ovXirTPGAMViSVKNJzFKrQmSHEUPYoPKbAsxZHwT6L524uqR0Rkhewm4i9gmB2AQ==
-length: 1752
+edSignature: p/hjbiNd8rMMQqMsxTLv0OlQfPBHJDNb3ZScKXjzGeWnuf99UKOakfHGNS+w8WLr6IDyZaVEuMqPS6262uBmBA==
+length: 1932
 -->
