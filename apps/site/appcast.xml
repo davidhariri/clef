@@ -5,24 +5,25 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>Homeward</title>
         <sparkle:bundleIdentifier>app.clef.chat</sparkle:bundleIdentifier>
         <item>
-            <title>0.1.81</title>
-            <pubDate>Mon, 28 Dec 2026 14:57:45 +0000</pubDate>
-            <sparkle:version>65</sparkle:version>
-            <sparkle:shortVersionString>0.1.81</sparkle:shortVersionString>
+            <title>0.1.82</title>
+            <pubDate>Mon, 28 Dec 2026 16:52:16 +0000</pubDate>
+            <sparkle:version>66</sparkle:version>
+            <sparkle:shortVersionString>0.1.82</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="markdown"><![CDATA[- See what you haven't read. Each agent shows an unread count in the list, and the app icon and the Mac Dock show the total. Opening a chat clears its count on all your devices.
-- Connect Claude or Gemini with an API key in Settings, Providers. Update Homeward on every device before you connect a key, because older versions can't open Agent Settings once those models are listed.
-- Nerd Mode shows output speed, latency and cache rate first. Tap the row for tokens in and out.
+            <description sparkle:format="markdown"><![CDATA[- Homeward has a new look on Mac, iPhone and iPad, in beige and deep teal with rounded text, for light and dark mode.
+- Give each agent a look. Pick a home, cloud, suitcase or mug and one of six colors in Agent Settings, Look. Existing agents start as a home in the closest color.
+- Tap a routine's name above its message in chat to open that routine.
+- Deleting an agent now erases its chat, routines, instructions and files from the server. This can't be undone. Agents deleted earlier keep their data on the server.
 
-Update your server to this version for unread counts and API keys. If the icon shows no count, turn on Badges for Homeward in the notification settings of the device.
+Update your server to this version to save agent shapes and to erase deleted agents.
 
 
 ]]></description>
-            <enclosure url="https://github.com/davidhariri/homeward/releases/download/v0.1.0-alpha.81/Homeward.zip" length="73084018" type="application/octet-stream" sparkle:edSignature="GuZnZQQH0EarFp9PBwcU8pnGIzaIJur8z0t9mUcGW3Q9Dd6b78SkzHQv7o1MO/Z7hzjJ+fFqMDrlHJa0rXFrBQ=="></enclosure>
+            <enclosure url="https://github.com/davidhariri/homeward/releases/download/v0.1.0-alpha.82/Homeward.zip" length="73144586" type="application/octet-stream" sparkle:edSignature="mO969glxbL3p8cgGMjdPsyc0gyW0VEs3MndZ6UfMDV/UXH6/gQq0pMIKS0W0iosiowXZJ93isgPL3SMnWZgOBQ=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: p/hjbiNd8rMMQqMsxTLv0OlQfPBHJDNb3ZScKXjzGeWnuf99UKOakfHGNS+w8WLr6IDyZaVEuMqPS6262uBmBA==
-length: 1932
+edSignature: ZSoLnVuwmFyhu+W5/ikB4de9wYziDRjgkGTBHihChV+UdyocG5nrQw2mhKx96hlEQe/TmrfAH70eWed7kb29CQ==
+length: 1890
 -->
