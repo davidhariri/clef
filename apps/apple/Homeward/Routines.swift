@@ -145,7 +145,7 @@ struct Routines: View {
                         }
                     }
                     NavigationLink(value: AgentSettingsPage.newRoutine) {
-                        Label("New Routine", systemImage: "plus").foregroundStyle(.tint)
+                        Label("New Routine", systemImage: "plus").foregroundStyle(Color.brand)
                     }
                     .disabled(items.count >= 16)
                 } footer: {
@@ -317,6 +317,7 @@ struct RoutineDetails: View {
             }
             history(routine)
             Button("Delete Routine", role: .destructive) { confirmDelete = true }
+                .destructiveText()
         }
         .alert("Run this script on your server?", isPresented: Binding(get: { reviewed != nil }, set: { if !$0 { reviewed = nil } }), presenting: reviewed) { routine in
             Button("Cancel", role: .cancel) {}

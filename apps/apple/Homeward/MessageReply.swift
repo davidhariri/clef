@@ -67,7 +67,7 @@ struct QuotedMessage: View {
             .frame(minWidth: targetSize, minHeight: targetSize)
             .background(.quaternary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(alignment: .leading) {
-                Capsule().fill(Color.accentColor).frame(width: 3).padding(.vertical, 9)
+                Capsule().fill(Color.brand).frame(width: 3).padding(.vertical, 9)
             }
         }
         .buttonStyle(.plain)

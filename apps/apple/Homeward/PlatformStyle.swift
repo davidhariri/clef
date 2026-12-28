@@ -46,6 +46,7 @@ extension PlatformColor {
 }
 
 extension Color {
+    static let brand = Color("AccentColor")
     static let surface = Color(light: 0xF8F6F1, dark: 0x0A2631)
     static let sidebar = Color(light: 0xEEEAE2, dark: 0x071D26)
     static let selectedRow = Color(light: 0xDFD9CD, dark: 0x17414F)
@@ -109,6 +110,15 @@ extension View {
         #endif
     }
 
+    @ViewBuilder
+    func destructiveText() -> some View {
+        #if os(iOS)
+        modifier(DestructiveText())
+        #else
+        self
+        #endif
+    }
+
     func prominentButton() -> some View {
         buttonStyle(.borderedProminent).tint(Color.ink).foregroundStyle(Color.surface)
     }
@@ -124,6 +134,14 @@ extension View {
 }
 
 #if os(iOS)
+private struct DestructiveText: ViewModifier {
+    @Environment(\.isEnabled) private var enabled
+
+    func body(content: Content) -> some View {
+        content.foregroundStyle(enabled ? Color.red : Color.quiet)
+    }
+}
+
 enum NavigationTitles {
     @MainActor static func style() {
         let bar = UINavigationBar.appearance()

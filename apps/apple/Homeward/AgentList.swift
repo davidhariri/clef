@@ -191,7 +191,7 @@ struct AgentList: View {
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             deleteButton(agent).tint(.red)
-            renameButton(agent).tint(Color.accentColor)
+            renameButton(agent).tint(Color.brand)
         }
     }
 

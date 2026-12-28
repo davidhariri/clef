@@ -179,7 +179,7 @@ private struct AttachmentTile: View {
         return layout {
             Image(systemName: "doc.text.fill")
                 .font(.title2)
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(Color.brand)
 
             VStack(alignment: stacked ? .center : .leading, spacing: 3) {
                 Text(verbatim: info.name)

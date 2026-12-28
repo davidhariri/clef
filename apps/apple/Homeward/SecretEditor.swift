@@ -80,6 +80,7 @@ struct SecretEditor: View {
                     Button(action == .delete ? "Deleting…" : "Delete Secret", role: .destructive) {
                         confirmDelete = true
                     }
+                    .destructiveText()
                 }
             }
             .disabled(action != nil)

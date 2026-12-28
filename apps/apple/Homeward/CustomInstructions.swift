@@ -21,6 +21,7 @@ struct CustomInstructions: View {
                         .accessibilityLabel("Custom instructions for \(agentName)")
                         .privacySensitive()
                     Button("Clear", role: .destructive) { draft = "" }
+                        .destructiveText()
                         .disabled(draft.isEmpty)
                 } else if loadFailed {
                     Button("Retry loading custom instructions") { Task { await load() } }

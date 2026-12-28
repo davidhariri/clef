@@ -124,6 +124,7 @@ struct ProviderKeySection: View {
             LabeledContent("API key", value: "Connected")
             Link("Manage keys", destination: provider.keyPage)
             Button(action == .remove ? "Removing…" : "Remove Key", role: .destructive) { confirmRemove = true }
+                .destructiveText()
         case .unavailable:
             Text("Set HOMEWARD_PROVIDER_KEY on the server to save API keys.")
         }

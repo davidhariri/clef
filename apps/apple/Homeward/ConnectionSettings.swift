@@ -72,7 +72,7 @@ struct ConnectionSettings: View {
 
     private func status(_ service: AgentConnection) -> some View {
         Text(service.summary)
-            .foregroundStyle(service.status == .signIn ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+            .foregroundStyle(service.status == .signIn ? AnyShapeStyle(Color.brand) : AnyShapeStyle(.secondary))
     }
 
     private func addConnection(first: Bool) -> some View {
@@ -185,6 +185,7 @@ private struct ConnectionDetails: View {
 
             Section {
                 Button("Remove Connection", role: .destructive) { confirmRemove = true }
+                    .destructiveText()
             }
         }
         .disabled(action != nil)

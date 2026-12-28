@@ -96,6 +96,7 @@ struct ProviderSettings: View {
             Button(action == .disconnect ? "Disconnecting…" : "Disconnect ChatGPT", role: .destructive) {
                 confirmDisconnect = true
             }
+            .destructiveText()
         case .serverManaged:
             Text("This server uses an OpenAI API key. Remove the key on the server to sign in with ChatGPT.")
         case .unavailable:
