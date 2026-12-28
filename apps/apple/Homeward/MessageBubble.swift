@@ -81,7 +81,11 @@ struct MessageBody: View {
         let links = outgoing || message.state != "complete" || showLinks == nil ? nil : MessageLinks(entry: message.id, text: content)
         let text = VStack(alignment: .leading, spacing: 4) {
             if !message.text.isEmpty {
-                Text(content).tint(Color.ink)
+                if links == nil {
+                    Text(content).tint(Color.ink)
+                } else {
+                    LinkedText(content: content).tint(Color.ink)
+                }
             }
 
             if message.state == "error" {

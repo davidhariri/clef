@@ -89,6 +89,7 @@ private struct PhotoPreview: View {
     @State private var image: CGImage?
     @State private var original: URL?
     @State private var source: URL?
+    @State private var page: URL?
     @State private var showControls = true
     @State private var failed = false
     @State private var attempt = 0
@@ -151,10 +152,12 @@ private struct PhotoPreview: View {
                         .frame(minHeight: 44)
                         .contentShape(Rectangle())
                 }
-                .accessibilityHint("Open in browser")
+                .accessibilityHint("Opens the page")
+                .modifier(LinkMenu(url: source))
                 .transition(.opacity)
             }
         }
+        .modifier(LinkBrowser(page: $page))
         .statusBarHidden(!showControls && !failed)
         .accessibilityAction(.escape) { dismiss() }
         .task(id: attempt) {
