@@ -65,7 +65,7 @@ struct MentionQuery: Equatable {
     func completion(for agent: AgentReference, in text: String) -> (range: NSRange, replacement: String, caret: Int) {
         let start = String.Index(utf16Offset: range.location, in: text)
         var end = String.Index(utf16Offset: range.upperBound, in: text)
-        for name in [agent.mention, "@\(agent.label)", "@\(agent.name)"] {
+        for name in [agent.mention, "@\(agent.name) #\(agent.id)", "@\(agent.name)"] {
             guard let match = text[start...].range(of: name, options: [.anchored, .caseInsensitive]),
                   end <= match.upperBound, text[match.upperBound...].first?.isMentionLetter != true else { continue }
 

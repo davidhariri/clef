@@ -12,16 +12,10 @@ extension NSTextStorage {
             .font: PlatformFont.systemFont(ofSize: 0.1), .foregroundColor: PlatformColor.clear,
         ]
         let name = NSRange(location: mention.offset + 1, length: mention.name.utf16.count)
-        let sign = NSRange(location: name.upperBound + 1, length: 1)
-        let number = NSRange(location: sign.upperBound, length: mention.range.upperBound - sign.upperBound)
+        let number = NSRange(location: name.upperBound, length: mention.range.upperBound - name.upperBound)
 
         addAttributes(hidden, range: NSRange(location: mention.offset, length: 1))
-        addAttributes(hidden, range: sign)
+        addAttributes(hidden, range: number)
         addAttributes([.font: PlatformFont.rounded(ofSize: size, weight: .semibold), .foregroundColor: color], range: name)
-        addAttribute(.font, value: PlatformFont.rounded(ofSize: size * 0.3), range: NSRange(location: name.upperBound, length: 1))
-        addAttributes(
-            [.font: PlatformFont.rounded(ofSize: size * 0.72, weight: .medium), .foregroundColor: color.withAlphaComponent(0.8)],
-            range: number
-        )
     }
 }

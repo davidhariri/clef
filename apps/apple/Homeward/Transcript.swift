@@ -50,9 +50,7 @@ struct Transcript: View {
             .padding(.vertical, 8)
             .padding(.bottom, bottom)
         }
-        #if os(macOS)
-        .scrollEdgeEffectStyle(.hard, for: .top)
-        #endif
+        .modifier(SoftTopEdge())
         .defaultScrollAnchor(.bottom)
         .contentMargins(.bottom, bottom, for: .scrollIndicators)
         .modifier(TranscriptLift(replying: chat.draft.reply != nil, navigating: chat.highlighted != nil, bottom: bottom))
@@ -152,8 +150,7 @@ struct Transcript: View {
             }
 
             if let agent = message.agent, message.state == "complete" {
-                Text("Sent to \(currentName(agent).text(number: .caption2))")
-                    .accessibilityLabel("Sent to \(currentName(agent).label)")
+                Text("Sent to \(currentName(agent).name)")
                     .font(.caption2.weight(.medium))
                     .foregroundStyle(Color.quiet)
                     .padding(.leading, bubblePadding.leading)
@@ -177,6 +174,16 @@ struct Transcript: View {
         reduceMotion ? nil : .messageMovement
     }
 
+}
+
+private struct SoftTopEdge: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) {
+            content.scrollEdgeEffectStyle(.soft, for: .top)
+        } else {
+            content
+        }
+    }
 }
 
 private struct TranscriptLift: ViewModifier {
