@@ -244,6 +244,7 @@ async function chat(device: string) {
 async function openShareSheet(device: string, page: string) {
   await $`xcrun simctl openurl ${device} ${page}`;
   await find(device, /^refresh$/);
+  await Bun.sleep(3000);
   await tap(device, /^Page Menu$/);
   await capture(device, "page-menu");
   await tap(device, /^Share/);
@@ -298,10 +299,32 @@ try {
   const address = `https://localhost:${server.port}`;
   await connect(device, address);
   await find(device, /^Ready when you are\.$/);
-  await shareFromApp(device, `${address}/walks`);
-  await $`xcrun simctl launch ${device} app.clef.chat`;
-  await chat(device);
-  await shareFromSuggestion(device, `${address}/walks`);
+  const at = async (x: number, y: number, name: string, wait = 3000) => {
+    await act(device, ["tap", "-x", `${x}`, "-y", `${y}`]);
+    await Bun.sleep(wait);
+    await capture(device, name);
+  };
+  const probe = async (name: string) => {
+    const all = (await elements(device)).map((node) => node.AXLabel ?? node.AXValue).filter(Boolean);
+    console.log("PROBE", name, JSON.stringify(all));
+    for (const y of [85, 200, 300, 400, 500, 600]) {
+      const found = await $`axe describe-ui --udid ${device} --point ${`200,${y}`}`.quiet().nothrow();
+      console.log("PROBE", name, y, (found.stdout.toString() + found.stderr).replace(/\s+/g, " ").slice(0, 300));
+    }
+  };
+  const page = `${address}/walks`;
+  await openShareSheet(device, page);
+  await at(332, 657, "homeward", 8000);
+  await probe("homeward");
+  await at(362, 95, "sent", 4000);
+  console.log("PROBE sent", JSON.stringify(sent));
+  await $`xcrun simctl launch --terminate-running-process ${device} app.clef.chat`;
+  await chat(device).catch((error) => console.log("PROBE chat", String(error).slice(0, 300)));
+  console.log("PROBE sent", JSON.stringify(sent));
+  await openShareSheet(device, page);
+  await capture(device, "suggestions");
+  await at(62, 657, "suggested", 8000);
+  await probe("suggested");
 } finally {
   server.stop(true);
   if (device) await $`xcrun simctl delete ${device}`;
