@@ -24,7 +24,7 @@ jobs:
   check:
     uses: ./.github/workflows/check.yml
 
-  build:
+  build-mac:
     needs:
       - verify
       - check
@@ -37,39 +37,26 @@ jobs:
       - run: sudo xcode-select --switch "$(ls -d /Applications/Xcode_27.3*.app | sort | tail -1)"
       - run: npm install --global bun@1.5.0
       - run: bun install --frozen-lockfile --ignore-scripts
-      - name: Install the signing certificate
+      - run: apps/apple/install-signing.sh
         env:
           CERTIFICATE: ${{ secrets.DEVELOPER_ID_CERTIFICATE }}
           CERTIFICATE_PASSWORD: ${{ secrets.DEVELOPER_ID_CERTIFICATE_PASSWORD }}
           PROFILE: ${{ secrets.DEVELOPER_ID_PROFILE }}
-        run: |
-          keychain="$RUNNER_TEMP/release.keychain-db"
-          password="$(uuidgen)"
-          printf %s "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
-          security create-keychain -p "$password" "$keychain"
-          security set-keychain-settings -lut 21600 "$keychain"
-          security unlock-keychain -p "$password" "$keychain"
-          security import "$RUNNER_TEMP/certificate.p12" -P "$CERTIFICATE_PASSWORD" -f pkcs12 -k "$keychain" -T /usr/bin/codesign
-          security set-key-partition-list -S apple-tool:,apple: -k "$password" "$keychain" > /dev/null
-          security list-keychains -d user -s "$keychain" login.keychain-db
-          rm "$RUNNER_TEMP/certificate.p12"
-          profiles="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
-          mkdir -p "$profiles"
-          printf %s "$PROFILE" | base64 --decode > "$profiles/release.provisionprofile"
-      - run: apps/apple/build-release.sh "$RUNNER_TEMP/release"
+          PROFILE_EXTENSION: provisionprofile
+      - run: apps/apple/build-mac.sh "$RUNNER_TEMP/release"
         env:
-          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
-          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
-          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+          APPLE_KEY: ${{ secrets.APPLE_KEY }}
+          APPLE_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+          APPLE_ISSUER_ID: ${{ secrets.APPLE_ISSUER_ID }}
       - uses: actions/upload-artifact@v4
         with:
           name: Homeward
           path: ${{ runner.temp }}/release/Homeward.zip
           if-no-files-found: error
 
-  publish:
+  publish-mac:
     if: github.ref_type == 'tag'
-    needs: build
+    needs: build-mac
     runs-on: xcode-27
     environment: release
     permissions:
@@ -116,3 +103,58 @@ jobs:
             fi
           done
           exit 1
+
+  build-mobile:
+    needs:
+      - verify
+      - check
+    runs-on: xcode-27
+    environment: release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo xcode-select --switch "$(ls -d /Applications/Xcode_27.3*.app | sort | tail -1)"
+      - run: npm install --global bun@1.5.0
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: apps/apple/install-signing.sh
+        env:
+          CERTIFICATE: ${{ secrets.DISTRIBUTION_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.DISTRIBUTION_CERTIFICATE_PASSWORD }}
+          PROFILE: ${{ secrets.APP_STORE_PROFILE }}
+          EXTENSION_PROFILE: ${{ secrets.APP_STORE_PREVIEWS_PROFILE }}
+          PROFILE_EXTENSION: mobileprovision
+      - run: apps/apple/build-mobile.sh "$RUNNER_TEMP/release"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Homeward-iOS
+          path: ${{ runner.temp }}/release/Homeward.ipa
+          if-no-files-found: error
+
+  publish-mobile:
+    needs: build-mobile
+    runs-on: xcode-27
+    environment: release
+    env:
+      APPLE_KEY: ${{ secrets.APPLE_KEY }}
+      APPLE_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+      APPLE_ISSUER_ID: ${{ secrets.APPLE_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Homeward-iOS
+          path: ${{ runner.temp }}
+      - run: sudo xcode-select --switch "$(ls -d /Applications/Xcode_27.3*.app | sort | tail -1)"
+      - run: npm install --global bun@1.5.0
+      - run: apps/apple/upload-mobile.sh validate "$RUNNER_TEMP/Homeward.ipa"
+      - if: github.ref_type == 'tag'
+        run: apps/apple/upload-mobile.sh upload "$RUNNER_TEMP/Homeward.ipa"
+      - if: github.ref_type == 'tag'
+        run: |
+          git fetch --force origin "$GITHUB_REF:$GITHUB_REF"
+          git tag --list --format='%(contents:body)' "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+          build="$(sed -n 's/.*CURRENT_PROJECT_VERSION = \([0-9]*\);.*/\1/p' apps/apple/Clef.xcodeproj/project.pbxproj | sort -u)"
+          bun --no-env-file apps/apple/testflight.ts app.clef.chat "$build" Personal "$RUNNER_TEMP/notes.md"
