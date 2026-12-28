@@ -30,7 +30,7 @@
 		CF0000000000000000000004 = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (CF0000000000000000000031);
-			path = Clef;
+			path = Homeward;
 			sourceTree = "<group>";
 		};
 		CF0000000000000000000005 = {
@@ -46,9 +46,9 @@
 			buildRules = ();
 			dependencies = (CF0000000000000000000024);
 			fileSystemSynchronizedGroups = (CF0000000000000000000004);
-			name = Clef;
+			name = Homeward;
 			packageProductDependencies = (CF0000000000000000000041);
-			productName = Clef;
+			productName = Homeward;
 			productReference = CF0000000000000000000005;
 			productType = "com.apple.product-type.application";
 		};
@@ -80,9 +80,9 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
-				CURRENT_PROJECT_VERSION = 63;
+				CURRENT_PROJECT_VERSION = 64;
 				MARKETING_VERSION = 0.1.0;
-				"MARKETING_VERSION[sdk=macosx*]" = 0.1.79;
+				"MARKETING_VERSION[sdk=macosx*]" = 0.1.80;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
 				SDKROOT = auto;
@@ -99,9 +99,9 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
-				CURRENT_PROJECT_VERSION = 63;
+				CURRENT_PROJECT_VERSION = 64;
 				MARKETING_VERSION = 0.1.0;
-				"MARKETING_VERSION[sdk=macosx*]" = 0.1.79;
+				"MARKETING_VERSION[sdk=macosx*]" = 0.1.80;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
 				SDKROOT = auto;
@@ -119,8 +119,8 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_ENTITLEMENTS = Clef/Mobile/Clef.entitlements;
-				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = Clef/Mac/Clef.entitlements;
+				CODE_SIGN_ENTITLEMENTS = Homeward/Mobile/Homeward.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = Homeward/Mac/Homeward.entitlements;
 				"ARCHS[sdk=macosx*]" = arm64;
 				ENABLE_HARDENED_RUNTIME = YES;
 				CODE_SIGN_STYLE = Automatic;
@@ -136,8 +136,8 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				PRODUCT_BUNDLE_IDENTIFIER = app.clef.chat;
-				PRODUCT_MODULE_NAME = Clef;
 				PRODUCT_NAME = Homeward;
+				STORE_PROFILE = "Homeward App Store Clef";
 			};
 			name = Debug;
 		};
@@ -145,8 +145,8 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_ENTITLEMENTS = Clef/Mobile/Clef.entitlements;
-				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = Clef/Mac/Clef.entitlements;
+				CODE_SIGN_ENTITLEMENTS = Homeward/Mobile/Homeward.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = Homeward/Mac/Homeward.entitlements;
 				"ARCHS[sdk=macosx*]" = arm64;
 				ENABLE_HARDENED_RUNTIME = YES;
 				CODE_SIGN_STYLE = Automatic;
@@ -162,8 +162,8 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				PRODUCT_BUNDLE_IDENTIFIER = app.clef.chat;
-				PRODUCT_MODULE_NAME = Clef;
 				PRODUCT_NAME = Homeward;
+				STORE_PROFILE = "Homeward App Store Clef";
 				UPDATE_PUBLIC_KEY = "R0GB6UrTzJqSomAEDV/GlA/utHPctVSV9V+Dc+V+afM=";
 			};
 			name = Release;
@@ -274,6 +274,7 @@
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SKIP_INSTALL = YES;
+				STORE_PROFILE = "Homeward App Store Previews";
 			};
 			name = Debug;
 		};
@@ -289,6 +290,7 @@
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SKIP_INSTALL = YES;
+				STORE_PROFILE = "Homeward App Store Previews";
 			};
 			name = Release;
 		};

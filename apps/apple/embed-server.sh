@@ -20,9 +20,9 @@ rm -f "$server"/*
 cd "$root"
 PATH="$engine:$PATH" "$engine/bun" run pack "$server"
 sed "s/BUNDLE_IDENTIFIER/$PRODUCT_BUNDLE_IDENTIFIER/" "$SRCROOT/ServerAgent.plist" > "$agents/$PRODUCT_BUNDLE_IDENTIFIER.server.plist"
-cp -f "$engine/bun" "$helpers/clef-server"
+cp -f "$engine/bun" "$helpers/homeward-server"
 
 if [ "${CODE_SIGNING_ALLOWED:-NO}" = YES ]; then
   codesign --force --options runtime --timestamp=none --identifier "$PRODUCT_BUNDLE_IDENTIFIER.server" \
-    --entitlements "$SRCROOT/ServerEngine.entitlements" --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" "$helpers/clef-server"
+    --entitlements "$SRCROOT/ServerEngine.entitlements" --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" "$helpers/homeward-server"
 fi

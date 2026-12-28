@@ -50,7 +50,7 @@ function start(providerKey?: string) {
 }
 
 beforeEach(async () => {
-  directory = await mkdtemp(join(tmpdir(), "clef-rich-"));
+  directory = await mkdtemp(join(tmpdir(), "homeward-rich-"));
   requests.length = 0;
   responses.length = 0;
   server = await start();

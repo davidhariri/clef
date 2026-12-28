@@ -53,7 +53,7 @@ function helperReply(call: (typeof calls)[number]) {
 }
 
 beforeEach(async () => {
-  directory = await mkdtemp(join(tmpdir(), "clef-helpers-"));
+  directory = await mkdtemp(join(tmpdir(), "homeward-helpers-"));
   globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
     if (request.url.endsWith("/api/show")) return Response.json({});

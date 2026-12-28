@@ -81,7 +81,7 @@ function runningModels() {
 }
 
 beforeEach(async () => {
-  directory = await mkdtemp(join(tmpdir(), "clef-context-"));
+  directory = await mkdtemp(join(tmpdir(), "homeward-context-"));
   limit = 262144;
   loaded = true;
   available = true;

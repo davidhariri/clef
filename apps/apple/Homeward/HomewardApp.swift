@@ -6,11 +6,11 @@ enum Launch {
         #if os(macOS)
         if CommandLine.arguments.contains(ServerProcess.argument) { ServerProcess.run() }
         #endif
-        ClefApp.main()
+        HomewardApp.main()
     }
 }
 
-struct ClefApp: App {
+struct HomewardApp: App {
     @Environment(\.scenePhase) private var phase
     #if os(macOS)
     @NSApplicationDelegateAdaptor(NotificationDelegate.self) private var delegate
@@ -40,7 +40,7 @@ struct ClefApp: App {
         }
             #if os(macOS)
             .defaultSize(width: 980, height: 680)
-            .commands { ClefCommands() }
+            .commands { HomewardCommands() }
             #endif
             .onChange(of: phase, initial: true) {
                 if phase == .active { Preferences.shared.refresh() }

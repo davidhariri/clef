@@ -15,9 +15,9 @@
 </head>
 <body>
 <p>Going back to Homeward…</p>
-<a href="clef://connected">Return to Homeward</a>
+<a href="homeward://connected">Return to Homeward</a>
 <script>
-  const back = `clef://connected${location.search}`;
+  const back = `homeward://connected${location.search}`;
   document.querySelector("a").href = back;
   history.replaceState(null, "", location.pathname);
   location.replace(back);

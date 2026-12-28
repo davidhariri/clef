@@ -24,7 +24,7 @@ async function start(additionalModelIds: string[] = [], modelId = "ollama/exampl
 }
 
 beforeEach(async () => {
-  directory = await mkdtemp(join(tmpdir(), "clef-chats-"));
+  directory = await mkdtemp(join(tmpdir(), "homeward-chats-"));
 });
 
 afterEach(async () => {

@@ -9,12 +9,12 @@ enum ServerProcess {
 
         let contents = Bundle.main.bundleURL.appending(path: "Contents")
         let server = contents.appending(path: "Resources/server").path
-        let engine = contents.appending(path: "Helpers/clef-server").path
+        let engine = contents.appending(path: "Helpers/homeward-server").path
         let environment = [
-            "CLEF_HOME": LocalServerSettings.directory.path,
-            "CLEF_TOKEN": keys.token,
-            "CLEF_PROVIDER_KEY": keys.provider,
-            "CLEF_USER_HOME": NSHomeDirectory(),
+            "HOMEWARD_HOME": LocalServerSettings.directory.path,
+            "HOMEWARD_TOKEN": keys.token,
+            "HOMEWARD_PROVIDER_KEY": keys.provider,
+            "HOMEWARD_USER_HOME": NSHomeDirectory(),
             "HOME": NSHomeDirectory(),
             "USER": NSUserName(),
             "LANG": "en_US.UTF-8",

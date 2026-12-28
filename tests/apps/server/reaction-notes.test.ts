@@ -42,7 +42,7 @@ function delta(reply: string | object) {
 }
 
 beforeEach(async () => {
-  directory = await mkdtemp(join(tmpdir(), "clef-reactions-"));
+  directory = await mkdtemp(join(tmpdir(), "homeward-reactions-"));
   calls.length = 0;
   replies.length = 0;
   alerts.length = 0;
@@ -107,7 +107,7 @@ function request(route: string, method = "GET", body?: unknown) {
     headers: {
       authorization: `Bearer ${token}`,
       "idempotency-key": randomUUID(),
-      "x-clef-installation": installation,
+      "x-homeward-installation": installation,
       "content-type": "application/json",
     },
     body: JSON.stringify(body),

@@ -2,10 +2,15 @@
 import Foundation
 
 enum LocalServerSettings {
-    static let directory = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".config/clef")
+    static let directory = {
+        let base = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".config")
+        let current = base.appending(path: "homeward")
+        let earlier = base.appending(path: "clef")
+        return !hasAgents(in: current) && hasAgents(in: earlier) ? earlier : current
+    }()
     private static let file = directory.appending(path: "config.env")
-    private static let portKey = "CLEF_PORT"
-    private static let modelKey = "CLEF_MODEL"
+    private static let portKey = "PORT"
+    private static let modelKey = "MODEL"
     private static let usualPort = 8787
 
     static func port() throws -> Int {
@@ -14,18 +19,22 @@ enum LocalServerSettings {
         if !lines.isEmpty { return usualPort }
 
         let port = (usualPort..<usualPort + 20).first(where: isFree) ?? usualPort
-        try write(["\(portKey)=\(port)"])
+        try write(["HOMEWARD_\(portKey)=\(port)"])
         return port
     }
 
     static func choose(_ model: String?) throws -> Bool {
         _ = try port()
         let lines = read()
-        let next = lines.filter { value(modelKey, in: $0) == nil } + (model.map { ["\(modelKey)=\($0)"] } ?? [])
+        let next = lines.filter { value(modelKey, in: $0) == nil } + (model.map { ["HOMEWARD_\(modelKey)=\($0)"] } ?? [])
         guard next != lines else { return false }
 
         try write(next)
         return true
+    }
+
+    private static func hasAgents(in directory: URL) -> Bool {
+        FileManager.default.fileExists(atPath: directory.appending(path: "conversations.sqlite").path)
     }
 
     private static func read() -> [String] {
@@ -43,7 +52,7 @@ enum LocalServerSettings {
 
     private static func value(_ key: String, in line: String) -> String? {
         let parts = line.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
-        return parts.count == 2 && parts[0] == key ? parts[1] : nil
+        return parts.count == 2 && ["HOMEWARD_\(key)", "CLEF_\(key)"].contains(parts[0]) ? parts[1] : nil
     }
 
     private static func isFree(_ port: Int) -> Bool {
