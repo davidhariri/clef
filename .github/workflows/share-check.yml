@@ -8,6 +8,18 @@ concurrency:
   group: share-check
   cancel-in-progress: true
 jobs:
+  mac:
+    if: contains(github.event.head_commit.message, 'Mac')
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo xcode-select --switch "$(ls -d /Applications/Xcode_27.3*.app | sort | tail -1)"
+      - run: npm install --global bun@1.5.0
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: xcodebuild -project apps/apple/Homeward.xcodeproj -scheme Homeward -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO -quiet build
   ios:
     runs-on: xcode-27
     timeout-minutes: 40
@@ -26,5 +38,3 @@ jobs:
             sips -s format jpeg -s formatOptions 50 -Z 900 "$f" --out "${f%.png}.jpg" >/dev/null
             echo "SHOT ${f%.png} $(base64 -i "${f%.png}.jpg" | tr -d '\n')"
           done
-      - if: always()
-        run: xcodebuild -project apps/apple/Homeward.xcodeproj -scheme Homeward -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E 'error|BUILD' | tail -30
