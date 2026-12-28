@@ -18,6 +18,7 @@ import { dirname, join } from "node:path";
 import { HttpError } from "../http/index.ts";
 
 export const maximumBytes = 8192;
+const maximumFileBytes = 1024 * 1024;
 
 function invalidFile() {
   return new HttpError(
@@ -51,30 +52,34 @@ function verifyFile(path: string, stat: Stats) {
   }
 }
 
-function readInstructions(path: string, makePrivate = false) {
+function readInstructions(path: string, limit: number, makePrivate = false) {
   const file = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const stat = fstatSync(file);
-    if (!stat.isFile() || stat.nlink !== 1 || stat.size > maximumBytes) {
+    if (!stat.isFile() || stat.nlink !== 1) {
       throw invalidFile();
     }
 
-    const bytes = Buffer.alloc(stat.size + 1);
+    const complete = stat.size <= limit;
+    const bytes = Buffer.alloc(complete ? stat.size + 1 : limit);
     const bytesRead = readSync(file, bytes);
-    if (bytesRead !== stat.size) {
+    if (bytesRead !== (complete ? stat.size : limit)) {
       throw invalidFile();
     }
 
     const text = new TextDecoder("utf-8", {
       fatal: true,
       ignoreBOM: true,
-    }).decode(bytes.subarray(0, bytesRead));
+    }).decode(bytes.subarray(0, bytesRead), {
+      stream: !complete,
+    });
     if (makePrivate) {
       fchmodSync(file, 0o600);
     }
 
     return {
       text,
+      complete,
       stat,
     };
   } finally {
@@ -109,28 +114,40 @@ export function instructionFiles(directory: string) {
         throw invalidFile();
       }
 
-      readInstructions(path, true);
+      readInstructions(path, maximumBytes, true);
     }
   }
 
-  function read(id: number) {
+  function load(id: number, limit: number) {
     try {
       const path = pathFor(id);
       const target = inspect(path);
       if (!target) {
-        return "";
+        return {
+          text: "",
+          complete: true,
+        };
       }
 
       if (!target.isFile()) {
         throw invalidFile();
       }
 
-      const { text, stat } = readInstructions(path);
+      const { text, complete, stat } = readInstructions(path, limit);
       verifyFile(pathFor(id), stat);
-      return text;
+      return {
+        text,
+        complete,
+      };
     } catch {
       throw invalidFile();
     }
+  }
+
+  function read(id: number) {
+    const { text, complete } = load(id, maximumFileBytes);
+    if (!complete) throw invalidFile();
+    return text;
   }
 
   async function set(id: number, text: string) {
@@ -156,6 +173,7 @@ export function instructionFiles(directory: string) {
   return {
     prepare,
     read,
+    readStart: (id: number) => load(id, maximumBytes),
     set,
   };
 }

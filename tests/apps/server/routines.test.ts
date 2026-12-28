@@ -193,6 +193,12 @@ async function send(
   return finished();
 }
 
+async function finishedCalls(count: number) {
+  for (let attempt = 0; attempt < 200 && calls.length < count; attempt++) await Bun.sleep(10);
+  expect(calls).toHaveLength(count);
+  await finished();
+}
+
 async function list() {
   const result = await request(path);
   expect(result.status).toBe(200);
@@ -243,7 +249,7 @@ async function restart(at: number, model?: string) {
   await start(model);
 }
 
-test("routines require authentication, explicit opt-in and script confirmation", async () => {
+test("routines require authentication, and start only after explicit opt-in", async () => {
   expect((await http(new URL(path, server.url))).status).toBe(401);
   expect(await list()).toEqual([]);
   for (const invalid of [
@@ -282,13 +288,6 @@ test("routines require authentication, explicit opt-in and script confirmation",
 
   const key = await create("exit 0");
   await create("exit 0", key);
-  expect(
-    (
-      await request(`${path}/${key}`, "PATCH", {
-        enabled: true,
-      })
-    ).status,
-  ).toBe(400);
   await restart(Date.now() + 3 * interval);
   expect(await list()).toEqual([
     {
@@ -298,7 +297,7 @@ test("routines require authentication, explicit opt-in and script confirmation",
       intervalMinutes: 15,
       script: "exit 0",
       nextAt: null,
-      needsApproval: true,
+      needsApproval: false,
     },
   ]);
   const agent = await (
@@ -837,53 +836,32 @@ test("a check script gets the saved secret it names and its output hides the val
   expect(calls.join("")).not.toContain(value);
 });
 
-test("a script stays off until approved, and a changed script needs approval again", async () => {
-  const reply = await save({
+test("the agent turns on a new or changed script without approval", async () => {
+  const { routineId: id } = await save({
     ...joke,
     intervalMinutes: 60,
     dailyTime: undefined,
     script: "echo one",
   });
-  const id = reply.routineId;
   expect((await list())[0]).toMatchObject({
-    nextAt: null,
-    needsApproval: true,
+    nextAt: expect.any(Number),
+    needsApproval: false,
   });
-  expect(call(1).messages.at(-1).content).toContain("approves the script");
-  expect((await request(`${path}/${id}/test`, "POST")).status).toBe(400);
 
-  responses.push(
-    tool("control_routine", {
-      id,
-      action: "resume",
-    }),
-  );
-  await send("Turn it on");
-  expect((await list())[0].nextAt).toBeNull();
-  expect(
-    (
-      await request(`${path}/${id}`, "PATCH", {
-        enabled: true,
-        confirmScript: true,
-        script: "echo other",
-      })
-    ).status,
-  ).toBe(409);
-  await enable(id);
-  expect((await list())[0].needsApproval).toBe(false);
-
-  responses.push(
-    tool("save_routine", {
+  await save(
+    {
       id,
       script: "echo two",
-    }),
+    },
+    "Change the script",
   );
-  await send("Change the script");
   expect((await list())[0]).toMatchObject({
     script: "echo two",
-    nextAt: null,
-    needsApproval: true,
+    nextAt: expect.any(Number),
   });
+  expect((await request(`${path}/${id}/test`, "POST")).status).toBe(200);
+  await status(id, "done");
+  expect(lastText(call(-1))).toContain("two");
 });
 
 test("the agent edits, pauses, resumes and deletes a routine by id", async () => {
@@ -932,7 +910,6 @@ test("the agent edits, pauses, resumes and deletes a routine by id", async () =>
       prompt,
       intervalMinutes: 120,
       hasScript: false,
-      needsApproval: false,
       enabled: true,
       nextAt: expect.any(String),
       status: "not run",
@@ -1050,11 +1027,15 @@ test("Stop withdraws a waiting run, pausing withdraws it too, and an unavailable
   expect(calls).toHaveLength(1);
 });
 
-test("a run cannot manage routines or send direct updates, but still sees the same tools", async () => {
+test("a run can manage routines but not test them or send direct updates", async () => {
   const key = await create();
   const due = await enable(key);
   responses.push(
     tool("save_routine", joke),
+    tool("control_routine", {
+      id: key,
+      action: "test",
+    }),
     tool("control_routine", {
       id: key,
       action: "delete",
@@ -1064,11 +1045,14 @@ test("a run cannot manage routines or send direct updates, but still sees the sa
     }),
   );
   await restart(due + 1);
-  await status(key, "done");
-  expect(await list()).toHaveLength(1);
-  expect(calls).toHaveLength(4);
+  await finishedCalls(5);
+  expect(await list()).toMatchObject([
+    {
+      name: joke.name,
+    },
+  ]);
   expect(await (await request(chat)).text()).not.toContain("Unsolicited update");
-  expect(JSON.stringify(call(0).tools)).toMatch(/list_routines.*save_routine.*control_routine/);
+  expect(call(2).messages.at(-1).content).toContain("Only the user can start a test");
   expect(call(-1).messages.at(-1).content).toContain("direct requests");
 });
 
@@ -1319,27 +1303,6 @@ test("editing the job keeps the clock time and the next run", async () => {
   expect((await list())[0]).toEqual({
     ...before,
     prompt: "Tell a better joke",
-  });
-});
-
-test("a script cannot be approved without the text the user reviewed", async () => {
-  const key = await create("echo safe");
-  await enable(key);
-  await save(
-    {
-      id: key,
-      script: "echo changed",
-    },
-    "Change it",
-  );
-  const result = await request(`${path}/${key}`, "PATCH", {
-    enabled: true,
-    confirmScript: true,
-  });
-  expect(result.status).toBe(409);
-  expect((await list())[0]).toMatchObject({
-    nextAt: null,
-    needsApproval: true,
   });
 });
 

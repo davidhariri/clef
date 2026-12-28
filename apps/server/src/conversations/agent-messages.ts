@@ -38,7 +38,7 @@ import {
 export const agentMessageTaskName = "clef.agent-message";
 const maximumText = 8192;
 const maximumWaiting = 4;
-const maximumFollowUps = 3;
+const maximumFollowUps = 10;
 const lifetime = 60 * 60_000;
 const graceAfterRestart = 60_000;
 

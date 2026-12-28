@@ -37,7 +37,7 @@ test("Pi search returns only public results with excerpts and shares the request
   ]);
   expect(
     web(
-      `await ${query}; await ${query}; return await tools.read({url:"https://news.example.com/start"})`,
+      `for (let count = 0; count < 9; count++) await ${query}; return await tools.read({url:"https://news.example.com/start"})`,
     ),
   ).toContain("Request limit reached");
 });
@@ -99,7 +99,12 @@ test("bounds redirects, response size and output and reports unsuccessful reads"
     web(`return await tools.read({url:"https://news.example.com/${path}"})`);
   expect(read("repeat")).toContain("Request limit reached");
   expect(read("large")).toContain("Too large");
-  expect(read("long")).toHaveLength(12_000);
+  expect(read("long")).toHaveLength(30_000);
+  expect(
+    web(
+      'const page = () => tools.read({url:"https://news.example.com/long"}); return (await page()) + (await page())',
+    ),
+  ).toHaveLength(50_000);
   expect(read("missing")).toContain("HTTP 404");
   expect(read("block")).toContain("Page blocked");
 });

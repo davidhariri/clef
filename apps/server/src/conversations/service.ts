@@ -15,7 +15,6 @@ import { codingEnvironment } from "../coding/index.ts";
 import {
   type ConnectionRequests,
   connectionSite,
-  type DirectRequest,
   manageConnections,
   openConnections,
   useConnections,
@@ -35,7 +34,6 @@ import { agentMessaging } from "./agent-messages.ts";
 import { fileBytes, type fileContent } from "./attachments.ts";
 import { type Catalog, type ConversationSummary, openCatalog } from "./catalog.ts";
 import { resumeConnected } from "./connected.ts";
-import { directInput } from "./direct-input.ts";
 import { helperOwner } from "./helper-state.ts";
 import { installHelpers } from "./helpers.ts";
 import { installImageGeneration } from "./image-generation.ts";
@@ -188,13 +186,11 @@ export async function openConversations(options: ConversationOptions): Promise<C
     secrets: options.secrets,
     internet: web.permission,
   });
-  const directRequest: DirectRequest = async (api, context) =>
-    catalog.has(String(api.conversationId))
-      ? directInput(api, storage, api.conversationId, context)
-      : undefined;
-  const connectionUse = useConnections(connections, directRequest);
+  const connectionUse = useConnections(connections);
   registry.install(connectionUse);
-  registry.install(manageConnections(connections, directRequest));
+  registry.install(
+    manageConnections(connections, ({ conversationId }) => catalog.has(String(conversationId))),
+  );
 
   for (const chat of catalog.chats()) {
     const conversation = await catalog.get(String(chat.id));

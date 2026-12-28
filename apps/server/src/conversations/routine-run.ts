@@ -17,7 +17,6 @@ import { submitWhenIdle } from "./idle-input.ts";
 import { messageState } from "./message-state.ts";
 import {
   finishRun,
-  needsApproval,
   nextRun,
   type Routine,
   type RoutineState,
@@ -110,7 +109,7 @@ function runPhase(item: Routine, task: TaskId<null>): Next {
 
 function instruction(item: Routine, output: string | undefined) {
   const parts = [
-    `[Scheduled routine ${JSON.stringify(routineName(item))} is due. The user set it up earlier and did not just send this. Do the job now and reply with only its result. Do not set up, change or discuss routines.]`,
+    `[Scheduled routine ${JSON.stringify(routineName(item))} is due. The user set it up earlier and did not just send this. Do the job now and reply with only its result. Change routines only if the job calls for it.]`,
     item.prompt,
   ];
   if (output?.trim())
@@ -153,7 +152,7 @@ export function routineTask(
     let script: string | undefined;
     await runtime.commit(async (tx) => {
       const item = find(await tx.doc(routineState), input);
-      if (item?.run?.id === run && !item.run.checked && !needsApproval(item)) {
+      if (item?.run?.id === run && !item.run.checked) {
         item.run.checked = true;
         script = item.script;
       }

@@ -7,18 +7,29 @@ import {
   type SubmissionId,
 } from "@earendil-works/pi-durable";
 
-export async function directInput(
+type InputArguments = [
   reader: DocumentReader,
   storage: Storage,
   conversationId: ConversationId,
   context: Context,
-): Promise<SubmissionId | undefined> {
+];
+
+export async function currentInput(...[reader, storage, conversationId, context]: InputArguments) {
   const live = await reader.snapshot(LiveDoc, conversationId, context);
   const input = live?.run?.inputs.at(-1);
   if (input === undefined) return;
 
   const submission = await storage.submission(input, context);
-  const direct =
-    submission?.status === "placed" && submission.requestId && !submission.requestId.includes("\n");
-  return direct ? input : undefined;
+  if (submission?.status !== "placed") return;
+  return {
+    input,
+    requestId: submission.requestId ?? "",
+  };
+}
+
+export async function directInput(
+  ...parameters: InputArguments
+): Promise<SubmissionId | undefined> {
+  const current = await currentInput(...parameters);
+  return current?.requestId && !current.requestId.includes("\n") ? current.input : undefined;
 }

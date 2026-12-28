@@ -5,7 +5,7 @@ import { iconLimit, pictureLimit } from "./download.ts";
 
 const worker = fileURLToPath(new URL("./worker", import.meta.url));
 const outputLimits = {
-  code: 65_536,
+  code: 200_000,
   links: pictureLimit,
   picture: pictureLimit + 1024,
   icon: iconLimit,
@@ -35,7 +35,7 @@ export function runWebTask(
       {
         env: {},
         signal,
-        timeout: 18_000,
+        timeout: 45_000,
         killSignal: "SIGKILL",
         encoding: "buffer",
         maxBuffer: outputLimits[task],
@@ -65,7 +65,7 @@ export function codeMode(permission: AbortSignal) {
   return defineTool({
     name: "codemode",
     description:
-      'Run restricted JavaScript. Use return to provide results. Search: return await tools.search({query: "subject keywords"}) returns an array of {url,title,text}. Open a result: return await tools.read({url: "https://..."}) returns Markdown or plain text, not HTML. Three web requests maximum, including redirects and search retries. If Exa is rate limited, do not retry. No fetch, imports, DOM, filesystem, or secrets.',
+      'Run restricted JavaScript. Use return to provide results. Search: return await tools.search({query: "subject keywords"}) returns an array of {url,title,text}. Open a result: return await tools.read({url: "https://..."}) returns Markdown or plain text, not HTML. Ten web requests maximum, including redirects and search retries. A page is cut at 30,000 characters and the whole result at 50,000. If Exa is rate limited, do not retry. No fetch, imports, DOM, filesystem, or secrets.',
     parameters: {
       type: "object",
       properties: {

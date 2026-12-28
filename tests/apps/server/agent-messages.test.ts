@@ -343,23 +343,23 @@ test("an answer reaches a working agent between steps and allows another questio
 test("agents go back and forth a few times, then must ask the user", async () => {
   const id = await agent();
   queue(replies, chief).push(contact(id, "Question 0"), answer("Asked 0"));
-  for (let round = 0; round < 3; round++) {
+  for (let round = 0; round < 10; round++) {
     queue(replies, id).push(answer(`Answer ${round}`));
     queue(replies, chief).push(contact(id, `Question ${round + 1}`), answer(`Asked ${round + 1}`));
   }
-  queue(replies, id).push(answer("Answer 3"));
-  queue(replies, chief).push(contact(id, "Question 4"), answer("What should I do?"));
+  queue(replies, id).push(answer("Answer 10"));
+  queue(replies, chief).push(contact(id, "Question 11"), answer("What should I do?"));
   await send("Plan a trip");
   await says("What should I do?");
   expect(toolResults(chief).at(-1)).toContain("Ask the user now");
   expect(lastInput(chief, -2)).toContain("Do not message agents again");
-  expect(calls[id]).toHaveLength(4);
+  expect(calls[id]).toHaveLength(11);
 
-  queue(replies, chief).push(contact(id, "Question 5"), answer("Asked 5"), answer("All set"));
-  queue(replies, id).push(answer("Answer 5"));
+  queue(replies, chief).push(contact(id, "Question 12"), answer("Asked 12"), answer("All set"));
+  queue(replies, id).push(answer("Answer 12"));
   await send("Ask once more");
   await says("All set");
-  expect(calls[id]).toHaveLength(5);
+  expect(calls[id]).toHaveLength(12);
 });
 
 test("a message waits for a busy agent and duplicates, unknown agents and itself are refused", async () => {
@@ -426,7 +426,7 @@ test("a message waits for a busy agent and duplicates, unknown agents and itself
   ]);
 });
 
-test("a messaged agent cannot pass the work on or change routines", async () => {
+test("a messaged agent cannot pass the work on but can set up a routine", async () => {
   const id = await agent();
   queue(replies, id).push(
     contact(chief, "You do it"),
@@ -448,7 +448,12 @@ test("a messaged agent cannot pass the work on or change routines", async () => 
   const results = toolResults(id);
   expect(results.slice(0, 2).join()).toMatch(/as your normal reply.*Do this part yourself/s);
   expect(results).toHaveLength(3);
-  expect(await chats.routines.list(id)).toEqual([]);
+  expect(await chats.routines.list(id)).toMatchObject([
+    {
+      name: "Daily",
+      nextAt: expect.any(Number),
+    },
+  ]);
   expect(calls[chief]).toHaveLength(3);
 });
 

@@ -15,7 +15,7 @@ const pictureFormats = [
 ];
 const pictureTypes = pictureFormats.map((format) => `image/${format}`).join(", ");
 const connect = globalThis.fetch;
-let remaining = 3;
+let remaining = 10;
 
 export function publicPage(value: string) {
   const url = new URL(value);

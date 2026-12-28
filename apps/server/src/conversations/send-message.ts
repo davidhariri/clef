@@ -183,12 +183,8 @@ export function finalMessage(message: Message | undefined) {
   return sent && endsTurn(sent) ? sentText(sent) : undefined;
 }
 
-function requireDirect(
-  direct: boolean,
-  ends: boolean,
-  { secret, connection }: Pick<Outgoing, "secret" | "connection">,
-) {
-  if (!direct && (!ends || secret || connection))
+function requireDirect(direct: boolean, ends: boolean, { secret }: Pick<Outgoing, "secret">) {
+  if (!direct && (!ends || secret))
     throw new Error("Updates and forms are only for direct requests. Send one final message.");
 }
 
