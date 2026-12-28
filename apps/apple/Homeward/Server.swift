@@ -130,9 +130,11 @@ final class Server {
         ReplyNotifications.shared.showBadge(count)
     }
 
-    func update(_ id: String, tint: ChatTint?) {
-        guard let index = agents.firstIndex(where: { $0.id == id }), agents[index].tint != tint else { return }
+    func update(_ id: String, tint: AgentColor?, shape: AgentShape?) {
+        guard let index = agents.firstIndex(where: { $0.id == id }),
+              agents[index].tint != tint || agents[index].shape != shape else { return }
         agents[index].tint = tint
+        agents[index].shape = shape
     }
 
     func update(_ id: String, title: String) {

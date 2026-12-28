@@ -47,7 +47,7 @@ struct SecretEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            SettingsForm {
                 if secret != nil || requested != nil {
                     Section {
                         LabeledContent("Collection", value: secret?.collection ?? requested?.labels.collection ?? "")
@@ -80,6 +80,7 @@ struct SecretEditor: View {
                     Button(action == .delete ? "Deleting…" : "Delete Secret", role: .destructive) {
                         confirmDelete = true
                     }
+                    .destructiveText()
                 }
             }
             .disabled(action != nil)

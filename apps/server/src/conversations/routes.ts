@@ -3,9 +3,10 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { HttpError, readJson, sendEmpty, sendJson } from "../http/index.ts";
 import { installationID } from "../notifications/index.ts";
 import { fileContent } from "./attachments.ts";
-import type { SettingsChange } from "./catalog.ts";
+import { type AgentShape, agentShapes, type SettingsChange } from "./catalog.ts";
 import { mentionInput } from "./mentions.ts";
 import { messageId } from "./message-target.ts";
+import type { ModelChoice } from "./model.ts";
 import { imageModel } from "./openai-images.ts";
 import { isReaction } from "./reactions.ts";
 import { routineTimeZone } from "./routine-input.ts";
@@ -386,6 +387,7 @@ async function handleSettings(
 
 const settingsFields = new Set([
   "tint",
+  "shape",
   "provider",
   "model",
   "thinkingLevel",
@@ -398,11 +400,28 @@ function isTint(value: unknown): value is number | null {
   );
 }
 
+function isShape(value: unknown): value is AgentShape {
+  return agentShapes.some((shape) => shape === value);
+}
+
+function modelSelection(body: object): ModelChoice | null | undefined {
+  if (!("provider" in body || "model" in body)) return;
+  if (!("provider" in body && "model" in body)) return null;
+
+  const { provider, model } = body;
+  return typeof provider === "string" && typeof model === "string"
+    ? {
+        provider,
+        model,
+      }
+    : null;
+}
+
 function settingsChange(body: unknown): SettingsChange {
   const invalid = new HttpError(
     400,
     "invalid_settings",
-    "Set tint, thinking level, or a provider and model pair",
+    "Set tint, shape, thinking level, or a provider and model pair",
   );
   if (!body || typeof body !== "object" || Array.isArray(body)) throw invalid;
 
@@ -415,27 +434,19 @@ function settingsChange(body: unknown): SettingsChange {
     change.tint = body.tint;
   }
 
+  if ("shape" in body) {
+    if (!isShape(body.shape)) throw invalid;
+    change.shape = body.shape;
+  }
+
   if ("thinkingLevel" in body) {
     if (typeof body.thinkingLevel !== "string") throw invalid;
     change.thinkingLevel = body.thinkingLevel;
   }
 
-  if ("provider" in body || "model" in body) {
-    if (
-      !(
-        "provider" in body &&
-        typeof body.provider === "string" &&
-        "model" in body &&
-        typeof body.model === "string"
-      )
-    ) {
-      throw invalid;
-    }
-    change.selection = {
-      provider: body.provider,
-      model: body.model,
-    };
-  }
+  const selection = modelSelection(body);
+  if (selection === null) throw invalid;
+  if (selection) change.selection = selection;
 
   return change;
 }

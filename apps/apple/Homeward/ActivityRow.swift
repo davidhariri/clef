@@ -35,7 +35,7 @@ struct ActivityRow: View {
                 }
             }
             .font(.footnote)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.quiet)
             .padding(.horizontal, 8)
         }
     }
@@ -105,13 +105,16 @@ struct ActivitySheet: View {
                                 if message.role == "usage" {
                                     Text(ActivityStats(message: message).summary)
                                         .font(.footnote)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(Color.quiet)
                                 } else if message.state == "error" {
-                                    Text("Failed").font(.footnote).foregroundStyle(.secondary)
+                                    Text("Failed").font(.footnote).foregroundStyle(Color.quiet)
                                 }
                             }
                         }
+                        .listRowBackground(Color.card)
                     }
+                    .scrollContentBackground(.hidden)
+                    .background(Color.surface)
                     .navigationTitle("Activity")
                     .toolbarTitleDisplayMode(.inline)
                 }
@@ -162,7 +165,7 @@ private struct ActivityInspection: View {
                         .padding()
                 } else {
                     Text(content == nil ? "No result recorded yet." : "No text returned.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.quiet)
                         .padding()
                 }
             }

@@ -11,7 +11,7 @@ struct ConnectionSettings: View {
     #endif
 
     var body: some View {
-        Form {
+        SettingsForm {
             if let services = server.connections {
                 if !services.isEmpty { list(services) }
                 addConnection(first: services.isEmpty)
@@ -72,7 +72,7 @@ struct ConnectionSettings: View {
 
     private func status(_ service: AgentConnection) -> some View {
         Text(service.summary)
-            .foregroundStyle(service.status == .signIn ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+            .foregroundStyle(service.status == .signIn ? AnyShapeStyle(Color.brand) : AnyShapeStyle(Color.quiet))
     }
 
     private func addConnection(first: Bool) -> some View {
@@ -126,11 +126,11 @@ private struct ConnectionLabel: View {
                 Text(verbatim: service.name)
                 Text(verbatim: service.origin)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.quiet)
             }
             .lineLimit(1)
         }
-        .alignmentGuide(.listRowSeparatorLeading) { _ in size + 12 }
+        .alignmentGuide(.listRowSeparatorLeading) { [size] _ in size + 12 }
     }
 }
 
@@ -150,7 +150,7 @@ private struct ConnectionDetails: View {
     var body: some View {
         let current = server.connections?.first { $0.id == service.id } ?? service
 
-        Form {
+        SettingsForm {
             Section {
                 LabeledContent("Name") {
                     TextField("Name", text: $name)
@@ -185,6 +185,7 @@ private struct ConnectionDetails: View {
 
             Section {
                 Button("Remove Connection", role: .destructive) { confirmRemove = true }
+                    .destructiveText()
             }
         }
         .disabled(action != nil)
@@ -264,7 +265,7 @@ private struct NewConnection: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            SettingsForm {
                 Section {
                     TextField("Name", text: $name)
                         .focused($focus, equals: .name)

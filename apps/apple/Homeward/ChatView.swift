@@ -4,18 +4,23 @@ struct ChatView: View {
     @Bindable var chat: ChatSession
     let openSettings: () -> Void
     let openConnections: () -> Void
-    let openAgentSettings: () -> Void
+    let openAgentSettings: ([AgentSettingsPage]) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .body) private var readingWidth = transcriptWidth
 
     var body: some View {
         layout
+            #if os(macOS)
+            .homewardText()
+            #endif
             .modifier(BubbleFlights())
+            .background(Color.surface)
             .navigationTitle(chat.agentName)
             .toolbarTitleDisplayMode(.inline)
             .toolbar { toolbar }
             #if os(macOS)
             .toolbar(removing: .title)
+            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
             .dropDestination(for: URL.self) { files, _ in
                 chat.draft.attachments.add(files.filter(\.isFileURL))
                 return true
@@ -34,7 +39,13 @@ struct ChatView: View {
 
     #if os(macOS)
     private var layout: some View {
-        transcript(bottom: chat.motion.height).overlay(alignment: .bottom) { composer }
+        transcript(bottom: chat.motion.height)
+            .overlay(alignment: .bottom) { composer }
+            .overlay(alignment: .top) {
+                Color.line
+                    .frame(height: 1)
+                    .background(Color.surface.ignoresSafeArea(edges: .top))
+            }
     }
 
     @ToolbarContentBuilder
@@ -46,28 +57,29 @@ struct ChatView: View {
             ToolbarItem(placement: .primaryAction) { workMenu(work) }
         }
         ToolbarItem(placement: .primaryAction) {
-            Button("Agent Settings", systemImage: "info.circle", action: openAgentSettings)
+            Button("Agent Settings", systemImage: "info.circle") { openAgentSettings([]) }
                 .disabled(chat.agent == nil || chat.server.unreachable)
         }
     }
 
     private var agentTitle: some View {
         HStack(spacing: 8) {
-            if let agent = chat.agent { AgentAvatar(agent: agent, size: 26) }
+            if let agent = chat.agent { AgentAvatar(agent: agent, size: 32) }
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(verbatim: chat.agentName).font(.headline).lineLimit(1)
                     if let agent = chat.agent {
-                        Text(verbatim: agent.id).font(.subheadline).foregroundStyle(.secondary).fixedSize()
+                        Text(verbatim: agent.id).font(.subheadline).foregroundStyle(Color.quiet).fixedSize()
                     }
                 }
                 if let label = chat.status {
-                    Text(label).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(label).font(.caption).foregroundStyle(Color.quiet).lineLimit(1)
                 }
             }
             activity
         }
         .padding(.leading, 12)
+        .homewardText()
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isHeader)
     }
@@ -105,10 +117,10 @@ struct ChatView: View {
     }
 
     private var agentButton: some View {
-        Button { openAgentSettings() } label: {
+        Button { openAgentSettings([]) } label: {
             VStack(spacing: 0) {
                 HStack(spacing: 6) {
-                    if let agent = chat.agent { AgentAvatar(agent: agent, size: 24) }
+                    if let agent = chat.agent { AgentAvatar(agent: agent, size: 32) }
                     HStack(alignment: .firstTextBaseline, spacing: 3) {
                         Text(verbatim: chat.agentName)
                             .font(.headline)
@@ -116,14 +128,14 @@ struct ChatView: View {
                         if let agent = chat.agent {
                             Text(verbatim: agent.id)
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.quiet)
                                 .fixedSize()
                         }
                     }
                     if chat.agent != nil {
                         Image(systemName: "chevron.down")
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.quiet)
                     }
                 }
 

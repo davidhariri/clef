@@ -55,7 +55,7 @@ final class ChatSession {
 
     var agent: Conversation? { server.agent(agentID) }
     var agentName: String { agent?.name ?? "Homeward" }
-    var tint: ChatTint { agent?.tint ?? .standard }
+    var tint: AgentColor { agent?.tint ?? .teal }
     var status: String? { server.unreachable ? "Can’t reach server" : activeWork?.label }
     var activeWork: BackgroundWork? { api == nil ? nil : backgroundWork }
 
@@ -206,7 +206,7 @@ final class ChatSession {
     }
 
     private func receive(_ snapshot: Snapshot, from client: ChatAPI) {
-        server.update(client.id, tint: snapshot.tint)
+        server.update(client.id, tint: snapshot.tint, shape: snapshot.shape)
         updateBackgroundWork(snapshot.backgroundStatus)
 
         let still = reduceMotion || api == nil && draft.pending.isEmpty

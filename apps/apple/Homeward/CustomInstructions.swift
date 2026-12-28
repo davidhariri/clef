@@ -11,7 +11,7 @@ struct CustomInstructions: View {
     @State private var saveError: String?
 
     var body: some View {
-        Form {
+        SettingsForm {
             Section {
                 if saved != nil {
                     TextEditor(text: $draft)
@@ -21,6 +21,7 @@ struct CustomInstructions: View {
                         .accessibilityLabel("Custom instructions for \(agentName)")
                         .privacySensitive()
                     Button("Clear", role: .destructive) { draft = "" }
+                        .destructiveText()
                         .disabled(draft.isEmpty)
                 } else if loadFailed {
                     Button("Retry loading custom instructions") { Task { await load() } }

@@ -37,11 +37,23 @@ import {
   routineEntry,
 } from "./snapshot.ts";
 
+export const agentShapes = [
+  "home",
+  "cloud",
+  "suitcase",
+  "mug",
+] as const;
+
+export type AgentShape = (typeof agentShapes)[number];
+
+export const defaultShape: AgentShape = "home";
+
 export type Chat = {
   id: number;
   key: string;
   cacheSessionId?: string;
   tint?: number | null;
+  shape?: AgentShape;
   title: string;
 };
 
@@ -81,6 +93,7 @@ export type ConversationSummary = {
   id: string;
   title: string;
   tint: number | null;
+  shape: AgentShape;
   activity: number;
   lastMessage: string;
   status: "idle" | "responding";
@@ -158,6 +171,7 @@ async function initializeCatalog(
 
 export type SettingsChange = {
   tint?: number | null;
+  shape?: AgentShape;
   selection?: ModelChoice;
   thinkingLevel?: string;
 };
@@ -255,6 +269,7 @@ export async function openCatalog(
       if (!chat) throw new HttpError(404, "not_found", "Conversation was not found");
 
       if (change.tint !== undefined) chat.tint = change.tint;
+      if (change.shape) chat.shape = change.shape;
       if (change.selection || change.thinkingLevel !== undefined) {
         await changeModel(tx, chat.id as ConversationId, change, options.filter(approved));
       }
@@ -283,6 +298,7 @@ export async function openCatalog(
       ...selection,
       imageModel: imageFor(selection),
       tint: chat.tint ?? null,
+      shape: chat.shape ?? defaultShape,
       models: options,
     };
   }
@@ -470,6 +486,7 @@ export async function openCatalog(
       id: String(chat.id),
       title: chat.title,
       tint: chat.tint ?? null,
+      shape: chat.shape ?? defaultShape,
       activity: latest.items[0]?.id ?? conversation.id,
       lastMessage: last ? (sent ? sentText(sent) : messageText(last)).slice(0, 180) : "",
       status: live?.run && !isQuietTurn(messages) ? "responding" : "idle",

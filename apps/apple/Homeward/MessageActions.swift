@@ -53,7 +53,7 @@ struct MessageActions: ViewModifier {
         content
             .overlay {
                 if highlighted {
-                    shape.strokeBorder(Color.accentColor, lineWidth: 3)
+                    shape.strokeBorder(Color.brand, lineWidth: 3)
                         .padding(-4)
                         .allowsHitTesting(false)
                 }

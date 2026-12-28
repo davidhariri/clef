@@ -18,7 +18,7 @@ struct LinkRow: View {
                 }
                 Text(links.count)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.quiet)
             }
             .padding(.top, 6)
             .padding(.bottom, bubblePadding.bottom)
@@ -48,7 +48,7 @@ struct LinkSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            SettingsForm {
                 ForEach(links.pages) { page in
                     Button { openURL(page.url) } label: { row(page) }
                         .buttonStyle(.plain)
@@ -79,7 +79,7 @@ struct LinkSheet: View {
                     .lineLimit(2)
                 Text(verbatim: page.address)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.quiet)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }

@@ -24,7 +24,7 @@ import {
   manageConnectionsName,
 } from "../connections/index.ts";
 import { type Attachment, fileList } from "./attachments.ts";
-import type { Chat } from "./catalog.ts";
+import { type AgentShape, type Chat, defaultShape } from "./catalog.ts";
 import { mentionedAgents } from "./mentions.ts";
 import type { HelperProgress, MessageState } from "./message-state.ts";
 import { modelTiming } from "./model-timing.ts";
@@ -46,6 +46,7 @@ const retiredSecretName = "request_secret";
 
 export const routineEntry = defineEntry<{
   name: string;
+  id?: string;
 }>("clef.routine");
 
 export type AgentReference = {
@@ -113,6 +114,7 @@ export type ConversationMessage = {
     })
   | {
       role: "routine";
+      routineId?: string;
     }
   | {
       role: "fromAgent" | "toAgent";
@@ -156,6 +158,7 @@ export type ConversationSnapshot = {
   waiting?: AgentReference[];
   title: string;
   tint: number | null;
+  shape: AgentShape;
   status: "idle" | "responding";
 };
 
@@ -203,6 +206,7 @@ export function createSnapshot(
     id: String(view.conversation.id),
     title: chat.title,
     tint: chat.tint ?? null,
+    shape: chat.shape ?? defaultShape,
     messages,
     ...(details.helpers && {
       helpers: details.helpers,
@@ -320,6 +324,9 @@ function appendInput(
       role: "routine",
       state: "complete",
       text: entry.data.name,
+      ...(entry.data.id && {
+        routineId: entry.data.id,
+      }),
     });
   else if (incoming)
     rows.push({

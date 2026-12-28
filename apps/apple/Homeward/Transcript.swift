@@ -3,7 +3,7 @@ import SwiftUI
 struct Transcript: View {
     let chat: ChatSession
     let bottom: CGFloat
-    let openAgentSettings: () -> Void
+    let openAgentSettings: ([AgentSettingsPage]) -> Void
     let openConnections: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .body) private var readingWidth = transcriptWidth
@@ -88,10 +88,12 @@ struct Transcript: View {
                     chatRow(message, showReceipt: message.displayID == receipt?.displayID)
                         .transition(message.id == chat.openingReply ? .replyExpansion(toEdge: message.rich?.links.isEmpty == false) : .identity)
                 } else if message.isRoutine {
-                    RoutineLabel(name: message.text)
+                    RoutineLabel(name: message.text) {
+                        openAgentSettings(AgentSettingsPage.path(to: message.routineId))
+                    }
                 } else if message.isSetting {
                     SettingChange(message: message) {
-                        message.isConnectionChange ? openConnections() : openAgentSettings()
+                        message.isConnectionChange ? openConnections() : openAgentSettings([])
                     }
                     .task {
                         if message.isConnectionChange, chat.api != nil { await chat.server.refreshConnections() }
@@ -153,7 +155,7 @@ struct Transcript: View {
                 Text("Sent to \(currentName(agent).text(number: .caption2))")
                     .accessibilityLabel("Sent to \(currentName(agent).label)")
                     .font(.caption2.weight(.medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.quiet)
                     .padding(.leading, bubblePadding.leading)
             }
 
@@ -161,7 +163,7 @@ struct Transcript: View {
                 let queued = chat.draft.pending.contains { $0.message.displayID == message.displayID && $0.delivery == .queued }
                 Text(message.delivery == "seen" ? "Seen" : "Delivered")
                     .font(.caption2.weight(.medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.quiet)
                     .padding(.trailing, 5)
                     .opacity(queued ? 0 : 1)
                     .accessibilityHidden(queued)
@@ -200,7 +202,7 @@ private struct TranscriptLift: ViewModifier {
                         Image(systemName: "arrow.down")
                             .font(.system(size: 15, weight: .semibold))
                             .frame(width: 34, height: 34)
-                            .modifier(GlassCircle(tint: nil, interactive: true))
+                            .modifier(GlassCircle())
                             .frame(width: targetSize, height: targetSize)
                             .contentShape(Circle())
                     }

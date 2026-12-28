@@ -13,7 +13,7 @@ struct NewRoutine: View {
     @State private var failure: String?
 
     var body: some View {
-        Form {
+        SettingsForm {
             Section {
                 TextField("Name (optional)", text: $name)
                     .privacySensitive()
@@ -26,6 +26,7 @@ struct NewRoutine: View {
                         Text(Routine.frequency(value)).tag(value)
                     }
                 }
+                .tint(Color.quiet)
                 if minutes == 0 {
                     DatePicker("Time", selection: $time, displayedComponents: .hourAndMinute)
                     LabeledContent("Time zone", value: TimeZone.current.identifier)
@@ -49,7 +50,7 @@ struct NewRoutine: View {
                 Text("Runs first, to avoid using the model for no reason. Exit 0 to run the routine or 1 to skip it. The agent sees anything the script prints. Limits: 10 seconds and 16 KB. Don’t include secrets.")
             }
             if tooLong {
-                Text("Keep the name to 60 characters, and the instructions and script to 4,096 each.").foregroundStyle(.secondary)
+                Text("Keep the name to 60 characters, and the instructions and script to 4,096 each.").foregroundStyle(Color.quiet)
             }
         }
         .disabled(saving)

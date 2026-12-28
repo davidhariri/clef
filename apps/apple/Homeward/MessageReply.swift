@@ -3,7 +3,7 @@ import SwiftUI
 struct ReplyFocus: View {
     let message: Snapshot.Message
     let agentName: String
-    let tint: ChatTint
+    let tint: AgentColor
     let draft: MessageDraft
     let api: ChatAPI?
     let cancel: () -> Void
@@ -12,7 +12,7 @@ struct ReplyFocus: View {
         VStack(spacing: 4) {
             Text(message.role == "user" ? "Replying to yourself" : "Replying to \(agentName)")
                 .font(.subheadline.weight(.medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.quiet)
                 .lineLimit(1)
                 .padding(.horizontal, 48)
                 .frame(maxWidth: .infinity, minHeight: targetSize)
@@ -21,7 +21,7 @@ struct ReplyFocus: View {
                         Image(systemName: "xmark.circle.fill")
                             .symbolRenderingMode(.hierarchical)
                             .font(.title2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.quiet)
                             .frame(width: targetSize, height: targetSize)
                             .contentShape(Circle())
                     }
@@ -58,7 +58,7 @@ struct QuotedMessage: View {
                     .lineLimit(1)
                 Text(verbatim: snippet)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.quiet)
                     .lineLimit(2)
             }
             .multilineTextAlignment(.leading)
@@ -67,7 +67,7 @@ struct QuotedMessage: View {
             .frame(minWidth: targetSize, minHeight: targetSize)
             .background(.quaternary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(alignment: .leading) {
-                Capsule().fill(Color.accentColor).frame(width: 3).padding(.vertical, 9)
+                Capsule().fill(Color.brand).frame(width: 3).padding(.vertical, 9)
             }
         }
         .buttonStyle(.plain)

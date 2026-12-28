@@ -216,6 +216,7 @@ export function routineTask(
           kind: routineEntry.kind,
           data: {
             name: routineName(item),
+            id: item.id,
           },
         },
         requestId: `clef:routine\n${run}`,

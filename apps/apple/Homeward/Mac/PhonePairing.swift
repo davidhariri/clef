@@ -55,14 +55,14 @@ struct PhonePairing: View {
         case .ready:
             Text("Homeward uses Tailscale to give this Mac a private address. Only devices on your Tailscale network can reach it, and they also need your code.")
                 .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.quiet)
         case .sharing(let approval):
             if approval == nil {
                 ProgressView("Getting a private address…")
             } else {
                 Text("Tailscale needs your approval to give this Mac a secure address. Approve it in your browser, then come back.")
                     .multilineTextAlignment(.center)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.quiet)
             }
         case .code(let address):
             HStack(spacing: 28) {
@@ -72,7 +72,7 @@ struct PhonePairing: View {
                         "On your iPhone or iPad, install Tailscale and sign in with the same account.",
                         "Open Homeward and tap Scan QR Code."
                     ])
-                    Text("Anyone who scans this code can use your agents.").font(.callout).foregroundStyle(.secondary)
+                    Text("Anyone who scans this code can use your agents.").font(.callout).foregroundStyle(Color.quiet)
                 }
             }
         }
@@ -83,11 +83,11 @@ struct PhonePairing: View {
             if case .code = step {
                 Button("Stop Sharing") { stopping = true }.disabled(stopping)
                 Spacer()
-                Button("Done") { dismiss() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                Button("Done") { dismiss() }.prominentButton().keyboardShortcut(.defaultAction)
             } else {
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Spacer()
-                forward.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                forward.prominentButton().keyboardShortcut(.defaultAction)
             }
         }
     }

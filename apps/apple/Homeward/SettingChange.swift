@@ -11,7 +11,7 @@ struct SettingChange: View {
                 summary.lineLimit(2)
             }
             .font(.footnote)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.quiet)
             .frame(minHeight: targetSize)
             .contentShape(Rectangle())
         }
@@ -59,8 +59,8 @@ struct SettingChange: View {
 
     private var color: Color {
         guard let value = Int(message.text.dropFirst(), radix: 16), message.text.hasPrefix("#") else {
-            return ChatTint.standard.color
+            return AgentColor.teal.bubble
         }
-        return ChatTint(rawValue: value).color
+        return AgentColor(closestTo: value).bubble
     }
 }

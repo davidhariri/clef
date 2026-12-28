@@ -1,10 +1,8 @@
 import SwiftUI
 
 #if os(macOS)
-typealias PlatformColor = NSColor
 typealias PlatformFont = NSFont
 #else
-typealias PlatformColor = UIColor
 typealias PlatformFont = UIFont
 #endif
 
@@ -19,10 +17,10 @@ extension NSTextStorage {
 
         addAttributes(hidden, range: NSRange(location: mention.offset, length: 1))
         addAttributes(hidden, range: sign)
-        addAttributes([.font: PlatformFont.systemFont(ofSize: size, weight: .semibold), .foregroundColor: color], range: name)
-        addAttribute(.font, value: PlatformFont.systemFont(ofSize: size * 0.3), range: NSRange(location: name.upperBound, length: 1))
+        addAttributes([.font: PlatformFont.rounded(ofSize: size, weight: .semibold), .foregroundColor: color], range: name)
+        addAttribute(.font, value: PlatformFont.rounded(ofSize: size * 0.3), range: NSRange(location: name.upperBound, length: 1))
         addAttributes(
-            [.font: PlatformFont.systemFont(ofSize: size * 0.72, weight: .medium), .foregroundColor: color.withAlphaComponent(0.8)],
+            [.font: PlatformFont.rounded(ofSize: size * 0.72, weight: .medium), .foregroundColor: color.withAlphaComponent(0.8)],
             range: number
         )
     }

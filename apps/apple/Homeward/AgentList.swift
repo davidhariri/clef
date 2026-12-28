@@ -7,6 +7,7 @@ final class AgentEditor {
     var deleting: Conversation?
     var configuring: Conversation?
     private(set) var renaming: Conversation?
+    private(set) var settingsPath: [AgentSettingsPage] = []
 
     var title: String? {
         let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -26,6 +27,11 @@ final class AgentEditor {
         renaming = agent
         naming = true
     }
+
+    func configure(_ agent: Conversation?, path: [AgentSettingsPage] = []) {
+        settingsPath = path
+        configuring = agent
+    }
 }
 
 struct AgentList: View {
@@ -34,6 +40,7 @@ struct AgentList: View {
     @Binding var selection: String?
     let open: String?
     let lastMessageID: String?
+    let compact: Bool
     let created: (Conversation) -> Void
     @Environment(\.scenePhase) private var phase
     @State private var error: String?
@@ -43,6 +50,8 @@ struct AgentList: View {
             row(agent)
         }
         .listStyle(.sidebar)
+        .scrollContentBackground(.hidden)
+        .background(compact ? Color.surface : Color.sidebar)
         .disabled(server.saving)
         .overlay {
             if server.agents.isEmpty && server.loading { ProgressView("Loading agents") }
@@ -57,6 +66,7 @@ struct AgentList: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("New Agent", systemImage: newAgentIcon, action: editor.create)
+                    .symbolRenderingMode(.monochrome)
                     .disabled(server.saving || server.agents.isEmpty || server.readOnly)
             }
         }
@@ -118,9 +128,9 @@ struct AgentList: View {
 
     private var avatarSize: CGFloat {
         #if os(macOS)
-        34
-        #else
         42
+        #else
+        58
         #endif
     }
 
@@ -148,7 +158,29 @@ struct AgentList: View {
         #endif
     }
 
+    @ViewBuilder
     private func row(_ agent: Conversation) -> some View {
+        Group {
+            if compact {
+                Button { selection = agent.id } label: { summary(agent) }
+                    .buttonStyle(RowPress())
+                    .listRowInsets(EdgeInsets())
+            } else {
+                summary(agent)
+            }
+        }
+        .modifier(RowBackground(selected: selection == agent.id, compact: compact))
+        .contextMenu {
+            renameButton(agent)
+            deleteButton(agent)
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            deleteButton(agent).tint(.red)
+            renameButton(agent).tint(Color.brand)
+        }
+    }
+
+    private func summary(_ agent: Conversation) -> some View {
         let unread = agent.unread ?? 0
 
         return HStack(spacing: 12) {
@@ -162,7 +194,7 @@ struct AgentList: View {
                         Text(verbatim: String(AttributedString.reply(preview).characters)).lineLimit(previewLines)
                     }
                 }
-                .foregroundStyle(unread > 0 ? .primary : .secondary)
+                .foregroundStyle(unread > 0 ? Color.ink : Color.quiet)
             }
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             Spacer(minLength: 0)
@@ -170,15 +202,10 @@ struct AgentList: View {
         }
         .frame(minHeight: targetSize)
         .padding(.vertical, rowPadding)
+        #if os(macOS)
+        .homewardText()
+        #endif
         .accessibilityElement(children: .combine)
-        .contextMenu {
-            renameButton(agent)
-            deleteButton(agent)
-        }
-        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            deleteButton(agent).tint(.red)
-            renameButton(agent).tint(.blue)
-        }
     }
 
     private func renameButton(_ agent: Conversation) -> some View {
@@ -218,6 +245,55 @@ struct AgentList: View {
     }
 }
 
+private struct RowPress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .padding(.vertical, 11)
+            .contentShape(Rectangle())
+            .background {
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .fill(configuration.isPressed ? Color.selectedRow : .clear)
+                    .padding(.horizontal, -8)
+            }
+    }
+}
+
+private struct RowBackground: ViewModifier {
+    let selected: Bool
+    let compact: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .listRowSeparator(compact ? .hidden : .automatic)
+            #if os(macOS)
+            .background { HiddenSystemSelection() }
+            .listRowBackground(shape(radius: 12).padding(.horizontal, 10))
+            #else
+            .listRowBackground(shape(radius: 24))
+            #endif
+    }
+
+    private func shape(radius: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: radius, style: .continuous)
+            .fill(selected && !compact ? Color.selectedRow : .clear)
+    }
+}
+
+#if os(macOS)
+private struct HiddenSystemSelection: NSViewRepresentable {
+    func makeNSView(context: Context) -> Finder { Finder() }
+    func updateNSView(_ view: Finder, context: Context) {}
+
+    final class Finder: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            let ancestors = sequence(first: self as NSView, next: \.superview)
+            ancestors.lazy.compactMap { $0 as? NSTableView }.first?.selectionHighlightStyle = .none
+        }
+    }
+}
+#endif
+
 private struct UnreadCount: View {
     let count: Int
 
@@ -225,10 +301,10 @@ private struct UnreadCount: View {
         Text(verbatim: count > 99 ? "99+" : "\(count)")
             .font(.caption.weight(.semibold))
             .monospacedDigit()
-            .foregroundStyle(.white)
+            .foregroundStyle(Color.badgeText)
             .padding(.horizontal, 6)
             .frame(minWidth: 20, minHeight: 20)
-            .background(.blue, in: Capsule())
+            .background(Color.badge, in: Capsule())
             .fixedSize()
             .accessibilityLabel("\(count) unread")
     }

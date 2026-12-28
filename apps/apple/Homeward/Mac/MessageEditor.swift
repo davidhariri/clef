@@ -16,7 +16,7 @@ struct MessageField: NSViewRepresentable {
         editor.delegate = editor
         editor.textStorage?.delegate = editor
         editor.font = editor.bodyFont
-        editor.textColor = .textColor
+        editor.textColor = .ink
         editor.isRichText = false
         editor.importsGraphics = false
         editor.allowsUndo = true
@@ -61,7 +61,7 @@ struct MessageField: NSViewRepresentable {
         private var syncing = false
         private var styled = false
 
-        var bodyFont: NSFont { .preferredFont(forTextStyle: .body) }
+        var bodyFont: NSFont { NSFont.preferredFont(forTextStyle: .body).rounded }
 
         func height(for width: CGFloat) -> CGFloat {
             let line = ceil(bodyFont.ascender - bodyFont.descender + bodyFont.leading)
@@ -96,17 +96,14 @@ struct MessageField: NSViewRepresentable {
 
             styled = !mentions.isEmpty
             textStorage.beginEditing()
-            textStorage.setAttributes([.font: bodyFont, .foregroundColor: NSColor.textColor],
+            textStorage.setAttributes([.font: bodyFont, .foregroundColor: NSColor.ink],
                                       range: NSRange(location: 0, length: textStorage.length))
             for mention in mentions where mention.range.upperBound <= textStorage.length {
-                let tint = field.agents.first { $0.id == mention.id }?.tint ?? .standard
-                let color = NSColor(name: nil) {
-                    NSColor(tint.readable(dark: $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua))
-                }
-                textStorage.style(mention, size: bodyFont.pointSize, color: color)
+                let tint = field.agents.first { $0.id == mention.id }?.tint ?? .teal
+                textStorage.style(mention, size: bodyFont.pointSize, color: tint.name)
             }
             textStorage.endEditing()
-            typingAttributes = [.font: bodyFont, .foregroundColor: NSColor.textColor]
+            typingAttributes = [.font: bodyFont, .foregroundColor: NSColor.ink]
         }
 
         override func viewDidMoveToWindow() {
@@ -183,7 +180,7 @@ struct MessageField: NSViewRepresentable {
                 setSelectedRange(snapped)
                 return
             }
-            if !mentions.isEmpty { typingAttributes = [.font: bodyFont, .foregroundColor: NSColor.textColor] }
+            if !mentions.isEmpty { typingAttributes = [.font: bodyFont, .foregroundColor: NSColor.ink] }
 
             withAnimation(field.movement) { field.draft.move(to: selectedRange(), composing: hasMarkedText()) }
         }

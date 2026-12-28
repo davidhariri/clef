@@ -1,10 +1,22 @@
 import SwiftUI
 
+enum AgentSettingsPage: Hashable {
+    case instructions, routines, newRoutine
+    case routine(UUID)
+
+    static func path(to routine: UUID?) -> [AgentSettingsPage] {
+        guard let routine else { return [.routines] }
+        return [.routines, .routine(routine)]
+    }
+}
+
 struct AgentSettingsView: View {
     let api: ChatAPI
     let agentName: String
-    let onSave: (ChatTint?) -> Void
+    let lookChanged: (AgentSettings) -> Void
+    let finished: () -> Void
     @Environment(\.dismiss) private var dismiss
+    @State private var path: [AgentSettingsPage]
     @State private var saved: AgentSettings?
     @State private var draft: AgentSettings?
     @State private var saving = false
@@ -12,27 +24,28 @@ struct AgentSettingsView: View {
     @State private var saveError: String?
     @State private var confirmSharing = false
     @State private var showingImageGenerator = false
+    @State private var pickingLook = false
+
+    init(api: ChatAPI, agentName: String, path: [AgentSettingsPage] = [],
+         lookChanged: @escaping (AgentSettings) -> Void, finished: @escaping () -> Void) {
+        self.api = api
+        self.agentName = agentName
+        self.lookChanged = lookChanged
+        self.finished = finished
+        _path = State(initialValue: path)
+    }
 
     var body: some View {
-        NavigationStack {
-            Form {
+        NavigationStack(path: $path) {
+            SettingsForm {
                 Section {
-                    NavigationLink("Custom instructions") {
-                        CustomInstructions(api: api, agentName: agentName)
-                    }
-                    NavigationLink("Routines") {
-                        Routines(api: api, agentName: agentName)
-                    }
-                    if let draft = Binding($draft) {
-                        ColorPicker("Tint color", selection: color(draft), supportsOpacity: false)
-                        if draft.wrappedValue.tint != nil {
-                            Button("Use default color") { draft.wrappedValue.tint = nil }
-                        }
-                    }
+                    NavigationLink("Custom instructions", value: AgentSettingsPage.instructions)
+                    NavigationLink("Routines", value: AgentSettingsPage.routines)
+                    if let saved { lookButton(saved) }
                 }
 
                 if let saved, let draft = Binding($draft) {
-                    modelChoices(draft, saved: saved)
+                    modelChoices(draft, saved: saved).tint(Color.quiet)
                     if let model = saved.imageModel, saved.provider == .openai,
                        saved.selection == draft.wrappedValue.selection {
                         Section {
@@ -51,6 +64,7 @@ struct AgentSettingsView: View {
             .disabled(saving)
             .navigationTitle(agentName)
             .toolbarTitleDisplayMode(.inline)
+            .navigationDestination(for: AgentSettingsPage.self) { destination($0) }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }.disabled(saving)
@@ -83,13 +97,38 @@ struct AgentSettingsView: View {
         .interactiveDismissDisabled(saving || draft != saved)
     }
 
-    private func color(_ draft: Binding<AgentSettings>) -> Binding<Color> {
-        Binding {
-            (draft.wrappedValue.tint ?? .standard).color
-        } set: { color in
-            var tint = draft.wrappedValue.tint ?? .standard
-            tint.color = color
-            draft.wrappedValue.tint = tint
+    @ViewBuilder
+    private func destination(_ page: AgentSettingsPage) -> some View {
+        switch page {
+        case .instructions: CustomInstructions(api: api, agentName: agentName)
+        case .routines: Routines(api: api, agentName: agentName)
+        case .newRoutine: NewRoutine(api: api)
+        case .routine(let id): RoutineDetails(api: api, id: id)
+        }
+    }
+
+    private func lookButton(_ saved: AgentSettings) -> some View {
+        Button { pickingLook = true } label: {
+            HStack {
+                Text("Look").foregroundStyle(Color.ink)
+                Spacer()
+                AgentIcon(look: saved.look, size: 36)
+                Image(systemName: "chevron.forward")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Color.quiet)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Look")
+        .accessibilityValue("\(saved.look.color.label) \(saved.look.shape.label)")
+        .sheet(isPresented: $pickingLook) {
+            LookPicker(look: saved.look, choosesShape: saved.shape != nil) { look in
+                let settings = try await api.settings(change: saved.change(to: look))
+                self.saved?.copyLook(from: settings)
+                draft?.copyLook(from: settings)
+                lookChanged(settings)
+            }
         }
     }
 
@@ -107,11 +146,11 @@ struct AgentSettingsView: View {
         return Section {
             if !saved.models.contains(draft.wrappedValue.selection) {
                 Text("This model is no longer available. Choose another to continue.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.quiet)
             }
             if selection.wrappedValue.supportsTools == false {
                 Text("This model doesn’t support tools. Choose another model to chat.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.quiet)
             }
             Picker("Provider", selection: Binding {
                 provider
@@ -195,7 +234,8 @@ struct AgentSettingsView: View {
             let settings = try await api.settings(change: draft.changes(from: saved))
             guard !Task.isCancelled else { return }
 
-            onSave(settings.tint)
+            lookChanged(settings)
+            finished()
         } catch {
             saveError = (error as? ChatError ?? .unavailable).localizedDescription
         }

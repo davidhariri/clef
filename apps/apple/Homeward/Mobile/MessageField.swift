@@ -15,7 +15,7 @@ struct MessageField: UIViewRepresentable {
         view.delegate = view
         view.textStorage.delegate = view
         view.backgroundColor = .clear
-        view.font = .preferredFont(forTextStyle: .body)
+        view.font = view.bodyFont
         view.adjustsFontForContentSizeCategory = true
         view.textContainerInset = .zero
         view.textContainer.lineFragmentPadding = 0
@@ -64,7 +64,7 @@ struct MessageField: UIViewRepresentable {
             if replaced, selectedRange != selection { selectedRange = selection }
         }
 
-        var bodyFont: UIFont { .preferredFont(forTextStyle: .body, compatibleWith: traitCollection) }
+        var bodyFont: UIFont { UIFont.preferredFont(forTextStyle: .body, compatibleWith: traitCollection).rounded }
 
         func styleMentions() {
             guard markedTextRange == nil, let field else { return }
@@ -74,15 +74,14 @@ struct MessageField: UIViewRepresentable {
 
             styled = !mentions.isEmpty
             font = bodyFont
-            textColor = .label
+            textColor = .ink
             textStorage.beginEditing()
             for mention in mentions where mention.range.upperBound <= textStorage.length {
-                let tint = field.agents.first { $0.id == mention.id }?.tint ?? .standard
-                let color = UIColor { UIColor(tint.readable(dark: $0.userInterfaceStyle == .dark)) }
-                textStorage.style(mention, size: bodyFont.pointSize, color: color)
+                let tint = field.agents.first { $0.id == mention.id }?.tint ?? .teal
+                textStorage.style(mention, size: bodyFont.pointSize, color: tint.name)
             }
             textStorage.endEditing()
-            typingAttributes = [.font: bodyFont, .foregroundColor: UIColor.label]
+            typingAttributes = [.font: bodyFont, .foregroundColor: UIColor.ink]
         }
 
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
@@ -175,7 +174,7 @@ struct MessageField: UIViewRepresentable {
                 selectedRange = snapped
                 return
             }
-            if !mentions.isEmpty { typingAttributes = [.font: bodyFont, .foregroundColor: UIColor.label] }
+            if !mentions.isEmpty { typingAttributes = [.font: bodyFont, .foregroundColor: UIColor.ink] }
 
             withAnimation(field.movement) {
                 field.draft.move(to: selectedRange, composing: markedTextRange != nil)

@@ -16,7 +16,7 @@ struct SecretSettings: View {
         let groups = Dictionary(grouping: secrets ?? [], by: \.collection)
         let collections = groups.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
 
-        Form {
+        SettingsForm {
             if secrets != nil {
                 addSecret
                 ForEach(collections, id: \.self) { collection in
@@ -36,10 +36,10 @@ struct SecretSettings: View {
                                 HStack {
                                     Text(verbatim: secret.name).privacySensitive()
                                     Spacer()
-                                    Image(systemName: "pencil").foregroundStyle(.secondary).accessibilityHidden(true)
+                                    Image(systemName: "pencil").foregroundStyle(Color.quiet).accessibilityHidden(true)
                                 }
                             }
-                            .tint(.primary)
+                            .tint(Color.ink)
                             .accessibilityHint("Replace the value or delete this secret")
                             #endif
                         }

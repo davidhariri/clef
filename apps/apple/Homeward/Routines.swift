@@ -132,24 +132,20 @@ struct Routines: View {
     @State private var failed = false
 
     var body: some View {
-        Form {
+        SettingsForm {
             if let items {
                 Section {
                     ForEach(items) { item in
-                        NavigationLink {
-                            RoutineDetails(api: api, id: item.id)
-                        } label: {
+                        NavigationLink(value: AgentSettingsPage.routine(item.id)) {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(verbatim: item.title).lineLimit(2).privacySensitive()
-                                Text(summary(item)).font(.subheadline).foregroundStyle(.secondary)
+                                Text(summary(item)).font(.subheadline).foregroundStyle(Color.quiet)
                             }
                             .accessibilityElement(children: .combine)
                         }
                     }
-                    NavigationLink {
-                        NewRoutine(api: api)
-                    } label: {
-                        Label("New Routine", systemImage: "plus").foregroundStyle(.tint)
+                    NavigationLink(value: AgentSettingsPage.newRoutine) {
+                        Label("New Routine", systemImage: "plus").foregroundStyle(Color.brand)
                     }
                     .disabled(items.count >= 16)
                 } footer: {
@@ -192,19 +188,25 @@ struct Routines: View {
 
 struct RoutineLabel: View {
     let name: String
+    let open: () -> Void
 
     var body: some View {
-        Label {
-            Text(verbatim: name).lineLimit(2).privacySensitive()
-        } icon: {
-            Image(systemName: "calendar.badge.clock")
+        Button(action: open) {
+            Label {
+                Text(verbatim: name).lineLimit(2).privacySensitive()
+            } icon: {
+                Image(systemName: "calendar.badge.clock")
+            }
+            .font(.footnote)
+            .foregroundStyle(Color.quiet)
+            .frame(minHeight: targetSize)
+            .contentShape(Rectangle())
         }
-        .font(.footnote)
-        .foregroundStyle(.secondary)
+        .buttonStyle(.plain)
+        .padding(.vertical, -6)
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 6)
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel("Routine: \(name)")
+        .accessibilityHint("Opens the routine")
     }
 }
 
@@ -252,7 +254,7 @@ struct RoutineDetails: View {
     @State private var failure: String?
 
     var body: some View {
-        Form {
+        SettingsForm {
             if let routine {
                 details(routine)
             } else if let loadError {
@@ -315,6 +317,7 @@ struct RoutineDetails: View {
             }
             history(routine)
             Button("Delete Routine", role: .destructive) { confirmDelete = true }
+                .destructiveText()
         }
         .alert("Run this script on your server?", isPresented: Binding(get: { reviewed != nil }, set: { if !$0 { reviewed = nil } }), presenting: reviewed) { routine in
             Button("Cancel", role: .cancel) {}
@@ -344,7 +347,7 @@ struct RoutineDetails: View {
     private func run(_ date: Date, _ outcome: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(outcome)
-            Text(date.formatted(date: .abbreviated, time: .shortened)).font(.footnote).foregroundStyle(.secondary)
+            Text(date.formatted(date: .abbreviated, time: .shortened)).font(.footnote).foregroundStyle(Color.quiet)
         }
         .accessibilityElement(children: .combine)
     }

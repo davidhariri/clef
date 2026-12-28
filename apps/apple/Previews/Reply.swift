@@ -4,7 +4,8 @@ import Foundation
 struct Reply: Decodable {
     let title: String
     let body: String
-    let tint: ChatTint?
+    let tint: AgentColor?
+    let shape: AgentShape?
     let badge: Int?
 
     static func open(_ data: Data, conversation: String, key: SymmetricKey) throws -> Reply {

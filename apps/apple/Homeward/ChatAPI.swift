@@ -3,13 +3,15 @@ import SwiftUI
 struct Conversation: Decodable, Equatable, Identifiable, Sendable {
     let id: String
     var title: String?
-    var tint: ChatTint?
+    var tint: AgentColor?
+    var shape: AgentShape?
     let status: String
     let lastMessage: String?
     let activity: Double?
     var unread: Int? = nil
 
     var name: String { title ?? "Agent" }
+    var look: AgentLook { AgentLook(shape: shape ?? .home, color: tint ?? .teal) }
     var validID: Bool { !id.isEmpty && id.allSatisfy { $0.isASCII && $0.isNumber } }
 }
 
@@ -86,7 +88,8 @@ struct Snapshot: Decodable, Equatable, Sendable {
 
     let id: String
     let title: String?
-    let tint: ChatTint?
+    let tint: AgentColor?
+    let shape: AgentShape?
     var messages: [Message]
     let canGreet: Bool?
     let status: String
@@ -132,7 +135,8 @@ struct AgentSettings: Decodable, Equatable, Sendable {
         var supportsTools: Bool? = nil
     }
 
-    var tint: ChatTint?
+    private(set) var tint: AgentColor?
+    private(set) var shape: AgentShape?
     var provider: Provider
     var model: String
     var thinkingLevel: String?
@@ -152,9 +156,22 @@ struct AgentSettings: Decodable, Equatable, Sendable {
         thinkingLevel = next == saved.selection ? saved.thinkingLevel : nil
     }
 
+    var look: AgentLook { AgentLook(shape: shape ?? .home, color: tint ?? .teal) }
+
+    mutating func copyLook(from settings: AgentSettings) {
+        tint = settings.tint
+        shape = settings.shape
+    }
+
+    func change(to look: AgentLook) throws -> Data {
+        var fields: [String: Any] = ["tint": look.color.rawValue]
+        if shape != nil { fields["shape"] = look.shape.rawValue }
+
+        return try JSONSerialization.data(withJSONObject: fields)
+    }
+
     func changes(from saved: AgentSettings) throws -> Data {
         var fields: [String: Any] = [:]
-        if tint != saved.tint { fields["tint"] = tint?.rawValue as Any? ?? NSNull() }
         if selection != saved.selection {
             fields["provider"] = provider.rawValue
             fields["model"] = model

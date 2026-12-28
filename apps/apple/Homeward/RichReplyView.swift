@@ -71,7 +71,7 @@ private struct ChoiceButtonStyle: ButtonStyle {
         configuration.label
             .opacity(enabled ? 1 : 0.5)
             .background(
-                Color(.tertiarySystemFill).opacity(configuration.isPressed ? 1 : 0),
+                Color.incomingBubble.opacity(configuration.isPressed ? 1 : 0),
                 in: RoundedRectangle(cornerRadius: 14, style: .continuous)
             )
     }
@@ -131,7 +131,7 @@ private struct ReplyLinks: View {
                     .font(.subheadline.weight(.semibold))
                 Text(verbatim: link.description)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.quiet)
                 Spacer(minLength: 8)
                 HStack {
                     Text(verbatim: link.host.replacingOccurrences(of: ".", with: ".\u{200B}"))
@@ -141,7 +141,7 @@ private struct ReplyLinks: View {
                         .accessibilityHidden(true)
                 }
                 .font(.caption.weight(.medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.quiet)
             }
             .multilineTextAlignment(.leading)
             .padding(14)
@@ -159,7 +159,7 @@ private struct ReplyPictureFrame: ViewModifier {
     let shape: CGFloat
 
     func body(content: Content) -> some View {
-        Color(.tertiarySystemFill)
+        Color.incomingBubble
             .aspectRatio(shape, contentMode: .fit)
             .frame(maxWidth: .infinity)
             .fixedSize(horizontal: false, vertical: true)
@@ -231,7 +231,7 @@ private struct ReplyPicture: View {
                 .resizable()
                 .scaledToFill()
         } else if failed {
-            Image(systemName: "photo").font(.title2).foregroundStyle(.secondary)
+            Image(systemName: "photo").font(.title2).foregroundStyle(Color.quiet)
         } else {
             PictureShimmer(active: visible && api != nil)
         }

@@ -9,7 +9,7 @@ struct ConnectionView: View {
     @State private var error: String?
 
     var body: some View {
-        Form {
+        SettingsForm {
             #if os(iOS)
             ScanCode(read: readCode)
             #endif

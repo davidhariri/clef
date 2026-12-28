@@ -74,6 +74,7 @@ test("HOMEWARD_MODELS adds only distinct file or environment choices after HOMEW
     ...local,
     thinkingLevel: "off",
     tint: null,
+    shape: "home",
     models: [
       local,
       {

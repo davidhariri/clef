@@ -357,6 +357,7 @@ test("new chats wait for input and pending replies prevent deletion", async () =
       id: chat.id,
       title: chat === root ? "Chief" : "Research",
       tint: null,
+      shape: "home",
       activity: Number(chat.id),
       lastMessage: "",
       status: "idle",
@@ -367,6 +368,7 @@ test("new chats wait for input and pending replies prevent deletion", async () =
       id: chat.id,
       title: chat.title,
       tint: null,
+      shape: "home",
       status: "idle",
       messages: [],
       canGreet: true,
@@ -822,6 +824,7 @@ test("only the greeting control input is hidden, even during generation, retries
     const running = {
       id,
       tint: null,
+      shape: "home",
       title: "Chief",
       status: "responding",
       messages: [],
@@ -1117,7 +1120,7 @@ async function settings(id: string, change?: unknown) {
   return response.json();
 }
 
-test("settings require authentication and reject unknown fields, malformed colors and unapproved model pairs without changing anything", async () => {
+test("settings require authentication and reject unknown fields, malformed colors, unknown shapes and unapproved model pairs without changing anything", async () => {
   const model = holdReplies();
   model.release();
   await start([
@@ -1147,6 +1150,7 @@ test("settings require authentication and reject unknown fields, malformed color
       secondLocal,
     ],
     tint: null,
+    shape: "home",
   });
 
   for (const change of [
@@ -1232,6 +1236,15 @@ test("settings require authentication and reject unknown fields, malformed color
     ].map((tint) => ({
       tint,
     })),
+    ...[
+      "star",
+      "Home",
+      "",
+      null,
+      0,
+    ].map((shape) => ({
+      shape,
+    })),
   ]) {
     const response = await request(route, "PATCH", change);
     expect(response.status).toBe(400);
@@ -1274,6 +1287,7 @@ test("tint changes reach other regular and Nerd Mode clients without exposing th
       ...secondLocal,
       thinkingLevel: "off",
       tint,
+      shape: "home",
       models: [
         local,
         secondLocal,
@@ -1284,6 +1298,7 @@ test("tint changes reach other regular and Nerd Mode clients without exposing th
       id,
       title: "Research",
       tint,
+      shape: "home",
       status: "idle",
       canGreet: true,
       messages: [],
@@ -1308,7 +1323,40 @@ test("tint changes reach other regular and Nerd Mode clients without exposing th
   await nerd.cancel();
 });
 
-test("agent model and tint survive restarts, concurrent edits, creation retries and changes to the default", async () => {
+test("a shape change reaches lists and open chats without changing the color", async () => {
+  await start();
+  const [root] = await list();
+  await settings(root.id, {
+    tint: 20,
+  });
+  const reader = await stream(root.id);
+  expect(
+    await settings(root.id, {
+      shape: "cloud",
+    }),
+  ).toMatchObject({
+    tint: 20,
+    shape: "cloud",
+  });
+  const changed = await snapshot(root.id);
+  expect(changed).toMatchObject({
+    tint: 20,
+    shape: "cloud",
+  });
+  expect(new TextDecoder().decode((await reader.read()).value)).toBe(
+    `event: snapshot\ndata: ${JSON.stringify(changed)}\n\n`,
+  );
+  expect(await list()).toEqual([
+    {
+      ...root,
+      tint: 20,
+      shape: "cloud",
+    },
+  ]);
+  await reader.cancel();
+});
+
+test("agent model, tint and shape survive restarts, concurrent edits, creation retries and changes to the default", async () => {
   const model = holdReplies();
   model.release();
   await start([
@@ -1325,6 +1373,7 @@ test("agent model and tint survive restarts, concurrent edits, creation retries 
     settings(id, secondLocal),
     settings(id, {
       tint: 123,
+      shape: "mug",
     }),
     request(`/${id}`, "PATCH", {
       title: "Named",
@@ -1340,6 +1389,7 @@ test("agent model and tint survive restarts, concurrent edits, creation retries 
     ...secondLocal,
     thinkingLevel: "off",
     tint: 123,
+    shape: "mug",
     models: [
       local,
       secondLocal,
@@ -1349,6 +1399,7 @@ test("agent model and tint survive restarts, concurrent edits, creation retries 
     ...local,
     thinkingLevel: "off",
     tint: null,
+    shape: "home",
     models: [
       local,
       secondLocal,
@@ -1365,17 +1416,20 @@ test("agent model and tint survive restarts, concurrent edits, creation retries 
   expect(await settings(id)).toMatchObject({
     ...secondLocal,
     tint: 123,
+    shape: "mug",
   });
   expect(await settings(chief)).toMatchObject(local);
   expect(await create(key)).toMatchObject({
     id,
     tint: 123,
+    shape: "mug",
     title: "Named",
   });
   expect(await snapshot(id)).toEqual({
     ...before,
     title: "Named",
     tint: 123,
+    shape: "mug",
   });
   expect((await message(id, "Later", randomUUID())).status).toBe(202);
   await completed(id, 4);
@@ -1741,6 +1795,7 @@ test("only the selected approved provider gets the next request and only OpenAI 
       ...cloud,
       thinkingLevel: "off",
       tint: null,
+      shape: "home",
       models: [
         local,
         cloud,
@@ -1796,6 +1851,7 @@ test("a removed local model blocks new work until an explicit selection, never f
       ...secondLocal,
       thinkingLevel: "off",
       tint: 10,
+      shape: "home",
       models: [
         cloud,
         local,
