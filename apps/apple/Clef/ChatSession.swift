@@ -40,6 +40,10 @@ final class ChatSession {
     var activityDetail: ActivityDetail?
     var links: MessageLinks?
     @ObservationIgnored var reduceMotion = false
+    @ObservationIgnored var reading = false {
+        didSet { if reading { markRead() } }
+    }
+    @ObservationIgnored private var readMessage: String?
     @ObservationIgnored private var drafts: [String: MessageDraft] = [:]
     @ObservationIgnored private var recent = RecentChats()
 
@@ -163,6 +167,15 @@ final class ChatSession {
         if agentID == previous { throw ChatError.unavailable }
     }
 
+    private func markRead() {
+        guard reading, let api,
+              let latest = messages.last(where: { $0.isChat && Int($0.id) != nil })?.id, latest != readMessage else { return }
+
+        readMessage = latest
+        server.markRead(api.id)
+        Task { try? await api.read(through: latest) }
+    }
+
     private func open(_ id: String, created: Bool = false) {
         activityDetail = nil
         links = nil
@@ -208,6 +221,7 @@ final class ChatSession {
             if messages.isEmpty { historyCount = max(0, snapshot.messages.count - 3) }
             if api == nil {
                 api = client
+                readMessage = nil
                 server.report(nil, reachable: true)
             }
             if let title = snapshot.title { server.update(client.id, title: title) }
@@ -219,5 +233,6 @@ final class ChatSession {
         } completion: { [self] in
             if let opening, openingReply == opening { openingReply = nil }
         }
+        markRead()
     }
 }

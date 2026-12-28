@@ -14,7 +14,7 @@ import type { Conversations } from "./service.ts";
 import type { ConversationSnapshot, NerdMode } from "./snapshot.ts";
 
 const conversationPath =
-  /^\/v1\/conversations\/([1-9]\d*)(?:\/(messages|greeting|stop|events|settings|images))?$/;
+  /^\/v1\/conversations\/([1-9]\d*)(?:\/(messages|read|greeting|stop|events|settings|images))?$/;
 const attachmentPath =
   /^\/v1\/conversations\/([1-9]\d*)\/messages\/([1-9]\d*)\/attachments\/([0-3])$/;
 const picturePath =
@@ -202,6 +202,8 @@ async function handleMember(
   switch (action) {
     case undefined:
       return handleDetails(conversations, id, nerd, request, response);
+    case "read":
+      return handleRead(conversations, id, request, response);
     case "settings":
       return handleSettings(conversations, id, request, response);
     case "images":
@@ -232,6 +234,33 @@ async function handleMember(
   }
 
   throw new HttpError(405, "method_not_allowed", "Method is not allowed");
+}
+
+async function handleRead(
+  conversations: Conversations,
+  id: string,
+  request: IncomingMessage,
+  response: ServerResponse,
+) {
+  if (request.method !== "PUT") {
+    throw new HttpError(405, "method_not_allowed", "Method is not allowed");
+  }
+
+  const body = await readJson(request);
+  if (
+    !body ||
+    typeof body !== "object" ||
+    Object.keys(body).length !== 1 ||
+    !("messageId" in body)
+  ) {
+    throw new HttpError(400, "invalid_read", "Set messageId to the last message that was read");
+  }
+
+  if (!(await conversations.read(id, Number(messageId(body.messageId))))) {
+    throw new HttpError(404, "not_found", "Conversation was not found");
+  }
+
+  sendEmpty(response, 204);
 }
 
 async function handleMessage(

@@ -10,6 +10,7 @@ typealias PlatformApplicationDelegate = UIApplicationDelegate
 @MainActor @Observable
 final class ReplyNotifications {
     static let shared = ReplyNotifications()
+    private static let options: UNAuthorizationOptions = [.alert, .sound, .badge]
     private let center = UNUserNotificationCenter.current()
     private var asking = false
     private var connection: Connection?
@@ -22,6 +23,7 @@ final class ReplyNotifications {
     #endif
     private(set) var permission: UNAuthorizationStatus?
     private(set) var failed = false
+    private(set) var received = 0
     var target: String?
     var visibleChat: String?
 
@@ -60,11 +62,19 @@ final class ReplyNotifications {
         Task {
             defer { asking = false }
             if await center.notificationSettings().authorizationStatus == .notDetermined, connection == current {
-                _ = try? await center.requestAuthorization(options: [.alert, .sound])
+                _ = try? await center.requestAuthorization(options: Self.options)
             }
 
             await refresh()
         }
+    }
+
+    func showBadge(_ count: Int) {
+        center.setBadgeCount(count, withCompletionHandler: nil)
+    }
+
+    func arrived() {
+        received += 1
     }
 
     func disconnect(_ current: Connection) {
@@ -90,7 +100,12 @@ final class ReplyNotifications {
     func refresh() async {
         guard let current = connection else { return }
 
-        let status = await center.notificationSettings().authorizationStatus
+        var settings = await center.notificationSettings()
+        if settings.authorizationStatus == .authorized, settings.badgeSetting == .notSupported {
+            _ = try? await center.requestAuthorization(options: Self.options)
+            settings = await center.notificationSettings()
+        }
+        let status = settings.authorizationStatus
         guard !Task.isCancelled, current == connection else { return }
 
         let previous = permission
@@ -195,6 +210,7 @@ final class NotificationDelegate: NSObject, PlatformApplicationDelegate, UNUserN
     ) {
         let id = notification.request.content.userInfo["conversationId"] as? String
         Task { @MainActor in
+            ReplyNotifications.shared.arrived()
             complete(Connection.paused || ReplyNotifications.shared.visibleChat == id ? [] : [.banner, .list])
         }
     }

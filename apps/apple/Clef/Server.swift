@@ -4,10 +4,15 @@ import Observation
 @MainActor @Observable
 final class Server {
     private(set) var connection: Connection?
-    private(set) var agents: [Conversation] = []
+    private(set) var agents: [Conversation] = [] {
+        didSet { showUnread() }
+    }
     private(set) var connections: [AgentConnection]?
     private(set) var paused = Connection.paused {
-        didSet { UserDefaults.standard.set(paused, forKey: Connection.pauseKey) }
+        didSet {
+            UserDefaults.standard.set(paused, forKey: Connection.pauseKey)
+            showUnread()
+        }
     }
     private(set) var reconnecting = false
     private(set) var reachable = false
@@ -104,8 +109,25 @@ final class Server {
     }
 
     func receive(_ agents: [Conversation]) {
-        let sorted = agents.sorted { ($0.activity ?? 0) > ($1.activity ?? 0) }
-        if sorted != self.agents { self.agents = sorted }
+        var sorted = agents.sorted { ($0.activity ?? 0) > ($1.activity ?? 0) }
+        let reading = Set(chats.allObjects.filter(\.reading).compactMap(\.agentID))
+        for index in sorted.indices where reading.contains(sorted[index].id) { sorted[index].unread = 0 }
+
+        if sorted != self.agents {
+            self.agents = sorted
+        } else {
+            showUnread()
+        }
+    }
+
+    func markRead(_ id: String) {
+        guard let index = agents.firstIndex(where: { $0.id == id }), agents[index].unread ?? 0 > 0 else { return }
+        agents[index].unread = 0
+    }
+
+    private func showUnread() {
+        let count = paused ? 0 : agents.reduce(0) { $0 + ($1.unread ?? 0) }
+        ReplyNotifications.shared.showBadge(count)
     }
 
     func update(_ id: String, tint: ChatTint?) {

@@ -5,6 +5,7 @@ type Preview = {
   title: string;
   body: string;
   tint?: number | null | undefined;
+  badge?: number;
 };
 
 export type ReadPreview = (
@@ -35,6 +36,7 @@ export function encryptedPreview(reply: Preview, conversation: ConversationId, k
       title: excerpt(reply.title, 72),
       body: excerpt(reply.body, 240),
       tint: reply.tint ?? undefined,
+      badge: reply.badge,
     });
     const nonce = randomBytes(12);
     const cipher = createCipheriv("aes-256-gcm", Buffer.from(key, "base64"), nonce);

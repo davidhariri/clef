@@ -315,6 +315,7 @@ async function delivery(enabled: boolean) {
         title: "Chief",
         body: "Private answer",
         tint: 0x8a2be2,
+        badge: 1,
       });
       await expect(open("wrong-chat")).rejects.toThrow();
     } else {

@@ -25,6 +25,7 @@ export type MessageState = {
   waiting?: (AgentReference & {
     job: number;
   })[];
+  readThrough?: number;
   seenThrough: number;
   reactions: Record<string, string | null>;
 };
