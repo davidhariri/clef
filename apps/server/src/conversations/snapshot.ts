@@ -23,11 +23,6 @@ import {
   connectionSite,
   manageConnectionsName,
 } from "../connections/index.ts";
-import {
-  changedSetting,
-  type SettingChange,
-  updateSettingsName,
-} from "../custom-instructions/index.ts";
 import { type Attachment, fileList } from "./attachments.ts";
 import type { Chat } from "./catalog.ts";
 import { mentionedAgents } from "./mentions.ts";
@@ -125,7 +120,7 @@ export type ConversationMessage = {
     }
   | {
       role: "setting";
-      setting: SettingChange["setting"] | ConnectionChange["connection"];
+      setting: ConnectionChange["connection"];
     }
   | {
       role: "thinking";
@@ -461,19 +456,6 @@ function appendContact(rows: ConversationMessage[], id: string, message: ToolRes
   });
 }
 
-function appendSetting(rows: ConversationMessage[], id: string, message: ToolResultMessage) {
-  const change = changedSetting(message.details);
-  if (!change) return;
-
-  rows.push({
-    id: `${id}:setting`,
-    role: "setting",
-    state: "complete",
-    setting: change.setting,
-    text: change.value,
-  });
-}
-
 function appendConnection(rows: ConversationMessage[], id: string, message: ToolResultMessage) {
   const change = connectionChange(message.details);
   if (!change) return;
@@ -515,7 +497,6 @@ function appendToolActivity(
 
 const noteRows: Record<string, typeof appendContact> = {
   [messageAgentName]: appendContact,
-  [updateSettingsName]: appendSetting,
   [manageConnectionsName]: appendConnection,
 };
 

@@ -176,12 +176,7 @@ export async function openConversations(options: ConversationOptions): Promise<C
     },
   );
   const mutate = conversationMutations();
-  installCustomInstructions(registry, files, catalog, {
-    async isDirect(api, context) {
-      return (await directInput(api, storage, api.conversationId, context)) !== undefined;
-    },
-    isPlain: ({ content }) => Array.isArray(content) && content.length === 2,
-  });
+  installCustomInstructions(registry, files, catalog);
   if (options.providers.credentials) {
     registry.install(temporaryChatGPTSessionHeaders((id) => catalog.find(id)?.cacheSessionId));
   }
@@ -442,7 +437,7 @@ function createConversations(
     routines: schedule,
     customInstructions: {
       get(id) {
-        return mutate(id, async () => files.read(agentId(id)).text);
+        return mutate(id, async () => files.read(agentId(id)));
       },
       set(id, text) {
         return mutate(id, () => files.set(agentId(id), text));
