@@ -1,7 +1,10 @@
-import { execFile } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { defineTool } from "@earendil-works/pi-durable";
+import type { ConnectionManager } from "../connections/index.ts";
+import { accountSearch, signInOffer } from "./account.ts";
 import { iconLimit, pictureLimit } from "./download.ts";
+import { refusal, type SearchAnswer, type SearchRequest, type SearchResults } from "./search.ts";
 
 const worker = fileURLToPath(new URL("./worker", import.meta.url));
 const outputLimits = {
@@ -10,15 +13,35 @@ const outputLimits = {
   picture: pictureLimit + 1024,
   icon: iconLimit,
 };
+const stopped = "Web request stopped or timed out";
 let running = 0;
 
 export const cardsReminder =
   "If you suggest any of these products, places or articles to the user, answer with one send_message: a short text with your pick and why, and links with the url, imageUrl, title and description of up to 5. Do not list them in the text.";
 
+type Search = (query: string, signal: AbortSignal) => Promise<SearchResults>;
+
+function answerSearches(child: ChildProcess, search: Search, signal: AbortSignal) {
+  child.on("message", async ({ id, query }: SearchRequest) => {
+    const answer: SearchAnswer = await search(query, signal).then(
+      (results) => ({
+        id,
+        results,
+      }),
+      (error: unknown) => ({
+        id,
+        error: error instanceof Error ? error.message : "Search failed",
+      }),
+    );
+    if (child.connected) child.send(answer);
+  });
+}
+
 export function runWebTask(
   task: keyof typeof outputLimits,
   value: string,
   signal: AbortSignal,
+  search?: Search,
 ): Promise<Buffer> {
   signal.throwIfAborted();
   const share = task === "icon" ? 0 : 1;
@@ -28,7 +51,7 @@ export function runWebTask(
 
   running += share;
   return new Promise<Buffer>((resolve, reject) => {
-    const child = execFile(
+    const child = spawn(
       process.execPath,
       [
         "--no-env-file",
@@ -40,19 +63,32 @@ export function runWebTask(
         signal,
         timeout: 45_000,
         killSignal: "SIGKILL",
-        encoding: "buffer",
-        maxBuffer: outputLimits[task],
-      },
-      (error, output) => {
-        if (error?.code === 1 && output?.length) {
-          reject(new Error(output.toString()));
-        } else if (error || !output?.length) {
-          reject(new Error("Web request stopped or timed out"));
-        } else {
-          resolve(output);
-        }
+        stdio: [
+          "pipe",
+          "pipe",
+          "ignore",
+          ...(search
+            ? [
+                "ipc" as const,
+              ]
+            : []),
+        ],
       },
     );
+    const parts: Buffer[] = [];
+    let bytes = 0;
+    child.stdout?.on("data", (part: Buffer) => {
+      bytes += part.length;
+      if (bytes > outputLimits[task]) child.kill("SIGKILL");
+      else parts.push(part);
+    });
+    child.on("error", () => reject(new Error(stopped)));
+    child.on("close", (code) => {
+      const output = Buffer.concat(parts);
+      if (code === 0 && output.length) resolve(output);
+      else reject(new Error(code === 1 && output.length ? output.toString() : stopped));
+    });
+    if (search) answerSearches(child, search, signal);
 
     child.stdin?.end(
       JSON.stringify({
@@ -64,7 +100,7 @@ export function runWebTask(
   });
 }
 
-export function codeMode(permission: AbortSignal) {
+export function codeMode(permission: AbortSignal, connections: () => ConnectionManager) {
   return defineTool({
     name: "codemode",
     description:
@@ -97,7 +133,17 @@ export function codeMode(permission: AbortSignal) {
             context.abortSignal,
           ])
         : permission;
-      const output = await runWebTask("code", input.code, signal);
+      const offer = signInOffer(connections());
+      const output = await runWebTask(
+        "code",
+        input.code,
+        signal,
+        accountSearch(connections()),
+      ).catch((error: Error) => {
+        throw offer && error.message.includes(refusal)
+          ? new Error(`${error.message}\n${offer}`)
+          : error;
+      });
 
       return {
         output: [
@@ -105,6 +151,14 @@ export function codeMode(permission: AbortSignal) {
             type: "text",
             text: output.toString(),
           },
+          ...(offer && output.includes(refusal)
+            ? [
+                {
+                  type: "text" as const,
+                  text: offer,
+                },
+              ]
+            : []),
           ...(output.includes("https://")
             ? [
                 {

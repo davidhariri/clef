@@ -38,6 +38,11 @@ struct AgentConnection: Decodable, Equatable, Identifiable, Sendable {
     var origin: String { "Added by \(addedBy?.name ?? "you")" }
 }
 
+struct ConnectionList: Decodable, Sendable {
+    let connections: [AgentConnection]
+    var search: ConnectionOffer? = nil
+}
+
 enum ConnectionChange: Sendable {
     case add(name: String, url: String, agent: String? = nil, signIn: Bool = false)
     case rename(UUID, String)

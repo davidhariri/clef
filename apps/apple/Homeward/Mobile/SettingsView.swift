@@ -11,7 +11,7 @@ struct SettingsView: View {
                 if let connection = server.connection { details(connection) }
                 if let connection = server.connection, !server.paused {
                     Section {
-                        NavigationLink("Providers") { ProviderSettings(connection: connection) }
+                        NavigationLink("Providers") { ProviderSettings(server: server, connection: connection) }
                         NavigationLink("Connections") { ConnectionSettings(server: server, connection: connection) }
                         NavigationLink("Secrets") { SecretSettings(connection: connection) }
                     }

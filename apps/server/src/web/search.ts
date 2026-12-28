@@ -1,6 +1,16 @@
 import { publicPage } from "./download.ts";
 import type { ExaResult } from "./exa.js";
 
+export const refusal = "Exa search rate limit reached";
+
+export function refusedSearch() {
+  return new Error(`${refusal}. Try again later.`);
+}
+
+export function unavailableSearch() {
+  return new Error("Exa search unavailable. Try again later.");
+}
+
 function result(page: ExaResult) {
   if (
     typeof page?.url !== "string" ||
@@ -23,6 +33,28 @@ function result(page: ExaResult) {
   }
 }
 
+export function searchResults(pages: readonly ExaResult[] = []) {
+  const results = pages.flatMap(result).slice(0, 6);
+  if (!results.length) {
+    throw new Error("No readable search results. Try different keywords.");
+  }
+
+  return results;
+}
+
+export type SearchResults = ReturnType<typeof searchResults>;
+
+export type SearchRequest = {
+  id: number;
+  query: string;
+};
+
+export type SearchAnswer = {
+  id: number;
+  results?: SearchResults;
+  error?: string;
+};
+
 export async function searchPages(query: string, signal: AbortSignal) {
   process.env.PI_CODING_AGENT_DIR = "/dev/null";
   delete process.env.EXA_API_KEY;
@@ -40,18 +72,13 @@ export async function searchPages(query: string, signal: AbortSignal) {
     .catch((error: unknown) => {
       const message = error instanceof Error ? error.message : "";
       if (/rate limit|429/i.test(message)) {
-        throw new Error("Exa search rate limit reached. Try again later.");
+        throw refusedSearch();
       }
       if (message === "Request limit reached") {
         throw error;
       }
-      throw new Error("Exa search unavailable. Try again later.");
+      throw unavailableSearch();
     });
 
-  const results = response.inlineContent?.flatMap(result).slice(0, 6);
-  if (!results?.length) {
-    throw new Error("No readable search results. Try different keywords.");
-  }
-
-  return results;
+  return searchResults(response.inlineContent);
 }
