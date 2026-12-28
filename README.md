@@ -65,7 +65,7 @@ The image gives your agents `git`, `gh`, `curl`, Python with `pip`, `jq`, `rg`, 
 
 ## Connect an iPhone, iPad, or Mac
 
-Install the iPhone and iPad beta from [TestFlight](https://testflight.apple.com/join/zVyJ1vk5). To make your own version, build Homeward from `apps/apple/Clef.xcodeproj` in Xcode. For a custom build, select the same signing team for both targets. Choose a unique bundle ID for Homeward and append `.previews` to that ID for the Previews extension. To send notifications from a custom build, [configure your own relay](#push-relay-on-railway). Run Homeward on iOS 18, iPadOS 18, or macOS 26 or later. In Xcode, choose **My Mac** as the destination to build the Mac app. Run `bun install` first, because the build includes the server. Use Xcode 27.1 or later for fold-aware layout on iPhone Duo.
+Install the iPhone and iPad beta from [TestFlight](https://testflight.apple.com/join/zVyJ1vk5). To make your own version, build Homeward from `apps/apple/Clef.xcodeproj` in Xcode. For a custom build, select the same signing team for both targets. Choose a unique bundle ID for Homeward and append `.previews` to that ID for the Previews extension. Homeward uses the Communication Notifications capability, which Xcode adds to your app ID when it manages signing. To send notifications from a custom build, [configure your own relay](#push-relay-on-railway). Run Homeward on iOS 18, iPadOS 18, or macOS 26 or later. In Xcode, choose **My Mac** as the destination to build the Mac app. Run `bun install` first, because the build includes the server. Use Xcode 27.1 or later for fold-aware layout on iPhone Duo.
 
 Use a trusted HTTPS address that your device can reach. For example, with both devices on the same Tailscale network, run `tailscale serve --bg --https=8443 http://127.0.0.1:8787` on the server. Enter the resulting HTTPS address and the server's `CLEF_TOKEN` in Homeward.
 
@@ -212,7 +212,9 @@ The official app needs no Apple credentials on your server. iOS asks for permiss
 - **Control lock screen text:** In iOS, go to **Settings → Notifications → Homeward → Show Previews**. Choose **When Unlocked** to hide the text until you unlock the device.
 - **Open the chat:** Tap the alert. Homeward needs a connection to your server to load the full chat, but not to display the preview.
 
-Your server encrypts the agent name and a short excerpt for the sending device. The device decrypts them locally. Neither the push relay nor Apple's push servers get the readable text or preview key. See [how Homeward routes and encrypts notifications](ARCHITECTURE.md#push).
+Each alert shows the agent's picture from the agent list. Your server encrypts the agent name, its color, and a short excerpt for the sending device. The device decrypts them locally. Neither the push relay nor Apple's push servers get the readable text or preview key. See [how Homeward routes and encrypts notifications](ARCHITECTURE.md#push).
+
+If alerts still show an old icon after an update, restart the device. iOS can keep the previous icon for notifications.
 
 **Reply ready** means the alert arrived without a usable preview. If the reply finishes before the device registers, there is no alert for that reply. If Settings shows **Setup incomplete**, reopen Homeward while connected to retry.
 

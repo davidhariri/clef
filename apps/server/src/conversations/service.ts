@@ -223,6 +223,7 @@ export async function openConversations(options: ConversationOptions): Promise<C
       : {
           title: chat.title,
           body,
+          tint: chat.tint,
         };
   });
 
