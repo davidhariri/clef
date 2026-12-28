@@ -3,7 +3,7 @@ import SwiftUI
 @main
 struct FadeProbe: App {
     @State private var server = Server(
-        connection: try! JSONDecoder().decode(Connection.self, from: Data(CommandLine.arguments[1].utf8))
+        connection: try! JSONDecoder().decode(Connection.self, from: Data(#"{"server":"http://127.0.0.1:18787","token":"fixture"}"#.utf8))
     )
 
     init() {

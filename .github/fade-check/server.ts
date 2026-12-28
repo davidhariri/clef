@@ -1,4 +1,4 @@
-const looks = [["Harbour","teal","home"],["Garden","green","cloud"],["Kitchen","yellow","mug"],["Garden","orange","suitcase"]];
+const looks = [["Harbour",0x00728b,"home"],["Garden",0x28784c,"cloud"],["Kitchen",0xf3bf42,"mug"],["Garden",0xba471b,"suitcase"]];
 const conversations = looks.map(([title, tint, shape], i) => ({ id: String(i + 1), title, tint, shape, status: "idle", lastMessage: "The tide turns at noon.", unread: i === 2 ? 2 : 0 }));
 const messages: object[] = [];
 const add = (role: string, text: string, more = {}) => messages.push({ id: String(messages.length + 1), role, text, state: "complete", ...more });
