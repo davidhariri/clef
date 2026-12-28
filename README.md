@@ -119,7 +119,7 @@ Your agent can hand longer work to background helpers, up to four at a time. Kee
 
 While helpers work, the chat title shows how many are working. Tap the stop button and choose **Stop All Work** to stop the reply, helpers, and queued messages in that chat. This does not pause routines or undo file changes.
 
-Tap **+** to take a photo, select photos, or choose files. You can send up to four items, with or without a caption. The app resizes photos and removes location metadata. Use a model with vision for photos. The app sends text files and selectable text from PDFs, not the original PDF or its images. The combined text limit is 32 KiB.
+Tap **+** to take a photo, select photos, or choose files. You can also paste copied pictures into the message. You can send up to four items, with or without a caption. The app resizes photos and removes location metadata. Use a model with vision for photos. The app sends text files and selectable text from PDFs, not the original PDF or its images. The combined text limit is 32 KiB.
 
 Swipe left on an agent to **Rename** or **Delete** it. Wait for any reply to finish before deleting. Deletion removes the agent from Homeward on all devices and erases its chat, routines, instructions, and files from the server. This cannot be undone. The server erases its last internal notes on the agent the next time that it starts. Agents that you deleted with an older version keep their history and files on the server. Copies in your own backups also stay. If you delete the last agent, Homeward creates a new Chief with an empty history and blank instructions.
 
@@ -220,7 +220,7 @@ Shell commands do not inherit the server environment, so Homeward does not pass 
 
 Turn on **Settings → Internet access** to let Homeward search the web and read public HTTPS pages. This switch applies to every agent and device on this server. It does not sync through iCloud. It is off by default. When you upgrade, it stays on only if both **Web search** and **Read web pages** were on.
 
-Homeward uses Pi Web Access to send searches to [Exa](https://exa.ai/docs/reference/exa-mcp). No search API key or account is needed, even with a local model. Free searches have a rate limit. If Exa is unavailable, Homeward does not send the query to another provider.
+Homeward uses Pi Web Access to send searches to [Exa](https://exa.ai/docs/reference/exa-mcp). No search API key or account is needed, even with a local model. Searches without an account have a rate limit. To search with your own Exa account, sign in under **Settings → Providers → Web Search**. One sign-in covers every agent and device on this server, and Exa counts the searches against that account. When Exa refuses a search, an agent can also offer the sign-in in your chat. If Exa is unavailable, Homeward does not send the query to another provider.
 
 Your server downloads public HTTPS pages directly and extracts the article locally. It does not send page URLs to a separate reading service. Sites see your server's public IP address. Search terms and URLs can reveal details from the conversation, so keep Internet access off for sensitive work.
 

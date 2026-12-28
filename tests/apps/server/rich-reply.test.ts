@@ -1,5 +1,4 @@
-import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import * as childProcess from "node:child_process";
+import { afterEach, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -7,6 +6,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { ConversationSnapshot } from "../../../apps/server/src/conversations/index.ts";
 import { type RunningServer, startServer } from "../../../apps/server/src/index.ts";
+import { offlineWorker } from "./fixtures/offline-worker.ts";
 import { mockOllama } from "./fixtures/ollama.ts";
 import { ico, pictures } from "./fixtures/pictures.ts";
 
@@ -458,22 +458,6 @@ test("rich replies reject unsafe or excessive input before it reaches the transc
   }
   expect(JSON.stringify(await snapshot("?nerd=1&tools=paired"))).not.toContain("send_message");
 });
-
-function offlineWorker() {
-  const exec = childProcess.execFile;
-  return spyOn(childProcess, "execFile").mockImplementation((file, args, options, callback) =>
-    exec(
-      file,
-      [
-        "--preload",
-        "./tests/apps/server/fixtures/pages.ts",
-        ...args,
-      ],
-      options,
-      callback,
-    ),
-  );
-}
 
 async function permission(internet: boolean) {
   const response = await http(new URL("/v1/permissions", server.url), {

@@ -5,25 +5,24 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>Homeward</title>
         <sparkle:bundleIdentifier>app.clef.chat</sparkle:bundleIdentifier>
         <item>
-            <title>0.1.82</title>
-            <pubDate>Mon, 28 Dec 2026 16:52:16 +0000</pubDate>
-            <sparkle:version>66</sparkle:version>
-            <sparkle:shortVersionString>0.1.82</sparkle:shortVersionString>
+            <title>0.1.83</title>
+            <pubDate>Mon, 28 Dec 2026 21:04:23 +0000</pubDate>
+            <sparkle:version>67</sparkle:version>
+            <sparkle:shortVersionString>0.1.83</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="markdown"><![CDATA[- Homeward has a new look on Mac, iPhone and iPad, in beige and deep teal with rounded text, for light and dark mode.
-- Give each agent a look. Pick a home, cloud, suitcase or mug and one of six colors in Agent Settings, Look. Existing agents start as a home in the closest color.
-- Tap a routine's name above its message in chat to open that routine.
-- Deleting an agent now erases its chat, routines, instructions and files from the server. This can't be undone. Agents deleted earlier keep their data on the server.
+            <description sparkle:format="markdown"><![CDATA[- Your agents can now search the web with your own Exa account. Sign in once under Settings, Providers, Web Search. It covers every agent and device on your server.
+- If Exa refuses a search because of its free limit, your agent can offer the sign-in in the chat, then search again after you sign in.
+- Search still works without an account. A refused search no longer sends Exa a second request.
 
-Update your server to this version to save agent shapes and to erase deleted agents.
+Update your server to this version to use the Exa sign-in.
 
 
 ]]></description>
-            <enclosure url="https://github.com/davidhariri/homeward/releases/download/v0.1.0-alpha.82/Homeward.zip" length="73144586" type="application/octet-stream" sparkle:edSignature="mO969glxbL3p8cgGMjdPsyc0gyW0VEs3MndZ6UfMDV/UXH6/gQq0pMIKS0W0iosiowXZJ93isgPL3SMnWZgOBQ=="></enclosure>
+            <enclosure url="https://github.com/davidhariri/homeward/releases/download/v0.1.0-alpha.83/Homeward.zip" length="73158603" type="application/octet-stream" sparkle:edSignature="WZnMfApniaTBQQoO8PmXZg3PkITPaAcXNcp5rS2zc2rYHOGYl+1oMaFS5Mx5XIjPydyTwbWtqABZ28/K2V6vBw=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: ZSoLnVuwmFyhu+W5/ikB4de9wYziDRjgkGTBHihChV+UdyocG5nrQw2mhKx96hlEQe/TmrfAH70eWed7kb29CQ==
-length: 1890
+edSignature: RMB/WqYgep6+aza+LOgVYH+fxS2ffat9AjOFBotE2Akq6SCudj9BGQrKCZYln3pNxvb38y02zAAsfa/jKpViCQ==
+length: 1742
 -->

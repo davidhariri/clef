@@ -16,6 +16,7 @@ const pictureFormats = [
 const pictureTypes = pictureFormats.map((format) => `image/${format}`).join(", ");
 const connect = globalThis.fetch;
 let remaining = 10;
+let searchLimited = false;
 
 export function publicPage(value: string) {
   const url = new URL(value);
@@ -51,14 +52,18 @@ type RequestOptions = {
   accept?: string;
 };
 
+export function countRequest() {
+  if (--remaining < 0) {
+    throw new Error("Request limit reached");
+  }
+}
+
 async function request(
   page: URL,
   signal: AbortSignal,
   { searchBody, accept }: RequestOptions = {},
 ) {
-  if (--remaining < 0) {
-    throw new Error("Request limit reached");
-  }
+  countRequest();
 
   const addresses = await dns.lookup(page.hostname, {
     all: true,
@@ -181,11 +186,17 @@ export async function searchRequest(input: RequestInfo | URL, init?: RequestInit
     throw new Error("Unsupported search request");
   }
 
+  if (searchLimited) {
+    throw new Error("Exa rate limit reached");
+  }
+
   const response = await request(new URL(input), init.signal, {
     searchBody: init.body,
   });
   try {
+    searchLimited ||= response.status === 429;
     const { text } = await readBody(response, 512_000, true);
+    searchLimited ||= /"ai\.exa\/rateLimited"\s*:\s*true/.test(text);
     return new Response(text);
   } finally {
     if (!response.bodyUsed) {

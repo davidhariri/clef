@@ -7,6 +7,7 @@ import {
   type Registry,
   section,
 } from "@earendil-works/pi-durable";
+import type { ConnectionManager } from "../connections/index.ts";
 import { HttpError, readJson, sendJson } from "../http/index.ts";
 import { codeMode, runWebTask } from "./codemode.ts";
 import type { PicturedLink, WebPicture } from "./download.ts";
@@ -40,6 +41,7 @@ function instructions(enabled: boolean) {
   ].join(" ");
 }
 
+export { searchAccount } from "./account.ts";
 export { cardsReminder } from "./codemode.ts";
 export type { PicturedLink, WebPicture } from "./download.ts";
 
@@ -47,7 +49,11 @@ export const webExtension = defineExtension({
   name: "web",
 });
 
-export async function openWeb(harness: Harness, registry: Registry) {
+export async function openWeb(
+  harness: Harness,
+  registry: Registry,
+  connections: () => ConnectionManager,
+) {
   let enabled = (await harness.snapshot(permissions, BACKGROUND_CONTEXT))?.internet === true;
   let active = new AbortController();
   const icons = openIcons();
@@ -61,7 +67,7 @@ export async function openWeb(harness: Harness, registry: Registry) {
         ],
         tools: enabled
           ? [
-              codeMode(active.signal),
+              codeMode(active.signal, connections),
             ]
           : [],
       }),

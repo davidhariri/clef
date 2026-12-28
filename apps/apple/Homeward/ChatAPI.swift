@@ -296,11 +296,9 @@ struct ChatAPI: Sendable, Identifiable {
         return try JSONDecoder().decode(List.self, from: data).secrets
     }
 
-    static func connections(_ connection: Connection) async throws -> [AgentConnection] {
-        struct List: Decodable { let connections: [AgentConnection] }
-
+    static func connections(_ connection: Connection) async throws -> ConnectionList {
         let data = try await connectionData(connection, path: "v1/connections")
-        return try JSONDecoder().decode(List.self, from: data).connections
+        return try JSONDecoder().decode(ConnectionList.self, from: data)
     }
 
     @discardableResult

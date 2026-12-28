@@ -182,7 +182,7 @@ export async function openConversations(options: ConversationOptions): Promise<C
     registry.install(temporaryChatGPTSessionHeaders((id) => catalog.find(id)?.cacheSessionId));
   }
 
-  const web = await openWeb(harness, registry);
+  const web = await openWeb(harness, registry, () => connections);
   registry.install(receiptExtension(harness, storage));
   const connections = openConnections({
     directory: options.dataDirectory,
