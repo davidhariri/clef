@@ -161,6 +161,7 @@ async function act(device: string, input: string[]) {
 }
 
 async function type(device: string, text: string) {
+  if (await look(device, /^Speed up your typing/, 2)) await tap(device, /^Continue$/);
   await act(device, [
     "type",
     text,
