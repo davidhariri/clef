@@ -47,7 +47,8 @@ jobs:
         with:
           path: built
           key: app-${{ hashFiles('apps/apple/**') }}
-      - run: mkdir -p "$RUNNER_TEMP/shots" && APP="$PWD/built/Homeward.app" SCREENSHOTS="$RUNNER_TEMP/shots" bun tests/apps/apple/share.ts
+      - timeout-minutes: 12
+        run: mkdir -p "$RUNNER_TEMP/shots" && APP="$PWD/built/Homeward.app" SCREENSHOTS="$RUNNER_TEMP/shots" bun tests/apps/apple/share.ts
       - if: always()
         run: |
           cd "$RUNNER_TEMP/shots" && for f in *.png; do

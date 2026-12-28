@@ -305,26 +305,36 @@ try {
   };
   const page = `${address}/walks`;
   await openShareSheet(device, page);
+  const log = join(folder, "log.txt");
+  const predicate =
+    'process == "Share" OR (eventMessage CONTAINS "clef.chat.share" AND NOT process IN {"runningboardd", "launchd_sim"})';
+  const watch = Bun.spawn(
+    [
+      "xcrun",
+      "simctl",
+      "spawn",
+      device,
+      "log",
+      "stream",
+      "--style",
+      "compact",
+      "--predicate",
+      predicate,
+    ],
+    {
+      stdout: Bun.file(log),
+    },
+  );
   await Bun.sleep(4000);
   await at(332, 657, "homeward-1", 2500);
   await Bun.sleep(5000);
   await capture(device, "homeward-2");
   await at(332, 657, "homeward-3", 8000);
   await probe("homeward");
-  const diagnose = async (title: string, predicate: string) => {
-    const lines =
-      await $`xcrun simctl spawn ${device} log show --last 4m --style compact --predicate ${predicate}`
-        .quiet()
-        .nothrow()
-        .text();
-    for (const line of lines.split("\n").slice(0, 60))
-      console.log("PROBE", title, line.slice(0, 420));
-  };
-  await diagnose(
-    "extension",
-    'eventMessage CONTAINS "app.clef.chat.share" AND (messageType == error OR messageType == fault OR eventMessage CONTAINS[c] "fail" OR eventMessage CONTAINS[c] "exit" OR eventMessage CONTAINS[c] "crash")',
-  );
-  await diagnose("share", 'process == "Share" AND (messageType == error OR messageType == fault)');
+  watch.kill();
+  const lines = (await Bun.file(log).text()).split("\n");
+  console.log("PROBE lines", lines.length);
+  for (const line of lines.slice(0, 160)) console.log("PROBE log", line.slice(0, 420));
   const reports = await $`ls -t ${process.env.HOME}/Library/Logs/DiagnosticReports`
     .quiet()
     .nothrow()
@@ -355,10 +365,6 @@ try {
   await $`xcrun simctl launch --terminate-running-process ${device} app.clef.chat`;
   await chat(device).catch((error) => console.log("PROBE chat", String(error).slice(0, 300)));
   await Bun.sleep(4000);
-  await diagnose(
-    "donation",
-    'process == "Homeward" AND (subsystem == "com.apple.siri" OR subsystem CONTAINS "intents" OR eventMessage CONTAINS[c] "donat")',
-  );
 } finally {
   server.stop(true);
   if (device) await $`xcrun simctl delete ${device}`;
