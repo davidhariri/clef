@@ -16,6 +16,7 @@ const pictureFormats = [
 const pictureTypes = pictureFormats.map((format) => `image/${format}`).join(", ");
 const connect = globalThis.fetch;
 let remaining = 10;
+let searchLimited = false;
 
 export function publicPage(value: string) {
   const url = new URL(value);
@@ -181,11 +182,17 @@ export async function searchRequest(input: RequestInfo | URL, init?: RequestInit
     throw new Error("Unsupported search request");
   }
 
+  if (searchLimited) {
+    throw new Error("Exa rate limit reached");
+  }
+
   const response = await request(new URL(input), init.signal, {
     searchBody: init.body,
   });
   try {
+    searchLimited ||= response.status === 429;
     const { text } = await readBody(response, 512_000, true);
+    searchLimited ||= /"ai\.exa\/rateLimited"\s*:\s*true/.test(text);
     return new Response(text);
   } finally {
     if (!response.bodyUsed) {

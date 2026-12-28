@@ -439,7 +439,7 @@ Each relay uses one APNs environment and app ID. It reuses an HTTP/2 connection 
 - The worker uses the Exa provider from Pi Web Access. It sends search terms to the public Exa MCP endpoint without a key. It does not load local Pi settings or switch to another provider. It reads public HTTPS pages directly. Sites can see the server's public IP address. Search terms and URLs can contain private information.
 - The worker checks each URL and each redirect. It rejects credentials, nonstandard ports, IP literals, and hosts that resolve to nonpublic addresses. It connects to a checked address and uses the original host name for HTTPS. It sends no cookies.
 - The reader uses the same article extraction libraries as Pi Web Access. LinkeDOM parses HTML without a browser. Mozilla Readability selects the article. Turndown converts it to Markdown. The worker does not run page scripts.
-- Each task can make ten requests in 40 seconds. Redirects and Exa retries count toward this limit. The worker limits a download to 2,000,000 bytes, the text of a page to 30,000 UTF-16 code units, and the result to 50,000.
+- Each task can make ten requests in 40 seconds. Redirects and Exa retries count toward this limit. If Exa refuses a search because of its rate limit, the task sends no more searches. The worker limits a download to 2,000,000 bytes, the text of a page to 30,000 UTF-16 code units, and the result to 50,000.
 
 Preview encryption protects notification text between the server and the device. It does not provide end-to-end encryption for the chat. A selected cloud model receives the context sent to it. A compromised running server can read its own data.
 

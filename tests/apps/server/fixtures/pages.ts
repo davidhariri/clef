@@ -55,7 +55,16 @@ Object.assign(dns, {
   },
 });
 
+let searchRefused = false;
+
 function search(query: string) {
+  if (searchRefused) throw new Error("Unexpected search after a refusal");
+  searchRefused = query === "rate limited" || query === "too many requests";
+  if (query === "too many requests") {
+    return new Response("Slow down", {
+      status: 429,
+    });
+  }
   if (query === "rate limited") {
     return Response.json({
       result: {
