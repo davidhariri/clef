@@ -23,8 +23,8 @@ jobs:
       - timeout-minutes: 32
         run: |
           mkdir -p "$RUNNER_TEMP/shots"
-          sed -i '' 's/^  const connection = JSON/  await Bun.sleep(90000);
-  const connection = JSON/' tests/apps/apple/links.ts
+          perl -0pi -e 's/  const connection = JSON/  await Bun.sleep(90000);\n  const connection = JSON/' tests/apps/apple/links.ts
+          grep -c 'sleep(90000)' tests/apps/apple/links.ts
           SCREENSHOTS="$RUNNER_TEMP/shots" bun tests/apps/apple/links.ts
       - if: always()
         run: |
