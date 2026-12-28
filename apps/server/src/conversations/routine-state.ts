@@ -37,7 +37,6 @@ export type Routine = RoutineDraft & {
   lastAt?: number;
   requestId?: string;
   status?: RunStatus | LegacyStatus;
-  approvedScript?: string;
   task?: TaskId<null>;
   run?: {
     id: string;
@@ -74,10 +73,6 @@ export function routineName({ name, prompt }: Pick<RoutineInput, "name" | "promp
   if (name) return name;
   const line = prompt.split("\n", 1)[0] ?? "";
   return line.length <= 60 ? line : `${line.slice(0, 60).replace(/[\uD800-\uDBFF]$/, "")}…`;
-}
-
-export function needsApproval(item: Routine) {
-  return item.script !== undefined && item.script !== item.approvedScript;
 }
 
 export function nextRun(item: RoutineInput, now: number) {

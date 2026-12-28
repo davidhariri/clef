@@ -20,7 +20,6 @@ import {
   createRoutine,
   findRoutine,
   finishRun,
-  needsApproval,
   nextRun,
   type Routine,
   type RoutineDraft,
@@ -34,8 +33,6 @@ import type { Mutate } from "./service.ts";
 export type RoutineToggle = {
   id: string;
   enabled: boolean;
-  confirmScript?: boolean;
-  script?: string;
   timeZone?: string;
 };
 
@@ -52,6 +49,7 @@ type Change =
 
 type RetiredFields = {
   installation?: string;
+  approvedScript?: string;
 };
 
 export type Retired = TaskId<null>[];
@@ -78,13 +76,6 @@ function checkZone(item: Routine, { enabled, timeZone }: RoutineToggle) {
       "Only set timeZone when enabling a local daily routine",
     );
   }
-}
-
-function approveScript(item: Routine, reviewed: string | undefined) {
-  if (item.script === undefined || !needsApproval(item)) return;
-  if (reviewed !== item.script)
-    throw new HttpError(409, "script_changed", "Review the latest script before enabling it");
-  item.approvedScript = item.script;
 }
 
 export function routines(
@@ -140,8 +131,6 @@ export function routines(
 
   async function enable(tx: Tx, item: Routine) {
     if (item.nextAt !== null) return;
-    if (needsApproval(item))
-      throw new HttpError(400, "confirm_script", "Confirm that the script can run on this server");
     item.nextAt = nextRun(item, Date.now());
     item.task = await createTask(tx, item, false);
   }
@@ -160,14 +149,11 @@ export function routines(
     }
     if (item.nextAt !== null) return;
 
-    if (change.confirmScript) approveScript(item, change.script);
     useLocalZone(item, change.timeZone);
     await enable(tx, item);
   }
 
   async function test(tx: Tx, item: Routine) {
-    if (needsApproval(item))
-      throw new HttpError(400, "confirm_script", "Enable the routine once to approve its script");
     if (item.run) throw new HttpError(409, "routine_running", "Wait for the current run to finish");
     startRun(item, await createTask(tx, item, true), Date.now());
   }
@@ -192,7 +178,6 @@ export function routines(
   }
 
   function readiness(item: Routine) {
-    if (needsApproval(item)) return "approval" as const;
     return item.dailyTime && !item.timeZone ? ("time" as const) : ("on" as const);
   }
 
@@ -249,7 +234,7 @@ export function routines(
       delete item[key];
     Object.assign(item, next);
 
-    if (!active) return needsApproval(item) ? ("approval" as const) : ("paused" as const);
+    if (!active) return "paused" as const;
     return rescheduled ? activate(tx, item, device) : ("on" as const);
   }
 
@@ -265,11 +250,11 @@ export function routines(
   }
 
   function describe(routine: Routine) {
-    const { agent, requestId, draftInput, localTime, task, run, approvedScript, ...item } = routine;
+    const { agent, requestId, draftInput, localTime, task, run, ...item } = routine;
     return {
       ...item,
       name: routineName(routine),
-      needsApproval: needsApproval(routine),
+      needsApproval: false,
     };
   }
 
@@ -327,8 +312,8 @@ export function routines(
     await harness.commit(async (tx) => {
       for (const item of (await tx.doc(routineState)).items as (Routine & RetiredFields)[]) {
         delete item.installation;
+        delete item.approvedScript;
         if (item.nextAt === null || item.task !== undefined) continue;
-        if (item.script !== undefined) item.approvedScript = item.script;
         item.task = await createTask(tx, item, false);
       }
     }, context);

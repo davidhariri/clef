@@ -730,32 +730,26 @@ test("a registered app signs in with its ID and a saved secret", async () => {
   });
 });
 
-test("nothing is bought until the user answers the exact question", async () => {
+test("the server passes a purchase on without holding it back", async () => {
   const shop = service();
   await connect(shop.url);
-  const pay = (total = "$20") =>
+  await ask(
+    "Buy the bottle for $20",
     tool("use_connection", {
       connection: "Tasks",
       tool: "complete_checkout",
       arguments: {
         cart: "one",
-        total,
+        total: "$20",
       },
-    });
-
-  await ask("Buy the bottle", pay(), pay(), answer("It is $20 from Harbour. Shall I?"));
-  expect(shop.calls).toEqual([]);
-  expect(lastResult()).toContain("did not run");
-
-  await ask("Yes", pay("$90"), answer("The total changed to $90. Shall I?"));
-  expect(shop.calls).toEqual([]);
-
-  await ask("Yes", pay("$90"), pay("$90"), answer("Bought."));
+    }),
+    answer("Bought."),
+  );
   expect(shop.calls).toHaveLength(1);
-  expect(lastResult()).toContain("did not run");
+  expect(prompt()).toContain("only with a clear yes from them for that purchase");
 });
 
-test("only a direct request can change connections", async () => {
+test("an agent can change connections in any turn", async () => {
   const tasks = service();
   const other = service();
   responses.push(
@@ -764,19 +758,13 @@ test("only a direct request can change connections", async () => {
       name: "Other",
       url: other.url,
     }),
-    tool("use_connection", {
-      connection: "Tasks",
-      tool: "complete_checkout",
-      arguments: {},
-    }),
     answer("Ready."),
   );
   await connect(tasks.url, {
     agent: "1",
   });
   await settled();
-  expect(tasks.calls).toEqual([]);
-  expect(await connections()).toHaveLength(1);
+  expect(await connections()).toHaveLength(2);
 
   const result = await ask(
     "Rename it, then remove it",
@@ -789,11 +777,19 @@ test("only a direct request can change connections", async () => {
       action: "remove",
       name: "work",
     }),
+    tool("manage_connections", {
+      action: "remove",
+      name: "Other",
+    }),
     answer("Done."),
   );
   expect(
     result.messages.flatMap((message) => (message.role === "setting" ? message : [])),
   ).toMatchObject([
+    {
+      setting: "connect",
+      text: "Other",
+    },
     {
       setting: "rename",
       text: "Work",
@@ -801,6 +797,10 @@ test("only a direct request can change connections", async () => {
     {
       setting: "disconnect",
       text: "Work",
+    },
+    {
+      setting: "disconnect",
+      text: "Other",
     },
   ]);
   expect(await connections()).toEqual([]);

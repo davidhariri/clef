@@ -166,7 +166,7 @@ test("unsafe or invalid instructions are neither returned nor overwritten", asyn
         path,
       ]),
     () => writeFile(path, Buffer.from("ff", "hex")),
-    () => writeFile(path, "x".repeat(8193)),
+    () => writeFile(path, "x".repeat(1024 * 1024 + 1)),
   ]) {
     await create();
     const before = await lstat(path);
@@ -354,11 +354,14 @@ test("an agent can start its guidance from an empty file and learns when it is t
     "write",
     {
       path: "../AGENTS.md",
-      content: "x".repeat(8193),
+      content: `Keep this. ${"🌐".repeat(2048)} The end.`,
     },
   ]);
-  expect(long.calls[1]).toContain("../AGENTS.md cannot be used");
-  expect((await request()).status).toBe(409);
+  const { content } = JSON.parse(long.calls[1] ?? "").messages[0];
+  expect(content).toContain("Keep this.");
+  expect(content).toContain("only its start is above");
+  expect(content).not.toContain("The end.");
+  expect((await (await request()).json()).text).toEndWith("The end.");
 
   await run("Shorten it", [
     "write",

@@ -24,11 +24,6 @@ function toggle(id: string, body: unknown) {
     ...("timeZone" in body && {
       timeZone: routineTimeZone(body.timeZone),
     }),
-    ...("script" in body &&
-      typeof body.script === "string" && {
-        script: body.script,
-      }),
-    confirmScript: "confirmScript" in body,
   };
 }
 

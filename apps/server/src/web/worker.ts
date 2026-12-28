@@ -15,7 +15,8 @@ import {
 } from "./download.ts";
 import { searchPages } from "./search.ts";
 
-const maximumOutput = 12_000;
+const maximumPage = 30_000;
+const maximumOutput = 50_000;
 globalThis.fetch = Object.assign(searchRequest, globalThis.fetch);
 
 function argument(args: unknown, key: string, limit: number) {
@@ -48,10 +49,10 @@ const read: CodemodeTool = {
     const { text, type, url } = await download(page, 2_000_000, signal);
     if (type === "text/html" || type === "application/xhtml+xml") {
       const { article } = await import("./article.ts");
-      return article(text, url).slice(0, maximumOutput);
+      return article(text, url).slice(0, maximumPage);
     }
 
-    return text.slice(0, maximumOutput);
+    return text.slice(0, maximumPage);
   },
 };
 
@@ -64,7 +65,7 @@ async function run(code: string) {
     ],
     interruptBudget: 10000,
     memoryLimitBytes: 8 * 1024 * 1024,
-    timeoutMs: 15_000,
+    timeoutMs: 40_000,
   });
 
   try {

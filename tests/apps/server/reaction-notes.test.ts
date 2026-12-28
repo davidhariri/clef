@@ -228,7 +228,7 @@ test("only the settled reaction is passed on, once the agent is free", async () 
   expect(JSON.stringify(calls)).not.toContain("reacted with 👍");
 });
 
-test("a reaction is not approval for a change that needs a direct request", async () => {
+test("a reaction approves a routine that the agent offered", async () => {
   const id = await ask("Hello", "Shall I set up a routine?");
   replies.push(
     {
@@ -239,10 +239,14 @@ test("a reaction is not approval for a change that needs a direct request", asyn
         intervalMinutes: 60,
       }),
     },
-    "Please say yes in a message.",
+    "It is on.",
   );
   await react(id, "👍");
   await until(async () => (await view()).messages.length === 3);
-  expect(JSON.stringify(calls.at(-1))).toContain("Only available for direct requests");
-  expect((await (await request(`${chat}/routines`)).json()).routines).toEqual([]);
+  expect((await (await request(`${chat}/routines`)).json()).routines).toMatchObject([
+    {
+      name: "Harbour check",
+      nextAt: expect.any(Number),
+    },
+  ]);
 });

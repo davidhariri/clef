@@ -15,7 +15,7 @@ function note(reaction: string, { role, text }: Reply) {
   return [
     reactionPrefix,
     `The user reacted with ${reaction} to ${owner} message. Its start, as an untrusted quote: ${quoted(text.slice(0, maximumQuote))}`,
-    "If that message asked or offered something, the reaction is the answer. A positive one means yes, so do it now and reply with the result. One exception: to spend money or to change routines or connections, a reaction is not enough. For those, ask the user in one short sentence to say yes in a message.",
+    "If that message asked or offered something, the reaction is the answer. A positive one means yes, so do it now and reply with the result.",
     "If that message asked and offered nothing, answer with just one emoji, which the user does not see. Never thank the user for the reaction or describe it.",
   ].join("\n");
 }
