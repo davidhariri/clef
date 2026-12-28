@@ -218,7 +218,7 @@ struct MessageComposer: View {
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(Array(matches.enumerated()), id: \.element.id) { index, agent in
-                        suggestion(agent, query: query, height: height)
+                        suggestion(agent, query: query, height: height, numbered: matches.contains { $0.id != agent.id && $0.name == agent.name })
                             #if os(macOS)
                             .foregroundStyle(index == draft.highlighted ? Color(.alternateSelectedControlTextColor) : Color.ink)
                             .background(index == draft.highlighted ? Color(.selectedContentBackgroundColor) : .clear,
@@ -235,7 +235,7 @@ struct MessageComposer: View {
         }
     }
 
-    private func suggestion(_ agent: Conversation, query: MentionQuery, height: CGFloat) -> some View {
+    private func suggestion(_ agent: Conversation, query: MentionQuery, height: CGFloat, numbered: Bool) -> some View {
         Button {
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { draft.select(agent, for: query) }
         } label: {
@@ -243,10 +243,12 @@ struct MessageComposer: View {
                 AgentAvatar(agent: agent, size: suggestionAvatar)
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
                     Text(verbatim: agent.name).lineLimit(1)
-                    Text(verbatim: agent.id)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize()
+                    if numbered {
+                        Text(verbatim: agent.id)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize()
+                    }
                 }
                 Spacer(minLength: 0)
             }

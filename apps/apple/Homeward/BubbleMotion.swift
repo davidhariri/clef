@@ -107,7 +107,7 @@ struct BubbleDestination: ViewModifier {
         content
             .anchorPreference(key: SentBubbles.self, value: .bounds) { anchor in
                 guard let origin else { return [] }
-                return [SentBubble(id: message.displayID, text: message.userText(tint.foreground), tint: tint, origin: origin, destination: anchor)]
+                return [SentBubble(id: message.displayID, text: message.userText, tint: tint, origin: origin, destination: anchor)]
             }
             .animation(nil) { $0.opacity(origin == nil ? 1 : 0) }
     }
