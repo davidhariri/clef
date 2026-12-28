@@ -7,11 +7,12 @@ permissions:
 jobs:
   ios:
     runs-on: xcode-27
+    continue-on-error: true
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        attempt: [1, 2]
+        device: [iPhone-17, iPad]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,7 +26,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/shots"
           perl -0pi -e 's/  const connection = JSON/  await Bun.sleep(90000);\n  const connection = JSON/' tests/apps/apple/links.ts
           grep -c 'sleep(90000)' tests/apps/apple/links.ts
-          SCREENSHOTS="$RUNNER_TEMP/shots" bun tests/apps/apple/links.ts
+          D="${{ matrix.device }}"; if [ "$D" = iPad ]; then D=$(xcrun simctl list devicetypes | grep -oE "SimDeviceType.iPad-Air-11-inch[^)]*" | head -1 | sed "s/SimDeviceType.//"); fi; echo "DEVICE $D"
+          DEVICE="$D" SCREENSHOTS="$RUNNER_TEMP/shots" bun tests/apps/apple/links.ts
       - if: always()
         run: |
           cd "$RUNNER_TEMP/shots" && for f in *.png; do

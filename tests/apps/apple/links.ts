@@ -195,7 +195,8 @@ const checks: Record<string, (device: string) => Promise<void>> = {
     await missing(device, "Reply");
     await capture(device, "link-menu");
     await $`axe tap --udid ${device} --label 'Share…' --post-delay 2`;
-    await find(device, "Copy");
+    await find(device, "dismiss popup");
+    await missing(device, "Open in Browser");
     await capture(device, "share");
   },
 
@@ -256,7 +257,7 @@ let device = "";
 try {
   const app = await build(folder);
   device = (
-    await $`xcrun simctl create LinkProbe com.apple.CoreSimulator.SimDeviceType.iPhone-17`.text()
+    await $`xcrun simctl create LinkProbe com.apple.CoreSimulator.SimDeviceType.${process.env.DEVICE ?? "iPhone-17"}`.text()
   ).trim();
   await $`xcrun simctl boot ${device}`;
   await $`xcrun simctl bootstatus ${device}`.quiet();
