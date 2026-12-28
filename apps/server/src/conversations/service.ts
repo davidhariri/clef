@@ -1,4 +1,3 @@
-import { join } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
   AgentDoc,
@@ -10,7 +9,6 @@ import {
   type LiveState,
   type Storage,
 } from "@earendil-works/pi-durable";
-import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { codingEnvironment } from "../coding/index.ts";
 import {
   type ConnectionRequests,
@@ -26,6 +24,7 @@ import {
   instructionFiles,
 } from "../custom-instructions/index.ts";
 import { HttpError } from "../http/index.ts";
+import { logWarning } from "../log/index.ts";
 import { type Notifications, notifications } from "../notifications/index.ts";
 import type { Providers } from "../providers/index.ts";
 import type { SecretStore } from "../secrets/index.ts";
@@ -34,6 +33,7 @@ import { agentMessaging } from "./agent-messages.ts";
 import { fileBytes, type fileContent } from "./attachments.ts";
 import { type Catalog, type ConversationSummary, openCatalog } from "./catalog.ts";
 import { resumeConnected } from "./connected.ts";
+import { openStorage } from "./erasure.ts";
 import { helperOwner } from "./helper-state.ts";
 import { installHelpers } from "./helpers.ts";
 import { installImageGeneration } from "./image-generation.ts";
@@ -135,7 +135,8 @@ export async function openConversations(options: ConversationOptions): Promise<C
     "To react to the latest user message instead of sending a reply, answer with just one emoji.",
   ].join(" ");
 
-  const storage = await openNodeSqliteStorage(join(options.dataDirectory, "conversations.sqlite"));
+  const { storage, erase, finishErasing } = await openStorage(options.dataDirectory);
+  const erased = await finishErasing();
   const registry = createRegistry();
   const coding = await codingEnvironment(options.dataDirectory, options.secrets.forCommand);
   registry.install(coding.extension);
@@ -174,6 +175,7 @@ export async function openConversations(options: ConversationOptions): Promise<C
       throw error;
     },
   );
+  if (erased.length) await catalog.forgetErased(erased);
   const mutate = conversationMutations();
   installCustomInstructions(registry, files, catalog);
   if (options.providers.subscription) {
@@ -270,6 +272,7 @@ export async function openConversations(options: ConversationOptions): Promise<C
     pictures,
     reactionNotes(harness, catalog, push),
     mutate,
+    (id) => erase(harness, id),
   );
 }
 
@@ -320,7 +323,10 @@ function createConversations(
   pictures: Pictures,
   notes: ReactionNotes,
   mutate: Mutate,
+  erase: (id: number) => Promise<void>,
 ): Conversations {
+  let closed = false;
+
   function agentId(id: string) {
     const chat = catalog.find(id);
     if (!chat) {
@@ -446,6 +452,7 @@ function createConversations(
     push,
     generateImage,
     async close() {
+      closed = true;
       schedule.close();
       notes.close();
       push.close();
@@ -467,8 +474,9 @@ function createConversations(
         const result = await catalog.remove(id);
         if (result === "removed") {
           pictures.remove(id);
-          await abortBackground(harness, Number(id) as ConversationId);
-          await schedule.cancel(id);
+          void erase(Number(id)).catch((error: unknown) => {
+            if (!closed) logWarning("Could not erase a deleted agent yet", error);
+          });
         }
         return result;
       });

@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type RunningServer, startServer } from "../../../apps/server/src/index.ts";
@@ -488,6 +488,9 @@ test("pause cancels a preflight, delete survives restart and removing an agent c
   await restart(due + 5 * interval);
   expect((await request(path)).status).toBe(404);
   expect(calls).toHaveLength(0);
+  for (const file of await readdir(directory))
+    if (file.startsWith("conversations.sqlite"))
+      expect((await readFile(join(directory, file))).includes(prompt)).toBe(false);
 });
 
 const daily = {

@@ -91,7 +91,7 @@ struct AgentList: View {
                 Task { await save { try await server.delete(agent.id) } }
             }
         } message: { agent in
-            Text("This removes “\(agent.name)” from Homeward on all devices. The server keeps the history and instructions.")
+            Text("This erases “\(agent.name)” with its chat, routines and files, on all devices. You can’t undo this.")
         }
         .alert("Couldn’t update agents", isPresented: Binding(
             get: { error != nil },

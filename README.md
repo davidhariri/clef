@@ -109,7 +109,7 @@ While helpers work, the chat title shows how many are working. Tap the stop butt
 
 Tap **+** to take a photo, select photos, or choose files. You can send up to four items, with or without a caption. The app resizes photos and removes location metadata. Use a model with vision for photos. The app sends text files and selectable text from PDFs, not the original PDF or its images. The combined text limit is 32 KiB.
 
-Swipe left on an agent to **Rename** or **Delete** it. Wait for any reply to finish before deleting. Deletion removes the agent from Homeward on all devices. The server keeps its history and files. If you delete the last agent, Homeward creates a new Chief with an empty history and blank instructions.
+Swipe left on an agent to **Rename** or **Delete** it. Wait for any reply to finish before deleting. Deletion removes the agent from Homeward on all devices and erases its chat, routines, instructions, and files from the server. This cannot be undone. The server erases its last internal notes on the agent the next time that it starts. Agents that you deleted with an older version keep their history and files on the server. Copies in your own backups also stay. If you delete the last agent, Homeward creates a new Chief with an empty history and blank instructions.
 
 Open **Settings** with the gear on the agent list. On a phone, go back from a conversation to see the list. On a Mac, press Command-Comma.
 

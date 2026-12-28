@@ -1,5 +1,7 @@
+import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { cp, mkdtemp, readdir, readFile, rename, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -294,6 +296,133 @@ test("a helper works in the agent's folder with its tools and sees only its mess
   expect(await chats.list()).toHaveLength(1);
   expect(await readdir(join(directory, "agents"))).toEqual([
     "1",
+  ]);
+});
+
+async function stored(name: string) {
+  const files = (await readdir(directory)).filter((file) => file.startsWith(name));
+  return Buffer.concat(await Promise.all(files.map((file) => readFile(join(directory, file)))));
+}
+
+async function storedWords(words: string[]) {
+  const bytes = await stored("conversations.sqlite");
+  return words.filter((word) => bytes.includes(word));
+}
+
+async function fillAgent() {
+  await chats.rename("1", "Zebrafinch");
+  await chats.customInstructions.set("1", "Quokka guidance");
+  replies.push(start(task), answer("Walrus answer"), answer("Narwhal summary"));
+  helpers.set(task, [
+    tool("write", {
+      path: "plan.md",
+      content: "Axolotl plan",
+    }),
+    answer("Ocelot report"),
+  ]);
+  await send("Pangolin question");
+  await completed();
+}
+
+const agentWords = [
+  "Zebrafinch",
+  "Pangolin question",
+  "Walrus answer",
+  "Narwhal summary",
+  "Axolotl plan",
+  "Ocelot report",
+  task,
+];
+
+test("deleting an agent erases its chat, helpers and files, and keeps other agents", async () => {
+  const other = await chats.create(randomUUID(), "Neighbour");
+  if (!other) throw new Error("Missing agent");
+  await chats.customInstructions.set(other.id, "Neighbour guidance");
+  replies.push(answer("Neighbour answer"));
+  await chats.send(
+    other.id,
+    {
+      text: "Neighbour question",
+      files: [],
+      utcOffsetMinutes: 0,
+    },
+    randomUUID(),
+  );
+  await until(async () => (await chats.get(other.id, false))?.messages.length === 2);
+  await fillAgent();
+  expect(await storedWords(agentWords)).toEqual(agentWords);
+
+  expect(await chats.remove("1")).toBe("removed");
+  await until(() => !existsSync(join(directory, "agents", "1")));
+  expect(await storedWords(agentWords)).toEqual([]);
+  expect(await chats.create(randomUUID(), "Still working")).toBeDefined();
+
+  await chats.close();
+  chats = await open();
+  expect(await storedWords(agentWords)).toEqual([]);
+  expect((await chats.list()).map(({ title }) => title)).toEqual([
+    "Neighbour",
+    "Still working",
+  ]);
+  expect((await chats.get(other.id, false))?.messages.map(({ text }) => text)).toEqual([
+    "Neighbour question",
+    "Neighbour answer",
+  ]);
+  expect(await chats.customInstructions.get(other.id)).toBe("Neighbour guidance\n");
+
+  const db = new Database(join(directory, "conversations.sqlite"), {
+    readonly: true,
+  });
+  for (const table of [
+    "entries",
+    "submissions",
+    "tasks",
+  ])
+    expect(db.query(`SELECT 1 FROM ${table} WHERE conversation_id = 1`).get()).toBeNull();
+  expect(
+    db.query("SELECT 1 FROM documents WHERE scope_kind = 'conversation' AND owner_id = 1").get(),
+  ).toBeNull();
+  db.close();
+});
+
+test("an interrupted deletion finishes at the next start", async () => {
+  await chats.create(randomUUID(), "Neighbour");
+  await fillAgent();
+  await chats.close();
+  const before = `${directory}-before`;
+  await cp(directory, before, {
+    recursive: true,
+  });
+
+  chats = await open();
+  expect(await chats.remove("1")).toBe("removed");
+  await chats.close();
+  const deleted = new Database(join(directory, "conversations.sqlite"));
+  const list = `document_id = (SELECT id FROM documents WHERE kind = '"clef.chats"')`;
+  const saved = deleted
+    .query(`SELECT content FROM document_revisions WHERE kind = 'base' AND ${list}`)
+    .get() as {
+    content: string;
+  };
+  deleted.close();
+
+  const interrupted = new Database(join(before, "conversations.sqlite"));
+  interrupted.run(`DELETE FROM document_revisions WHERE kind = 'delta' AND ${list}`);
+  interrupted.run(`UPDATE document_revisions SET content = ? WHERE ${list}`, [
+    saved.content,
+  ]);
+  interrupted.close();
+  await rm(directory, {
+    recursive: true,
+  });
+  await rename(before, directory);
+  expect(await storedWords(agentWords)).toContain("Pangolin question");
+
+  chats = await open();
+  expect(await storedWords(agentWords)).toEqual([]);
+  expect(existsSync(join(directory, "agents", "1"))).toBe(false);
+  expect((await chats.list()).map(({ title }) => title)).toEqual([
+    "Neighbour",
   ]);
 });
 

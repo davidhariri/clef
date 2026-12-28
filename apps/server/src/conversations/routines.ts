@@ -358,17 +358,6 @@ export function routines(
       await repair();
       clock = setInterval(() => void maintain(), wakeInterval);
     },
-    async cancel(agent: string) {
-      const { tasks } = await harness.inspect(context);
-      retire(
-        tasks
-          .filter(
-            ({ record }) =>
-              record.kind === job.definition.name && String(record.conversationId) === agent,
-          )
-          .map(({ record }) => record.id as TaskId<null>),
-      );
-    },
     close() {
       clearInterval(clock);
     },
