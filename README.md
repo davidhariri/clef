@@ -119,7 +119,7 @@ Your agent can hand longer work to background helpers, up to four at a time. Kee
 
 While helpers work, the chat title shows how many are working. Tap the stop button and choose **Stop All Work** to stop the reply, helpers, and queued messages in that chat. This does not pause routines or undo file changes.
 
-Tap **+** to take a photo, select photos, or choose files. You can send up to four items, with or without a caption. The app resizes photos and removes location metadata. Use a model with vision for photos. The app sends text files and selectable text from PDFs, not the original PDF or its images. The combined text limit is 32 KiB.
+Tap **+** to take a photo, select photos, or choose files. You can also paste copied pictures into the message. You can send up to four items, with or without a caption. The app resizes photos and removes location metadata. Use a model with vision for photos. The app sends text files and selectable text from PDFs, not the original PDF or its images. The combined text limit is 32 KiB.
 
 Swipe left on an agent to **Rename** or **Delete** it. Wait for any reply to finish before deleting. Deletion removes the agent from Homeward on all devices and erases its chat, routines, instructions, and files from the server. This cannot be undone. The server erases its last internal notes on the agent the next time that it starts. Agents that you deleted with an older version keep their history and files on the server. Copies in your own backups also stay. If you delete the last agent, Homeward creates a new Chief with an empty history and blank instructions.
 
