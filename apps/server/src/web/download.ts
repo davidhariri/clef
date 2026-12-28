@@ -52,14 +52,18 @@ type RequestOptions = {
   accept?: string;
 };
 
+export function countRequest() {
+  if (--remaining < 0) {
+    throw new Error("Request limit reached");
+  }
+}
+
 async function request(
   page: URL,
   signal: AbortSignal,
   { searchBody, accept }: RequestOptions = {},
 ) {
-  if (--remaining < 0) {
-    throw new Error("Request limit reached");
-  }
+  countRequest();
 
   const addresses = await dns.lookup(page.hostname, {
     all: true,

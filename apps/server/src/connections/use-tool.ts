@@ -15,7 +15,7 @@ import {
   type Tool,
   toMcpModelContent,
 } from "@earendil-works/pi-mcp";
-import { cardsReminder } from "../web/index.ts";
+import { cardsReminder, searchAccount } from "../web/index.ts";
 import type { ConnectionManager } from "./manager.ts";
 import { quoted, text } from "./output.ts";
 import type { SavedConnection } from "./store.ts";
@@ -252,7 +252,7 @@ export function useConnections(connections: ConnectionManager) {
     hooks: [
       hook(GenerationTask, {
         beforeRequest({ messages }) {
-          const connected = connections.list();
+          const connected = connections.list().filter(({ url }) => url !== searchAccount.url);
           if (!connected.length) return undefined;
 
           return {

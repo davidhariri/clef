@@ -13,7 +13,7 @@ import {
 } from "@earendil-works/pi-mcp/oauth";
 import { HttpError } from "../http/index.ts";
 import { startDeviceApproval, supportsDeviceApproval } from "./device.ts";
-import type { ConnectionStore, SavedConnection } from "./store.ts";
+import { type ConnectionStore, type SavedConnection, signInDisabled } from "./store.ts";
 
 type Registration = "cimd" | "dcr";
 
@@ -249,8 +249,7 @@ export function connectionSignIn(store: ConnectionStore, resolve: (template: str
   }
 
   return {
-    async supported({ id, url }: Pick<SavedConnection, "id" | "url">) {
-      if (!store.canSeal) return false;
+    async offered({ id, url }: Pick<SavedConnection, "id" | "url">) {
       try {
         return Boolean((await serverInfo(url, challenges.get(id))).authorizationServerMetadata);
       } catch {
@@ -272,12 +271,7 @@ export function connectionSignIn(store: ConnectionStore, resolve: (template: str
       allowed: AbortSignal,
       approved: () => Promise<void>,
     ): Promise<SignInPage | undefined> {
-      if (!store.canSeal)
-        throw new HttpError(
-          503,
-          "sign_in_disabled",
-          "Set HOMEWARD_PROVIDER_KEY to sign in to connections",
-        );
+      if (!store.canSeal) throw signInDisabled();
 
       approvals.get(connection.id)?.abort();
       const challenge = challenges.get(connection.id);

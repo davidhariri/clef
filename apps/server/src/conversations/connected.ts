@@ -1,8 +1,9 @@
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { Harness } from "@earendil-works/pi-durable";
-import type { ConnectionRequests } from "../connections/index.ts";
+import type { ConnectionRequests, SavedConnection } from "../connections/index.ts";
 import { logWarning } from "../log/index.ts";
 import type { Notifications } from "../notifications/index.ts";
+import { searchAccount } from "../web/index.ts";
 import { quoted } from "./background-request.ts";
 import type { Catalog } from "./catalog.ts";
 import { submitNote } from "./idle-input.ts";
@@ -15,7 +16,7 @@ export function resumeConnected(
   catalog: Catalog,
   push: Notifications,
 ): ConnectionRequests["resume"] {
-  async function resume(id: string, name: string) {
+  async function resume(id: string, { name, url }: SavedConnection) {
     const conversation = await catalog.forInput(id);
     if (!conversation) return;
 
@@ -23,7 +24,10 @@ export function resumeConnected(
       [
         connectedPrefix,
         `The user tapped the button on your connection card, and ${quoted(name)} is ready to use.`,
-        "Continue with what the user asked for in this chat, and use it for that. Do not greet, and do not explain the connection. If there is nothing left to do, say in one short sentence what you can do with it now.",
+        url === searchAccount.url
+          ? "Your web searches now use this account. Continue with what the user asked for in this chat, and search with codemode again."
+          : "Continue with what the user asked for in this chat, and use it for that.",
+        "Do not greet, and do not explain the connection. If there is nothing left to do, say in one short sentence what you can do with it now.",
       ].join("\n"),
     );
     const state = await harness.snapshot(messageState, conversation.id, BACKGROUND_CONTEXT);
@@ -31,8 +35,8 @@ export function resumeConnected(
     if (submission && installation) push.watch(submission, installation);
   }
 
-  return (id, { name }) => {
-    void resume(id, name).catch((error: unknown) => {
+  return (id, connection) => {
+    void resume(id, connection).catch((error: unknown) => {
       if (catalog.has(id)) logWarning("Could not continue after connecting", error);
     });
   };

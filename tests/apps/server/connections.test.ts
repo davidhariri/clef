@@ -6,6 +6,7 @@ import { join } from "node:path";
 import type { ConversationSnapshot } from "../../../apps/server/src/conversations/index.ts";
 import { type RunningServer, startServer } from "../../../apps/server/src/index.ts";
 import { mcpServer } from "./fixtures/mcp.ts";
+import { offlineWorker } from "./fixtures/offline-worker.ts";
 import { mockOllama } from "./fixtures/ollama.ts";
 
 const http = globalThis.fetch;
@@ -25,7 +26,7 @@ type ModelRequest = {
 };
 const requests: ModelRequest[] = [];
 const responses: Response[] = [];
-const sites = new Map<string, () => Response>();
+const sites = new Map<string, (request: Request) => Response | Promise<Response>>();
 const running: ReturnType<typeof mcpServer>[] = [];
 let directory: string;
 let server: RunningServer;
@@ -57,7 +58,7 @@ beforeEach(async () => {
     const request = new Request(input, init);
     const { host, port } = new URL(request.url);
     const site = sites.get(host);
-    if (site) return site();
+    if (site) return site(request);
     if (port !== "11434") return http(input, init);
     requests.push(await request.json());
     const next = responses.shift();
@@ -537,6 +538,185 @@ test("signing in stores only sealed tokens, survives a restart and can be undone
   });
 });
 
+function exaResult(value: object) {
+  return {
+    content: [
+      {
+        type: "text",
+        text: JSON.stringify(value),
+      },
+    ],
+  };
+}
+
+const exaPages = exaResult({
+  results: [
+    {
+      url: "https://news.example.com/start",
+      title: "Weekly news",
+      text: "The river reopened.",
+    },
+    {
+      url: "https://localhost/private",
+      title: "Local",
+      text: "Private page",
+    },
+  ],
+});
+
+async function signInToExa(search: (query: string) => object, agent?: string, ...next: Response[]) {
+  const exa = service({
+    access: "required",
+    documents: true,
+    search,
+  });
+  sites.set("mcp.exa.ai", exa.handle);
+  const offer = (await (await call("/v1/connections")).json()).search;
+  expect(offer.site).toBe("exa.ai");
+  const { id } = await (
+    await connect(offer.url, {
+      name: offer.name,
+      signIn: true,
+    })
+  ).json();
+  const signIn = `/v1/connections/${id}/sign-in`;
+  const { signInUrl } = await (await call(signIn, "POST", {})).json();
+  responses.push(...next);
+  const finished = await call(signIn, "PUT", {
+    agent,
+    callback: `${redirect}?${new URLSearchParams({
+      code: "one",
+      state: new URL(signInUrl).searchParams.get("state") ?? "",
+      iss: "https://mcp.exa.ai",
+    })}`,
+  });
+  expect(await finished.json()).toMatchObject({
+    status: "ready",
+    signedIn: true,
+  });
+  return {
+    ...exa,
+    signIn,
+  };
+}
+
+function searchFor(...queries: string[]) {
+  return tool("codemode", {
+    code: `return await Promise.all(${JSON.stringify(queries)}.map((query) => tools.search({query})))`,
+  });
+}
+
+test("web searches use the signed-in Exa account without giving the worker its token", async () => {
+  const exa = await signInToExa(() => exaPages);
+  await ask("What is new?", searchFor("Weekly news", "River news"), answer("The river reopened."));
+
+  expect(exa.calls.map(({ arguments: { query } }) => query).toSorted()).toEqual([
+    "River news",
+    "Weekly news",
+  ]);
+  expect(exa.calls[0]).toMatchObject({
+    name: "web_search_advanced_exa",
+    authorization: `Bearer ${Array.from(exa.tokens)[0]}`,
+  });
+  const found = lastResult();
+  expect(found).toContain("The river reopened.");
+  expect(found).not.toContain("Private page");
+  expect(prompt()).not.toContain("Connected now: [");
+
+  await ask(
+    "Search a lot",
+    tool("codemode", {
+      code: 'for (let count = 0; count < 11; count++) await tools.search({query: "Weekly news"})',
+    }),
+    answer("Too much."),
+  );
+  expect(lastResult()).toContain("Request limit reached");
+  expect(exa.calls).toHaveLength(12);
+});
+
+test("an Exa account explains a limit, spent credits and a lost sign-in", async () => {
+  const answers: Record<string, object> = {
+    limited: {
+      content: [],
+      _meta: {
+        "ai.exa/rateLimited": true,
+      },
+    },
+    spent: {
+      isError: true,
+      content: [
+        {
+          type: "text",
+          text: "Exa error 402: NO_MORE_CREDITS",
+        },
+      ],
+    },
+    broken: exaResult({}),
+  };
+  const exa = await signInToExa((query) => answers[query] ?? exaPages);
+  for (const [query, reason] of [
+    [
+      "limited",
+      "Exa search rate limit reached",
+    ],
+    [
+      "spent",
+      "The Exa account has no searches left",
+    ],
+    [
+      "broken",
+      "No readable search results",
+    ],
+  ] as const) {
+    await ask(query, searchFor(query), answer("Sorry."));
+    expect(lastResult()).toContain(reason);
+    expect(lastResult()).not.toContain("signIn true");
+  }
+
+  await call(exa.signIn, "DELETE");
+  expect(await connections()).toMatchObject([
+    {
+      name: "Exa",
+      signedIn: false,
+    },
+  ]);
+});
+
+test("a refused search without an account offers the Exa sign-in", async () => {
+  const worker = offlineWorker();
+  try {
+    for (const code of [
+      'return await tools.search({query: "rate limited"})',
+      'try { await tools.search({query: "rate limited"}) } catch (error) { return error.message }',
+    ]) {
+      await ask(
+        "What is new?",
+        tool("codemode", {
+          code,
+        }),
+        answer("Sign in."),
+      );
+      expect(lastResult()).toContain("Exa search rate limit reached");
+      expect(lastResult()).toContain("url https://mcp.exa.ai/mcp?login&tools=");
+    }
+  } finally {
+    worker.mockRestore();
+  }
+});
+
+test("after an Exa sign-in from a chat, the agent searches again", async () => {
+  await ask("What is new?", answer("Sign in to Exa."));
+  const exa = await signInToExa(
+    () => exaPages,
+    "1",
+    searchFor("Weekly news"),
+    answer("The river reopened."),
+  );
+  await settled();
+  expect(prompt()).toContain("Your web searches now use this account");
+  expect(exa.calls).toHaveLength(1);
+});
+
 test("a service that supports published client documents needs no registration", async () => {
   const tasks = service({
     access: "optional",
@@ -915,6 +1095,13 @@ test("without a storage key, open services work and sign-in explains itself", as
     status: "ready",
     canSignIn: false,
   });
+  const locked = service({
+    access: "required",
+  });
+  const blocked = await connect(locked.url, {
+    name: "Locked",
+  });
+  expect(blocked.status).toBe(503);
   const refused = await call(`/v1/connections/${added.id}/sign-in`, "POST", {});
   expect(refused.status).toBe(503);
   expect(await refused.json()).toMatchObject({
