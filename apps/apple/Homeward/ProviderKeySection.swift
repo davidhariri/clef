@@ -107,6 +107,9 @@ struct ProviderKeySection: View {
         case .disconnected:
             Link("1. Create an API key", destination: provider.keyPage)
             SecureField("2. Paste the key", text: $key, prompt: keyPrompt)
+                #if os(macOS)
+                .textFieldStyle(.roundedBorder)
+                #endif
                 .privacySensitive()
                 .opacity(scenePhase == .active ? 1 : 0)
                 #if os(iOS)
