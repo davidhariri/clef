@@ -65,7 +65,7 @@ private struct MainView: View {
         #endif
         .sheet(isPresented: $showingConnections) { ConnectionsSheet(server: server, connection: connection) }
         .sheet(item: $editor.configuring) { agent in
-            AgentSettingsView(api: ChatAPI(connection: connection, id: agent.id), agentName: agent.name) { settings in
+            AgentSettingsView(api: ChatAPI(connection: connection, id: agent.id), agentName: agent.name, path: editor.settingsPath) { settings in
                 server.update(agent.id, tint: settings.tint, shape: settings.shape)
             } finished: {
                 editor.configuring = nil
@@ -128,7 +128,7 @@ private struct MainView: View {
                 .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 400)
                 #endif
         } detail: {
-            ChatView(chat: chat, openSettings: showSettings, openConnections: { showingConnections = true }) { editor.configuring = chat.agent }
+            ChatView(chat: chat, openSettings: showSettings, openConnections: { showingConnections = true }) { editor.configure(chat.agent, path: $0) }
                 #if os(macOS)
                 .frame(minWidth: 400, minHeight: 480)
                 #endif

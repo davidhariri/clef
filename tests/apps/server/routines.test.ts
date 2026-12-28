@@ -347,6 +347,7 @@ test("one overdue run after restart, with script output, durable status and no i
         "Checked",
       ],
     ]);
+    expect(messages[0].routineId).toBe(key);
 
     await restart(now + 1000);
     expect(await list()).toEqual([

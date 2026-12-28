@@ -4,7 +4,7 @@ struct ChatView: View {
     @Bindable var chat: ChatSession
     let openSettings: () -> Void
     let openConnections: () -> Void
-    let openAgentSettings: () -> Void
+    let openAgentSettings: ([AgentSettingsPage]) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .body) private var readingWidth = transcriptWidth
 
@@ -57,7 +57,7 @@ struct ChatView: View {
             ToolbarItem(placement: .primaryAction) { workMenu(work) }
         }
         ToolbarItem(placement: .primaryAction) {
-            Button("Agent Settings", systemImage: "info.circle", action: openAgentSettings)
+            Button("Agent Settings", systemImage: "info.circle") { openAgentSettings([]) }
                 .disabled(chat.agent == nil || chat.server.unreachable)
         }
     }
@@ -117,7 +117,7 @@ struct ChatView: View {
     }
 
     private var agentButton: some View {
-        Button { openAgentSettings() } label: {
+        Button { openAgentSettings([]) } label: {
             VStack(spacing: 0) {
                 HStack(spacing: 6) {
                     if let agent = chat.agent { AgentAvatar(agent: agent, size: 32) }
