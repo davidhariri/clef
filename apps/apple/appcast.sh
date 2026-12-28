@@ -35,7 +35,7 @@ if [ "$build" -le "${published:-0}" ]; then
   exit 1
 fi
 
-xcodebuild -resolvePackageDependencies -project apps/apple/Clef.xcodeproj -scheme Homeward \
+xcodebuild -resolvePackageDependencies -project apps/apple/Clef.xcodeproj -scheme Clef \
   -packageAuthorizationProvider netrc \
   -clonedSourcePackagesDirPath "$work/packages" > "$work/packages.log" || { cat "$work/packages.log" >&2; exit 1; }
 
