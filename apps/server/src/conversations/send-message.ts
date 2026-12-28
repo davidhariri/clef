@@ -6,14 +6,16 @@ import {
   connectionOffer,
 } from "../connections/index.ts";
 import { type SecretStore, secretLabels } from "../secrets/index.ts";
-import type { FetchPicture, Picture } from "./pictures.ts";
+import type { FetchLinkPictures, FetchPicture, Picture } from "./pictures.ts";
 import type { DirectInput } from "./review-tools.ts";
 import {
   linksSchema,
   optionsSchema,
   publicLink,
+  type ReplyLink,
   type RichReply,
   richReply,
+  savedReply,
   textSchema,
   urlLength,
 } from "./rich-reply.ts";
@@ -34,8 +36,16 @@ const fields = new Set([
 
 export type SecretRequest = ReturnType<typeof secretLabels>;
 
-type Sent = Omit<Outgoing, "image"> & {
+type Sent = Omit<Outgoing, "image" | "links"> & {
   picture?: Picture;
+  links?: (ReplyLink & {
+    picture?: Picture;
+  })[];
+};
+
+type SavedDetails = Omit<Outgoing, "image"> & {
+  picture?: Picture;
+  linkPictures?: (Picture | null)[];
 };
 
 type Outgoing = RichReply & {
@@ -55,24 +65,17 @@ export function secretRequest(value: unknown): SecretRequest | undefined {
   }
 }
 
-function attachments(value: object): Omit<Outgoing, "text" | "image" | "final"> | undefined {
-  const rich = {
-    ...("options" in value && {
-      options: value.options,
-    }),
-    ...("links" in value && {
-      links: value.links,
-    }),
-  };
-  const cards = Object.keys(rich).length ? richReply(rich) : {};
-  if (!cards) return;
-
+function attachments(value: object): Omit<Outgoing, "text" | "image" | "final"> {
   const secret = "secret" in value ? secretRequest(value.secret) : undefined;
+  if ("secret" in value && !secret)
+    throw new Error("secret takes just a collection and a name, never a value.");
+
   const connection = "connection" in value ? connectionOffer(value.connection) : undefined;
-  if ("secret" in value && !secret) return;
-  if ("connection" in value && !connection) return;
+  if ("connection" in value && !connection)
+    throw new Error("connection takes a name, a public https:// url and a brief reason.");
+
   return {
-    ...cards,
+    ...richReply(value),
     ...(secret && {
       secret,
     }),
@@ -82,24 +85,29 @@ function attachments(value: object): Omit<Outgoing, "text" | "image" | "final"> 
   };
 }
 
-function outgoing(value: unknown): Outgoing | undefined {
-  if (!value || typeof value !== "object") return;
-  if (Object.keys(value).some((key) => !fields.has(key))) return;
+function outgoing(value: unknown): Outgoing {
+  if (!value || typeof value !== "object") throw new Error("Give the message as an object.");
+  const unknown = Object.keys(value).find((key) => !fields.has(key));
+  if (unknown !== undefined)
+    throw new Error(`Unknown field. Use only ${Array.from(fields).join(", ")}.`);
+
   const written = "text" in value ? value.text : "";
-  if (typeof written !== "string" || written.length > maximumText) return;
-  if ("image" in value && !publicLink(value.image)) return;
-  if ("final" in value && typeof value.final !== "boolean") return;
+  if (typeof written !== "string" || written.length > maximumText)
+    throw new Error(`text must be at most ${maximumText} characters.`);
+  if ("image" in value && !publicLink(value.image))
+    throw new Error("image must be a direct public HTTPS image address.");
+  if ("final" in value && typeof value.final !== "boolean")
+    throw new Error("final must be true or false.");
 
   const text = written.trim();
-  const attached = attachments(value);
-  if (!(text || "image" in value) || !attached) return;
+  if (!(text || "image" in value)) throw new Error("Add text to the message.");
   return {
     text,
     ...("image" in value &&
       publicLink(value.image) && {
         image: value.image,
       }),
-    ...attached,
+    ...attachments(value),
     ...("final" in value &&
       typeof value.final === "boolean" && {
         final: value.final,
@@ -107,27 +115,40 @@ function outgoing(value: unknown): Outgoing | undefined {
   };
 }
 
-function endsTurn({ text, final, options, secret, connection }: Outgoing) {
-  return final ?? !!(!text || options || secret || connection);
+function endsTurn({ text, final, options, links, secret, connection }: Outgoing) {
+  return final ?? !!(!text || options || links || secret || connection);
 }
 
 export function sentMessage(message: Message | undefined): Sent | undefined {
   if (message?.role !== "toolResult" || message.toolName !== sendMessageName || message.isError)
     return;
-  const { picture, ...rest } = (message.details ?? {}) as Sent;
-  const sent = outgoing(
-    picture
-      ? {
-          ...rest,
-          image: picture.source,
-        }
-      : rest,
+  const { picture, linkPictures, ...rest } = (message.details ?? {}) as SavedDetails;
+  const sent = savedReply(() =>
+    outgoing(
+      picture
+        ? {
+            ...rest,
+            image: picture.source,
+          }
+        : rest,
+    ),
   );
   if (!sent) return;
 
-  const { image: _, ...content } = sent;
+  const { image: _, links, ...content } = sent;
   return {
     ...content,
+    ...(links && {
+      links: links.map((link, index) => {
+        const linkPicture = linkPictures?.[index];
+        return linkPicture
+          ? {
+              ...link,
+              picture: linkPicture,
+            }
+          : link;
+      }),
+    }),
     ...(picture && {
       picture,
     }),
@@ -142,14 +163,39 @@ export function finalMessage(message: Message | undefined) {
   if (message?.role !== "assistant" || message.stopReason !== "toolUse") return;
   const [call, ...others] = message.content.filter((part) => part.type === "toolCall");
   if (others.length || call?.name !== sendMessageName) return;
-  const sent = outgoing(call.arguments);
+  const sent = savedReply(() => outgoing(call.arguments));
   return sent && endsTurn(sent) ? sentText(sent) : undefined;
+}
+
+function requireDirect(
+  direct: boolean,
+  ends: boolean,
+  { secret, connection }: Pick<Outgoing, "secret" | "connection">,
+) {
+  if (!direct && (!ends || secret || connection))
+    throw new Error("Updates and forms are only for direct requests. Send one final message.");
+}
+
+function receipt(ends: boolean, linkPictures: readonly (Picture | null)[] | undefined) {
+  const bare = linkPictures?.filter((picture) => !picture).length;
+  return [
+    "Sent.",
+    ...(bare
+      ? [
+          `The cards are in the chat, but ${bare} of ${linkPictures?.length} show no picture because none could be loaded.`,
+        ]
+      : []),
+    ends
+      ? "Your turn is over."
+      : "Continue independent work. Any user reply will arrive as a new message. Finish with a normal reply.",
+  ].join(" ");
 }
 
 export function sendMessageTool(
   directInput: DirectInput,
   saved: SecretStore["savedFor"],
   fetchPicture: FetchPicture,
+  fetchLinkPictures: FetchLinkPictures,
   savedConnection: ConnectionManager["saved"],
 ) {
   const savedOffer = (connection: ConnectionOffer | undefined) =>
@@ -161,7 +207,8 @@ export function sendMessageTool(
     name: sendMessageName,
     description: [
       "Send the user a message right now: progress, a question or a result. Use it as often as is useful during longer work. Any reply arrives between your steps, so keep doing independent work and never assume an answer.",
-      "Add options for a short menu. A tap sends that option as the user's message, and the menu closes once you or the user send anything else. Add links for a row of cards with public HTTPS links from the user or sources.",
+      "Add options for a short menu. A tap sends that option as the user's message, and the menu closes once you or the user send anything else.",
+      "Add links to show products, places, articles or anything else with a web page as a row of cards. Each needs its exact https:// url from a tool, a page or the user, a title, and a short description such as the price and why it fits. The server adds a picture from the page, so you do not need to find one.",
       "Add image to show a picture or moving GIF from the web in the chat. Use the direct public HTTPS address of a JPEG, PNG, GIF or WebP from the user or a page you read, never a guess. It needs Internet access. Leave out text to show just the picture. You cannot see it, so do not describe it. Each message holds one picture. To show several, set final to false on every one except the last.",
       ...(saved
         ? [
@@ -169,7 +216,7 @@ export function sendMessageTool(
           ]
         : []),
       "Add connection to show a card for a remote MCP server with its name, url and a short reason, such as See your open tasks. The user taps Connect or Sign In on it, and you are told when it is done. Set signIn when it is connected and the task needs the user's own account. The card opens the sign-in page, so never write a sign-in link yourself.",
-      "A message with options, secret, connection or just an image ends your turn, so call no other tool with it. Set final to false to keep working after it. Other messages do not end your turn unless you set final to true. For a plain answer, just reply.",
+      "A message with options, links, secret, connection or just an image ends your turn, so call no other tool with it. Set final to false to keep working after it. Other messages do not end your turn unless you set final to true. For a plain answer, just reply.",
     ].join(" "),
     parameters: {
       type: "object",
@@ -221,10 +268,7 @@ export function sendMessageTool(
     executionMode: "sequential",
     prepareArguments(value) {
       const message = outgoing(value);
-      if (!message || (message.secret && !saved))
-        throw new Error(
-          "Use brief text, or a direct public HTTPS image address. Use distinct, short options, or public HTTPS links with titles and descriptions. For a secret, use just a collection and name, never a value. For a connection, use its name, HTTPS address and a brief reason.",
-        );
+      if (message.secret && !saved) throw new Error("This server cannot save secrets.");
       return {
         ...message,
         final: endsTurn(message),
@@ -234,11 +278,10 @@ export function sendMessageTool(
       const live = await api.snapshot(LiveDoc, api.conversationId, context);
       const ends = final === true && live?.tools?.length === 1;
       const direct = await directInput(api, context);
-      if (!direct && (!ends || message.secret || message.connection))
-        throw new Error("Updates and forms are only for direct requests. Send one final message.");
+      requireDirect(direct !== undefined, ends, message);
 
       const agent = String(api.conversationId);
-      const { secret, connection } = message;
+      const { secret, connection, links } = message;
       if (secret && saved?.(agent, secret.collection, secret.name))
         return {
           output: [
@@ -249,17 +292,17 @@ export function sendMessageTool(
           ],
         };
 
-      const picture =
-        image &&
-        (await fetchPicture(agent, image, context.abortSignal ?? new AbortController().signal));
+      const signal = context.abortSignal ?? new AbortController().signal;
+      const [picture, linkPictures] = await Promise.all([
+        image ? fetchPicture(agent, image, signal) : undefined,
+        links ? fetchLinkPictures(agent, links, signal) : undefined,
+      ]);
 
       return {
         output: [
           {
             type: "text",
-            text: ends
-              ? "Sent. Your turn is over."
-              : "Sent. Continue independent work. Any user reply will arrive as a new message. Finish with a normal reply.",
+            text: receipt(ends, linkPictures),
           },
         ],
         details: {
@@ -267,6 +310,9 @@ export function sendMessageTool(
           ...savedOffer(connection),
           ...(picture && {
             picture,
+          }),
+          ...(linkPictures && {
+            linkPictures,
           }),
           ...(ends && {
             final: true,

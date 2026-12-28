@@ -120,7 +120,7 @@ The server measures the time from the first nonempty output to the end of each m
 
 The final usage row can include `turnLatencyMs`. The server measures the time from the placement of the user message in the chat to the end of the final model call. This includes tool execution. It excludes time in the input queue and delivery to the device.
 
-The Internet access switch in Settings controls web search, page reading, pictures, link card photos, site icons, and connections for all agents on the server. The app requests notification permission after the first accepted message. Settings shows the permission on this device and links to iOS Settings. Cancellation from the app is planned.
+The Internet access switch in Settings controls web search, page reading, pictures, link card pictures, site icons, and connections for all agents on the server. The app requests notification permission after the first accepted message. Settings shows the permission on this device and links to iOS Settings. Cancellation from the app is planned.
 
 When the app reconnects, it requests a complete server snapshot. It does not try to repair state from a partial local transcript.
 
@@ -217,7 +217,7 @@ PUT    /v1/conversations/:id/messages/:entryId/reaction
 GET    /v1/conversations/:id/messages/:entryId/attachments/:index
 GET    /v1/conversations/:id/messages/:entryId/picture
 GET    /v1/conversations/:id/messages/:entryId/icons/:host
-POST   /v1/conversations/:id/messages/:entryId/photos/:index
+GET    /v1/conversations/:id/messages/:entryId/pictures/:index
 POST   /v1/conversations/:id/greeting
 POST   /v1/conversations/:id/stop
 GET    /v1/conversations/:id/events
@@ -291,7 +291,7 @@ The server returns the answer in the same way as a helper report. The answer is 
 
 The `send_message` tool sends a message to the user before the turn ends. A message has text. It can also have two to four choices, a row of public HTTPS links, or a private form for a secret. The server checks the fields and limits. Each successful tool result appears immediately as a complete assistant message with `interim: true`. Its entry ID identifies the message for replies and reactions. The tool does not wait for an answer. A reply from the user arrives between two steps. The app uses native controls. A choice sends its text as a user message and does not change the draft. The app shows choices only on the latest message. It disables them while the draft has text.
 
-A message with choices or a form ends the turn, unless the agent sets `final` to false. Other messages end the turn only if `final` is true. A final message has no `interim` field. It must be the only tool call in its step. The app keeps the typing indicator visible until the turn ends. Only the end of the turn can trigger a push notification. A turn that a routine or a helper report starts can send only one final message, without a form.
+A message with choices, links or a form ends the turn, unless the agent sets `final` to false. Other messages end the turn only if `final` is true. A final message has no `interim` field. It must be the only tool call in its step. The app keeps the typing indicator visible until the turn ends. Only the end of the turn can trigger a push notification. A turn that a routine or a helper report starts can send only one final message, without a form.
 
 An agent can send one web picture with `send_message`. The server downloads the picture before it sends the message. The web worker accepts a JPEG, PNG, GIF, or WebP file of up to 8 MiB and 40 million pixels from a public HTTPS address. It checks each redirect. It reads the size and the format from the file, not from the response headers. If the download fails, the server does not send the message and gives the reason to the agent. The server keeps pictures in `pictures.sqlite`, not in model context. It keeps up to 1 GiB and deletes the oldest pictures first. When the user deletes an agent, the server deletes its pictures. A saved picture does not need Internet access.
 
@@ -318,7 +318,7 @@ The server identifies itself to a service with its published client document. If
 
 An agent can change connections only in a turn that a direct message from the user starts. A suggestion does not connect. The user must tap the card. The server then starts a hidden turn, so the agent continues the task. The return page is static. It passes the result to the app and keeps nothing.
 
-The user can request a photo from a link card. The app sends the displayed host in `X-Clef-Photo-Host`. The server checks it against the saved message and link index. The web worker requests only that public HTTPS JPEG. It rejects redirects. The server limits the response to 1 MiB and 1,600 pixels on each axis. The app keeps the photo in memory. Turning off Internet access stops active downloads.
+A link card can show a picture. The server looks for the pictures of a message before it sends the message, for at most ten seconds. It uses the picture address from the agent, if there is one. If there is none, or it fails, the server reads the head of the linked page and tries the first two pictures from the `og:image` and `twitter:image` tags. The web worker uses the same address and redirect checks as for other pictures. It makes no more than six requests for each link. It changes each picture to a WebP file of up to 1,000 pixels on each side. The server keeps the files in `pictures.sqlite`. The app loads them only from the server, without a tap. If no picture is available, or Internet access is off, the card has no picture and the server still sends the message. The server shortens a title or description that is too long. If it must refuse a message, it tells the agent which field is wrong.
 
 The app shows the links of a completed answer in one row at the bottom of the bubble. The row has the icons of up to three sites. The app requests each icon from the server without a tap. It never contacts the site. The server accepts only a host that the saved message links to. The web worker reads the home page of that host to find an icon, then tries `/favicon.ico`. It checks each redirect and makes no more than six requests. It limits an icon to 256 KiB. It changes each icon to a PNG file of up to 96 pixels, but keeps an ICO file as it is. The server downloads two icons at a time, separate from the agent web tasks. It keeps up to 200 icons in memory. Icons need Internet access. If an icon is not available, the app shows the first letter of the site.
 

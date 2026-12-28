@@ -9,7 +9,7 @@ import quickjs from "quickjs-wasi/quickjs.wasm" with { type: "file" };
 import {
   download,
   downloadIcon,
-  downloadPhoto,
+  downloadLinkPictures,
   downloadPicture,
   searchRequest,
 } from "./download.ts";
@@ -92,9 +92,22 @@ async function run(code: string) {
 }
 
 const input = JSON.parse(readFileSync(0, "utf8"));
-if (typeof input.photo === "string") {
+if (typeof input.links === "string") {
   try {
-    process.stdout.write(await downloadPhoto(input.photo));
+    const found = await downloadLinkPictures(JSON.parse(input.links));
+    const list = found.map(
+      (picture) =>
+        picture && {
+          ...picture,
+          bytes: picture.bytes.length,
+        },
+    );
+    process.stdout.write(
+      Buffer.concat([
+        Buffer.from(`${JSON.stringify(list)}\n`),
+        ...found.flatMap((picture) => picture?.bytes ?? []),
+      ]),
+    );
   } catch {
     process.exitCode = 1;
   }

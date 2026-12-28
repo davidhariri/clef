@@ -2,9 +2,9 @@ import Foundation
 
 @main
 struct RichReplyProbe {
-    static func decode(_ url: String, options: [String], image: String? = nil) throws -> RichReply {
-        var link = ["title": "Trail map", "description": "An easy river walk.", "url": url]
-        link["imageUrl"] = image
+    static func decode(_ url: String, options: [String], picture: String? = nil) throws -> RichReply {
+        var link: [String: Any] = ["title": "Trail map", "description": "An easy river walk.", "url": url]
+        link["picture"] = picture.map { ["type": "image/webp", "width": 800, "height": 1000, "source": $0] }
         let data = try JSONSerialization.data(withJSONObject: ["links": [link], "options": options])
         return try JSONDecoder().decode(RichReply.self, from: data)
     }
@@ -15,15 +15,13 @@ struct RichReplyProbe {
         let valid = try decode(url, options: options)
         precondition(valid.links.first?.url.absoluteString == url)
         precondition(valid.links.first?.host == "trails.example.org")
-        precondition(valid.options == options && valid.links.first?.photoHost == nil)
+        precondition(valid.options == options && valid.links.first?.picture == nil)
 
-        let illustrated = try decode(url, options: options, image: "https://photos.example.org/river.jpeg")
-        precondition(illustrated.links.first?.photoHost == "photos.example.org")
+        let source = "https://photos.example.org/river.png?size=large"
+        let illustrated = try decode(url, options: options, picture: source)
+        precondition(illustrated.links.first?.picture?.source == source)
+        precondition(illustrated.links.first?.picture?.shape == 0.8)
         precondition(illustrated.links.first?.host == valid.links.first?.host)
-        for image in ["https://example.org/photo.svg", "https://example.org/photo.jpg?private", "https://example.org/photo.jpg#part"] {
-            let reply = try decode(url, options: options, image: image)
-            precondition(reply.links.count == 1 && reply.links.first?.photoHost == nil)
-        }
 
         for unsafe in [
             "file:///tmp/example", "javascript:alert(1)", "http://example.org", "https://127.0.0.1",
@@ -32,8 +30,6 @@ struct RichReplyProbe {
         ] {
             let reply = try decode(unsafe, options: options)
             precondition(reply.links.isEmpty && reply.options == options)
-            let card = try decode(url, options: options, image: unsafe + "/photo.jpg")
-            precondition(card.links.first?.photoHost == nil)
         }
 
         for invalid in [

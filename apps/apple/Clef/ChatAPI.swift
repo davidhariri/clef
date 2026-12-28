@@ -409,31 +409,11 @@ struct ChatAPI: Sendable, Identifiable {
         return try await jpeg(request)
     }
 
-    enum PhotoError: Error { case internetDisabled }
-
-    func replyPhoto(entry: String, index: Int, host: String) async throws -> MessageAttachment {
-        guard !entry.isEmpty, entry.allSatisfy({ $0.isASCII && $0.isNumber }), (0..<5).contains(index) else {
-            throw AttachmentError.unsupported
-        }
-
-        var request = Self.request(connection, id: id, action: "messages")
-        request.url?.append(component: entry)
-        request.url?.append(component: "photos")
-        request.url?.append(component: String(index))
-        request.httpMethod = "POST"
-        request.setValue(host, forHTTPHeaderField: "X-Clef-Photo-Host")
-        request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
-        let data = try await jpeg(request)
-        let info = AttachmentInfo(name: "Photo.jpg", type: "image/jpeg", size: data.count)
-        return try await AttachmentProcessor.shared.received(data, info: info)
-    }
-
     private func jpeg(_ request: URLRequest) async throws -> Data {
         try Task.checkCancellation()
         let (bytes, response) = try await Self.session.bytes(for: request)
         defer { bytes.task.cancel() }
         switch (response as? HTTPURLResponse)?.statusCode {
-        case 403 where request.value(forHTTPHeaderField: "X-Clef-Photo-Host") != nil: throw PhotoError.internetDisabled
         case 404: throw ChatError.missingChat
         case 409: throw ChatError.modelUnavailable
         default: try Self.check(response, expected: 200)
@@ -621,12 +601,13 @@ struct ChatAPI: Sendable, Identifiable {
         return try await AttachmentProcessor.shared.received(data, info: info)
     }
 
-    func picture(entry: String, info: WebPicture) async throws -> MessageAttachment {
+    func picture(entry: String, link: Int? = nil, info: WebPicture) async throws -> MessageAttachment {
         guard !entry.isEmpty, entry.allSatisfy({ $0.isASCII && $0.isNumber }) else { throw AttachmentError.unsupported }
 
         var request = Self.request(connection, id: id, action: "messages")
         request.url?.append(component: entry)
-        request.url?.append(component: "picture")
+        request.url?.append(component: link == nil ? "picture" : "pictures")
+        if let link { request.url?.append(component: String(link)) }
         request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
         let (data, response) = try await Self.session.data(for: request)
         try Self.check(response, expected: 200)

@@ -3,17 +3,11 @@ import Foundation
 struct RichReply: Decodable, Equatable, Sendable {
     struct Link: Decodable, Equatable, Sendable {
         let url: URL
-        let imageUrl: URL?
         let title: String
         let description: String
+        var picture: WebPicture? = nil
 
         var host: String { url.host(percentEncoded: true) ?? "" }
-
-        var photoHost: String? {
-            guard let imageUrl, Self.supported(imageUrl), imageUrl.query == nil, imageUrl.fragment == nil,
-                  ["jpg", "jpeg"].contains(imageUrl.pathExtension.lowercased()) else { return nil }
-            return imageUrl.host(percentEncoded: true)?.lowercased()
-        }
 
         var supported: Bool {
             Self.supported(url) && RichReply.label(title, limit: 80) && RichReply.label(description, limit: 160)
