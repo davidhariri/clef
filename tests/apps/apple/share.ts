@@ -25,20 +25,20 @@ type Element = {
 
 const agents = [
   {
-    id: "1",
-    title: "Chief",
-    tint: 0x00728b,
-    shape: "home",
-    status: "idle",
-    activity: 1,
-  },
-  {
     id: "2",
     title: "Scout",
     tint: 0xba471b,
     shape: "mug",
     status: "idle",
     activity: 2,
+  },
+  {
+    id: "1",
+    title: "Chief",
+    tint: 0x00728b,
+    shape: "home",
+    status: "idle",
+    activity: 1,
   },
 ];
 const sent: Record<string, Message[]> = {
