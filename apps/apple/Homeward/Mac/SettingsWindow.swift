@@ -37,6 +37,7 @@ struct SettingsWindow: View {
         }
         .formStyle(.grouped)
         .frame(width: 540, height: 380)
+        .toolbarBackground(Color.surface, for: .windowToolbar)
     }
 
     @ViewBuilder

@@ -100,7 +100,7 @@ struct MessageBody: View {
                 text.modifier(AgentExchangeBubble())
             } else {
                 text
-                    .foregroundStyle(outgoing ? tint.foreground : .primary)
+                    .foregroundStyle(outgoing ? tint.foreground : Color.ink)
                     .background(outgoing ? tint.bubble : .incomingBubble, in: RoundedRectangle(cornerRadius: bubbleRadius, style: .continuous))
             }
         }

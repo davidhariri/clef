@@ -60,6 +60,7 @@ struct AgentList: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("New Agent", systemImage: newAgentIcon, action: editor.create)
+                    .symbolRenderingMode(.monochrome)
                     .disabled(server.saving || server.agents.isEmpty || server.readOnly)
             }
         }
@@ -173,8 +174,9 @@ struct AgentList: View {
         }
         .frame(minHeight: targetSize)
         .padding(.vertical, rowPadding)
-        #if os(iOS)
-        .modifier(SidebarSelection(selected: selection == agent.id, compact: compact))
+        .modifier(RowBackground(selected: selection == agent.id, compact: compact))
+        #if os(macOS)
+        .homewardText()
         #endif
         .accessibilityElement(children: .combine)
         .contextMenu {
@@ -224,18 +226,37 @@ struct AgentList: View {
     }
 }
 
-#if os(iOS)
-private struct SidebarSelection: ViewModifier {
+private struct RowBackground: ViewModifier {
     let selected: Bool
     let compact: Bool
 
     func body(content: Content) -> some View {
-        if compact {
-            content
-        } else {
-            content.listRowBackground(
-                RoundedRectangle(cornerRadius: 24, style: .continuous).fill(selected ? Color.selectedRow : .clear)
-            )
+        content
+            .listRowSeparator(compact ? .hidden : .automatic)
+            #if os(macOS)
+            .background { HiddenSystemSelection() }
+            .listRowBackground(shape(radius: 12).padding(.horizontal, 10))
+            #else
+            .listRowBackground(shape(radius: 24))
+            #endif
+    }
+
+    private func shape(radius: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: radius, style: .continuous)
+            .fill(selected && !compact ? Color.selectedRow : .clear)
+    }
+}
+
+#if os(macOS)
+private struct HiddenSystemSelection: NSViewRepresentable {
+    func makeNSView(context: Context) -> Finder { Finder() }
+    func updateNSView(_ view: Finder, context: Context) {}
+
+    final class Finder: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            let ancestors = sequence(first: self as NSView, next: \.superview)
+            ancestors.lazy.compactMap { $0 as? NSTableView }.first?.selectionHighlightStyle = .none
         }
     }
 }

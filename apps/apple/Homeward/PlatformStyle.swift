@@ -42,6 +42,7 @@ let reactionOffset = CGSize(width: 16, height: -14)
 
 extension PlatformColor {
     static let ink = adaptive(light: 0x0B2F3C, dark: 0xF3EFE7)
+    static let surface = adaptive(light: 0xF8F6F1, dark: 0x0A2631)
 }
 
 extension Color {
@@ -89,7 +90,23 @@ struct SettingsForm<Content: View>: View {
 
 extension View {
     func homewardStyle() -> some View {
-        fontDesign(.rounded).foregroundStyle(Color.ink, Color.quiet)
+        #if os(macOS)
+        fontDesign(.rounded).foregroundStyle(Color.ink)
+        #else
+        fontDesign(.rounded).homewardText()
+        #endif
+    }
+
+    func homewardText() -> some View {
+        foregroundStyle(Color.ink, Color.quiet)
+    }
+
+    func homewardSheet() -> some View {
+        #if os(macOS)
+        background { SheetWindowColor() }
+        #else
+        self
+        #endif
     }
 
     func prominentButton() -> some View {
@@ -99,7 +116,7 @@ extension View {
     @ViewBuilder
     func sheetSize(height: CGFloat = 460) -> some View {
         #if os(macOS)
-        formStyle(.grouped).frame(width: 480, height: height)
+        formStyle(.grouped).frame(width: 480, height: height).homewardSheet()
         #else
         self
         #endif
@@ -118,6 +135,30 @@ enum NavigationTitles {
         bar.largeTitleTextAttributes = [
             .font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: large), .foregroundColor: PlatformColor.ink
         ]
+    }
+}
+#endif
+
+#if os(macOS)
+private struct SheetWindowColor: NSViewRepresentable {
+    func makeNSView(context: Context) -> Painter { Painter() }
+    func updateNSView(_ view: Painter, context: Context) {}
+
+    final class Painter: NSView {
+        private let fill = NSBox()
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            fill.removeFromSuperview()
+            guard let content = window?.contentView, let frame = content.superview else { return }
+
+            fill.boxType = .custom
+            fill.borderWidth = 0
+            fill.fillColor = .surface
+            fill.frame = frame.bounds
+            fill.autoresizingMask = [.width, .height]
+            frame.addSubview(fill, positioned: .below, relativeTo: content)
+        }
     }
 }
 #endif

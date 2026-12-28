@@ -39,7 +39,7 @@ struct SecretSettings: View {
                                     Image(systemName: "pencil").foregroundStyle(.secondary).accessibilityHidden(true)
                                 }
                             }
-                            .tint(.primary)
+                            .tint(Color.ink)
                             .accessibilityHint("Replace the value or delete this secret")
                             #endif
                         }

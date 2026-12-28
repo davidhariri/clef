@@ -220,7 +220,7 @@ struct MessageComposer: View {
                     ForEach(Array(matches.enumerated()), id: \.element.id) { index, agent in
                         suggestion(agent, query: query, height: height)
                             #if os(macOS)
-                            .foregroundStyle(index == draft.highlighted ? Color(.alternateSelectedControlTextColor) : .primary)
+                            .foregroundStyle(index == draft.highlighted ? Color(.alternateSelectedControlTextColor) : Color.ink)
                             .background(index == draft.highlighted ? Color(.selectedContentBackgroundColor) : .clear,
                                         in: RoundedRectangle(cornerRadius: composerRadius - composerInset, style: .continuous))
                             #endif

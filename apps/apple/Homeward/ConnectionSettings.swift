@@ -130,7 +130,7 @@ private struct ConnectionLabel: View {
             }
             .lineLimit(1)
         }
-        .alignmentGuide(.listRowSeparatorLeading) { _ in size + 12 }
+        .alignmentGuide(.listRowSeparatorLeading) { [size] _ in size + 12 }
     }
 }
 

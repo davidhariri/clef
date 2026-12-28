@@ -68,6 +68,7 @@ struct LookPicker: View {
         }
         #if os(macOS)
         .frame(width: 420, height: 520)
+        .homewardSheet()
         #else
         .presentationDetents([.fraction(0.75), .large])
         #endif
@@ -103,6 +104,9 @@ struct LookPicker: View {
                             .background(option == selected ? Color.selectedRow : .clear,
                                         in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                             .contentShape(Rectangle())
+                            #if os(macOS)
+                            .contentShape(.focusEffect, RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            #endif
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(option[keyPath: label])

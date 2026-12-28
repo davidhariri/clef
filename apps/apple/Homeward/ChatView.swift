@@ -10,6 +10,9 @@ struct ChatView: View {
 
     var body: some View {
         layout
+            #if os(macOS)
+            .homewardText()
+            #endif
             .modifier(BubbleFlights())
             .background(Color.surface)
             .navigationTitle(chat.agentName)
@@ -17,6 +20,7 @@ struct ChatView: View {
             .toolbar { toolbar }
             #if os(macOS)
             .toolbar(removing: .title)
+            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
             .dropDestination(for: URL.self) { files, _ in
                 chat.draft.attachments.add(files.filter(\.isFileURL))
                 return true
@@ -35,7 +39,13 @@ struct ChatView: View {
 
     #if os(macOS)
     private var layout: some View {
-        transcript(bottom: chat.motion.height).overlay(alignment: .bottom) { composer }
+        transcript(bottom: chat.motion.height)
+            .overlay(alignment: .bottom) { composer }
+            .overlay(alignment: .top) {
+                Color.line
+                    .frame(height: 1)
+                    .background(Color.surface.ignoresSafeArea(edges: .top))
+            }
     }
 
     @ToolbarContentBuilder
@@ -69,6 +79,7 @@ struct ChatView: View {
             activity
         }
         .padding(.leading, 12)
+        .homewardText()
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isHeader)
     }
