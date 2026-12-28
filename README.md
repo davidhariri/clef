@@ -63,6 +63,18 @@ For Ollama, replace `-e OPENAI_API_KEY` with `-e HOMEWARD_MODEL=ollama/llama3.2`
 
 The image gives your agents `git`, `gh`, `curl`, Python with `pip`, `jq`, `rg`, `pdftotext`, `file`, `zip`, and `unzip`. Packages that they install with `pip` or `bun` go in the data volume, so they survive updates. To add system tools, build your own image from this one.
 
+## Compare local models
+
+These evals run the same agent tasks on any Ollama model. They cover saved notes, routines, totals from a CSV file, a script fix, a misnamed file, a missing file, and a web lookup. You need Docker, and a model that Ollama already has:
+
+```sh
+bun run eval gemma4:12b-it-qat --context 32768
+```
+
+Each task runs three times in a temporary container that can't see your files. The results appear next to earlier scores. Add `--record` to save them in `tests/apps/server/evals/scores.json`. `--context` tests a temporary copy of the model with that context length. Use `--tasks notes,web` or `--rounds 1` for a shorter run.
+
+Loading a model can push out the one your agents use. To avoid that, start a second Ollama on another port and add `--ollama-port`. The web task needs Internet access and sends its searches to the search service.
+
 ## Connect an iPhone, iPad, or Mac
 
 Install the iPhone and iPad beta from [TestFlight](https://testflight.apple.com/join/zVyJ1vk5). To make your own version, build Homeward from `apps/apple/Homeward.xcodeproj` in Xcode. For a custom build, select the same signing team for both targets. Choose a unique bundle ID for Homeward and append `.previews` to that ID for the Previews extension. Homeward uses the Communication Notifications capability, which Xcode adds to your app ID when it manages signing. To send notifications from a custom build, [configure your own relay](#push-relay-on-railway). Run Homeward on iOS 18, iPadOS 18, or macOS 26 or later. In Xcode, choose **My Mac** as the destination to build the Mac app. Run `bun install` first, because the build includes the server. Use Xcode 27.1 or later for fold-aware layout on iPhone Duo.

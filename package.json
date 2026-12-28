@@ -16,6 +16,7 @@
     "pack": "bun build apps/server/src/main.ts apps/server/src/web/worker.ts --target=bun --external=canvas --splitting --minify --entry-naming=[name].[ext] --outdir",
     "format": "biome check --write .",
     "lint": "biome check .",
+    "eval": "bun --no-env-file tests/apps/server/evals/run.ts",
     "test": "bun test --pass-with-no-tests",
     "typecheck": "bun run --bun tsc",
     "check": "bun run lint && bun run typecheck && bun run test"
