@@ -50,7 +50,7 @@ final class ChatSession {
     }
 
     var agent: Conversation? { server.agent(agentID) }
-    var agentName: String { agent?.name ?? "Clef" }
+    var agentName: String { agent?.name ?? "Homeward" }
     var tint: ChatTint { agent?.tint ?? .standard }
     var status: String? { server.unreachable ? "Can’t reach server" : activeWork?.label }
     var activeWork: BackgroundWork? { api == nil ? nil : backgroundWork }

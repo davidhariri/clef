@@ -439,7 +439,7 @@ test("signing in stores only sealed tokens, survives a restart and can be undone
   expect(page.searchParams.get("code_challenge_method")).toBe("S256");
   expect(tasks.registrations).toMatchObject([
     {
-      client_name: "Clef",
+      client_name: "Homeward",
       redirect_uris: [
         redirect,
       ],

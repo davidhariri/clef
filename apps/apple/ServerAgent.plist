@@ -5,10 +5,10 @@
 	<key>Label</key>
 	<string>BUNDLE_IDENTIFIER.server</string>
 	<key>BundleProgram</key>
-	<string>Contents/MacOS/Clef</string>
+	<string>Contents/MacOS/Homeward</string>
 	<key>ProgramArguments</key>
 	<array>
-		<string>Clef</string>
+		<string>Homeward</string>
 		<string>--serve</string>
 	</array>
 	<key>RunAtLoad</key>

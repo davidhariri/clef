@@ -179,7 +179,7 @@ private struct ConnectionDetails: View {
                 } footer: {
                     Text(signedIn
                          ? "Your agents can act in this account. Your server keeps the sign-in encrypted."
-                         : "Sign in so your agents can use your account. Clef never sees your password.")
+                         : "Sign in so your agents can use your account. Homeward never sees your password.")
                 }
             }
 

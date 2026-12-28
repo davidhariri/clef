@@ -53,7 +53,7 @@ struct PhonePairing: View {
         case .signedOut:
             steps(["Open Tailscale on this Mac.", "Sign in, and check that it’s connected."])
         case .ready:
-            Text("Clef uses Tailscale to give this Mac a private address. Only devices on your Tailscale network can reach it, and they also need your code.")
+            Text("Homeward uses Tailscale to give this Mac a private address. Only devices on your Tailscale network can reach it, and they also need your code.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
         case .sharing(let approval):
@@ -70,7 +70,7 @@ struct PhonePairing: View {
                 VStack(alignment: .leading, spacing: 16) {
                     steps([
                         "On your iPhone or iPad, install Tailscale and sign in with the same account.",
-                        "Open Clef and tap Scan QR Code."
+                        "Open Homeward and tap Scan QR Code."
                     ])
                     Text("Anyone who scans this code can use your agents.").font(.callout).foregroundStyle(.secondary)
                 }
@@ -151,7 +151,7 @@ struct PhonePairing: View {
             try await Tailscale.stopSharing(address)
             dismiss()
         } catch {
-            self.error = "Tailscale couldn’t stop sharing Clef. Try again."
+            self.error = "Tailscale couldn’t stop sharing Homeward. Try again."
         }
     }
 }

@@ -7,12 +7,12 @@ enum OpenAIError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalidSignIn: "This sign-in is invalid or expired. Try again."
-        case .denied: "ChatGPT plan access wasn’t granted. Sign in again and allow Clef to use your plan."
-        case .unsupported: "Update your Clef server to manage OpenAI."
+        case .denied: "ChatGPT plan access wasn’t granted. Sign in again and allow Homeward to use your plan."
+        case .unsupported: "Update your Homeward server to manage OpenAI."
         case .conflict: "OpenAI settings changed on the server. Reload to check the connection."
-        case .noModels: "This ChatGPT plan has no models that work with Clef."
+        case .noModels: "This ChatGPT plan has no models that work with Homeward."
         case .providerFailed: "OpenAI couldn’t complete the request. Try again later."
-        case .listenerFailed: "Clef couldn’t start sign-in on this device. Try again."
+        case .listenerFailed: "Homeward couldn’t start sign-in on this device. Try again."
         case .timedOut: "Sign-in timed out. Try again."
         }
     }

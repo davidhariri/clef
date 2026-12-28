@@ -6,7 +6,7 @@ import { startServer } from "./server.ts";
 process.umask(0o077);
 const server = await startServer(loadConfig());
 
-logInfo(`Clef ${manifest.version} listening at ${server.url.toString()}`);
+logInfo(`Homeward ${manifest.version} listening at ${server.url.toString()}`);
 
 let closing = false;
 
@@ -21,7 +21,7 @@ for (const signal of [
 
     closing = true;
     await server.close();
-    logInfo("Clef stopped");
+    logInfo("Homeward stopped");
     process.exitCode = 0;
   });
 }

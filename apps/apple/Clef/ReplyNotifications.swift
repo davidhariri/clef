@@ -226,12 +226,12 @@ struct NotificationSettings: View {
             }
         } footer: {
             #if os(macOS)
-            Text("Clef alerts you to replies while it’s open on this Mac. Alerts can show the agent’s name and part of the reply.")
+            Text("Homeward alerts you to replies while it’s open on this Mac. Alerts can show the agent’s name and part of the reply.")
             #else
             if notifications.failed {
-                Text("iOS allows notifications, but Clef couldn’t finish setup. Open Clef again to retry.")
+                Text("iOS allows notifications, but Homeward couldn’t finish setup. Open Homeward again to retry.")
             } else {
-                Text("Alerts can show the agent’s name and part of the reply. Choose when to show previews in Settings → Notifications → Clef → Show Previews.")
+                Text("Alerts can show the agent’s name and part of the reply. Choose when to show previews in Settings → Notifications → Homeward → Show Previews.")
             }
             #endif
         }

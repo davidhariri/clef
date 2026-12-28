@@ -1,6 +1,6 @@
 {
   "client_id": "https://davidhariri.github.io/clef/client.json",
-  "client_name": "Clef",
+  "client_name": "Homeward",
   "client_uri": "https://davidhariri.github.io/clef/",
   "logo_uri": "https://davidhariri.github.io/clef/images/icon.png",
   "redirect_uris": ["https://davidhariri.github.io/clef/connected/"],

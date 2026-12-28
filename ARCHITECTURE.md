@@ -1,17 +1,17 @@
 # Architecture
 
-Clef runs personal agents on a computer you control. The server owns the agents, data, tools, and model connections. Native clients are remote controls for that server.
+Homeward runs personal agents on a computer you control. The server owns the agents, data, tools, and model connections. Native clients are remote controls for that server.
 
 ## System
 
 ```mermaid
 flowchart LR
     subgraph phone["User's iPhone or iPad"]
-        app["Clef app"]
+        app["Homeward app"]
     end
 
     subgraph home["User's Mac or Linux computer"]
-        server["Clef server"]
+        server["Homeward server"]
         durable["Pi Durable\nagent runtime"]
         sqlite[("SQLite\nstate")]
         files["Files and tools"]
@@ -27,7 +27,7 @@ flowchart LR
         cloud["Cloud models"]
     end
 
-    subgraph clefCloud["Clef-operated service"]
+    subgraph clefCloud["Homeward-operated service"]
         relay["Stateless push relay"]
     end
 
@@ -45,7 +45,7 @@ flowchart LR
 
 There are three running parts:
 
-1. **Clef server** runs on the user's Mac or Linux computer. The Mac app includes a copy of it.
+1. **Homeward server** runs on the user's Mac or Linux computer. The Mac app includes a copy of it.
 2. **Apple app** connects directly to the user's server.
 3. **Push relay** sends alerts through APNs.
 
@@ -77,7 +77,7 @@ The server is a single TypeScript process built on:
 
 Before Pi prepares an Ollama request, the server prepares the model in the conversation environment. It reads the active context limit from `/api/ps`. If the model is absent, it loads the model with `/api/generate` and reads `/api/ps` again. The model's training limit is not the active limit. If discovery fails, the server does not send a model request. It retries discovery for the next turn.
 
-Pi owns compaction. The server supplies the active limit and per-model compaction settings. For Ollama, the reply reserve and background margin are each one eighth of the context, capped at 16,384 and 32,768 tokens. Pi retains one quarter of the context, capped at 20,000 tokens. Cloud models retain Pi's defaults. Pi applies a background summary at a request boundary. It can block a reply if the context reaches the blocking threshold first. Compaction changes no Clef instructions or tool definitions. Nerd Mode displays active compaction and applied summaries.
+Pi owns compaction. The server supplies the active limit and per-model compaction settings. For Ollama, the reply reserve and background margin are each one eighth of the context, capped at 16,384 and 32,768 tokens. Pi retains one quarter of the context, capped at 20,000 tokens. Cloud models retain Pi's defaults. Pi applies a background summary at a request boundary. It can block a reply if the context reaches the blocking threshold first. Compaction changes no Homeward instructions or tool definitions. Nerd Mode displays active compaction and applied summaries.
 
 It supports macOS and Linux. It runs with Bun, either directly as the current user or in a Docker container. On a Mac, the Mac app can also run it. All of these use the same source code and the same data directory format. The server does not depend on the Mac app. It binds to loopback by default. Remote access uses HTTPS through Tailscale Serve or another reverse proxy.
 
@@ -90,9 +90,9 @@ The server owns:
 - Client access tokens.
 - Push notification handles and preview keys.
 - Agent workspaces and tool execution.
-- Clef-specific Pi and MCP configuration.
+- Homeward-specific Pi and MCP configuration.
 
-The server does not depend on Clef-operated hosting. The server owner selects local Ollama models. For OpenAI, the owner can configure models and an API key in the process environment. The server does not save this key. As an alternative, the owner can enable one ChatGPT account with a separate encryption key. At sign-in, the server gets the list of models from the account. It only offers models that Pi supports. The server checks the list again on the first agent settings request after a restart or after five minutes. Concurrent requests share one check. If the check fails, the server keeps the last list and waits 30 seconds before it can try again.
+The server does not depend on Homeward-operated hosting. The server owner selects local Ollama models. For OpenAI, the owner can configure models and an API key in the process environment. The server does not save this key. As an alternative, the owner can enable one ChatGPT account with a separate encryption key. At sign-in, the server gets the list of models from the account. It only offers models that Pi supports. The server checks the list again on the first agent settings request after a restart or after five minutes. Concurrent requests share one check. If the check fails, the server keeps the last list and waits 30 seconds before it can try again.
 
 ## Apple app
 
@@ -110,7 +110,7 @@ After a successful connection to a remote server, the app saves a separate copy 
 
 On iPhone and iPad, open Settings from the agent list and Agent Settings from the conversation title. On a Mac, open Settings from the app menu and Agent Settings from the toolbar. Settings shows the server address and connection status. It masks the saved token. Disconnect stops chat updates on this device and requests removal of its notification subscription. The device stays disconnected after restart. Reconnect checks the saved connection before the app resumes chat updates.
 
-The app lists agents and shows the selected conversation. The agent avatar, outgoing messages, and the send button use the agent color. The app uses system colors for other controls. It keeps the last messages of up to five recent chats in memory. It shows them at once when the user returns, and then replaces them with the server snapshot. It keeps drafts separate for each agent. It sends text and receives snapshots while the app is active. The navigation bar shows the connection status. If the server is unavailable for three seconds, the app becomes read-only until it reconnects. The user can read chats that are in memory and write a draft, but cannot send messages or change agents. By default, the transcript shows messages and a three-dot bubble while Clef prepares a reply. It does not show partial text.
+The app lists agents and shows the selected conversation. The agent avatar, outgoing messages, and the send button use the agent color. The app uses system colors for other controls. It keeps the last messages of up to five recent chats in memory. It shows them at once when the user returns, and then replaces them with the server snapshot. It keeps drafts separate for each agent. It sends text and receives snapshots while the app is active. The navigation bar shows the connection status. If the server is unavailable for three seconds, the app becomes read-only until it reconnects. The user can read chats that are in memory and write a draft, but cannot send messages or change agents. By default, the transcript shows messages and a three-dot bubble while Homeward prepares a reply. It does not show partial text.
 
 The app keeps a local copy of the Nerd Mode preference in UserDefaults. It sends only explicit user changes to the iCloud key-value store. When the app becomes active, it checks for changes. It also receives updates while it runs. The store does not contain credentials, agent settings, or server permissions.
 
@@ -128,8 +128,8 @@ When the app reconnects, it requests a complete server snapshot. It does not try
 
 ```mermaid
 flowchart LR
-    app["Clef for Mac"] -->|"Registers"| launchd["macOS launchd"]
-    launchd -->|"Starts and restarts"| server["Clef server"]
+    app["Homeward for Mac"] -->|"Registers"| launchd["macOS launchd"]
+    launchd -->|"Starts and restarts"| server["Homeward server"]
     app <-->|"HTTP on 127.0.0.1"| server
     server --> data["~/.config/clef"]
     server --> logs["~/Library/Logs/Clef"]
@@ -139,7 +139,7 @@ The app bundle contains the packed server and a pinned Bun runtime. The build si
 
 The app registers a launch agent with `SMAppService`. macOS shows it in Login Items & Extensions. The launch agent starts the app executable with `--serve`. This process reads the client token and the provider key from Keychain. Then it replaces itself with the server. The app creates these keys during setup. They stay on the device and do not sync. The settings show a control to copy them, so that the user can move the data directory to a different computer.
 
-Quit closes only the app. The server continues to run. **Quit and Stop Agents** in the app menu and in the Dock menu also stops the server. If the user turns off **Keep agents working when Clef is closed**, Quit stops the server too. The app registers the launch agent again after an app update.
+Quit closes only the app. The server continues to run. **Quit and Stop Agents** in the app menu and in the Dock menu also stops the server. If the user turns off **Keep agents working when Homeward is closed**, Quit stops the server too. The app registers the launch agent again after an app update.
 
 The Mac app can connect an iPhone or iPad. When the user approves, it tells Tailscale to share the included server at a private HTTPS address. It uses the first free port from 8443 to 8460 and does not change other shared addresses. Then it shows a QR code with the address and the token. **Stop Sharing** removes only the address of the included server.
 
@@ -212,9 +212,9 @@ The server can remove an idle agent from the catalog. It closes the conversation
 
 The server creates an empty `agents/<id>/AGENTS.md` under its config directory for each new agent. The numeric conversation ID selects the directory. The name is not part of the path. Settings reads the text when the user opens the editor. Only **Save** sends instruction changes from the app. The app does not send the file to iCloud. Local tools have the server user's filesystem authority, so this file is not a security boundary.
 
-Each agent starts tool calls in `agents/<id>/workspace`. Clef always provides Pi Durable's `read`, `write`, `edit`, and `bash` tools. The workspace is not a sandbox. Absolute paths and Bash can access anything available to the server operating-system user.
+Each agent starts tool calls in `agents/<id>/workspace`. Homeward always provides Pi Durable's `read`, `write`, `edit`, and `bash` tools. The workspace is not a sandbox. Absolute paths and Bash can access anything available to the server operating-system user.
 
-Bash receives a clean environment instead of the server process environment. Clef supplies only basic process settings and Clef-owned home, temporary, Pi configuration, and Pi session directories. The Pi configuration directory is under the Clef directory. It does not use the server user's existing Pi or MCP configuration. Environment separation does not restrict the operating-system account or filesystem.
+Bash receives a clean environment instead of the server process environment. Homeward supplies only basic process settings and Homeward-owned home, temporary, Pi configuration, and Pi session directories. The Pi configuration directory is under the Homeward directory. It does not use the server user's existing Pi or MCP configuration. Environment separation does not restrict the operating-system account or filesystem.
 
 Before each model request, a Pi Durable hook reads only the file for the current agent. It adds the current name and user guidance at the end of the request. This keeps earlier messages unchanged for models that accept later system messages. For other models, Pi combines the system messages at the start. Pi records changes to tool definitions in order. The guidance does not change tool permissions. It is not part of the saved conversation or the snapshots. A missing file means no guidance.
 
@@ -222,7 +222,7 @@ The server accepts only a regular file with one link and at most 8,192 bytes of 
 
 SSE sends complete conversation snapshots. A snapshot or event request with `?nerd=1` includes completed tool calls, tool results, visible thinking blocks, and token counts. The input count includes tokens read from and written to the cache. The server adds a cache break event when the number of tokens read from the cache decreases between successful model calls with input counts. The app shows outgoing messages immediately. It sends them in order for each agent. The app keeps unconfirmed messages in memory across reconnects. It matches each message with its saved row by the UUID in the idempotency key. A retry uses the same key.
 
-A message can include a `replyTo` entry ID. The server checks that the message is visible in the same conversation. It adds a short quote as untrusted data. The app uses the ID to show the original message. A reaction request sets `reaction` to one emoji or to `null` to remove it. The server stores reactions and the last seen entry in a conversation document. A saved message has delivery state `delivered`. The state changes to `seen` when Clef prepares the model request.
+A message can include a `replyTo` entry ID. The server checks that the message is visible in the same conversation. It adds a short quote as untrusted data. The app uses the ID to show the original message. A reaction request sets `reaction` to one emoji or to `null` to remove it. The server stores reactions and the last seen entry in a conversation document. A saved message has delivery state `delivered`. The state changes to `seen` when Homeward prepares the model request.
 
 A message can include up to four `attachments`. Each item has a file `name`, a media `type`, and Base64 `data`. The message request limit is 6 MiB. Text can be empty if the message includes a file. The server accepts JPEG images up to 1 MiB each and 1,600 pixels on the longest side. It accepts up to 32 KiB of UTF-8 plain text in all files together. The app extracts text from PDFs before upload.
 
@@ -325,14 +325,14 @@ As a temporary measure, the server sends a stable `session_id` header for ChatGP
 
 ## Push
 
-The official app uses the Clef relay for notifications only. The relay holds the signing key for Apple Push Notification service (APNs). The Clef server does not need Apple credentials. Chat works without the relay.
+The official app uses the Homeward relay for notifications only. The relay holds the signing key for Apple Push Notification service (APNs). The Homeward server does not need Apple credentials. Chat works without the relay.
 
 **The message selects the device, not the chat.** Each installation has its own ID, push handle, and preview key. Two devices can use the same server token and read the same chat. If the phone sends one message and the tablet sends the next, each device gets the alert for its own message.
 
 ```mermaid
 sequenceDiagram
     participant D as Sending device
-    participant S as Clef server
+    participant S as Homeward server
     participant R as Push relay
     participant A as Apple APNs
 
@@ -370,7 +370,7 @@ On launch, a connected app with permission registers with its server again. This
 2. When the submission succeeds, the server looks up only that installation. It skips delivery if there is no subscription. It does not send alerts for failed or cancelled submissions. It marks the submission before sending. If one answer covers several messages, each sending installation gets at most one alert for that answer.
 3. If a preview key is available, the server reads the exact answer for that submission. It encrypts a JSON object with `title` and `body` using AES-256-GCM. The title limit is 72 UTF-16 code units. The body limit is 240. The server uses a fresh 12-byte nonce and the UTF-8 conversation ID as authenticated data. The `preview` field is the Base64 encoding of the nonce, ciphertext, and 16-byte authentication tag in that order.
 4. The server sends the handle as the bearer token to the relay's `POST /v1/notifications` endpoint. The body contains `conversationId` and the optional `preview`. The relay decrypts only the handle. It sends a generic alert and the conversation ID to APNs. If a preview is present, it includes the encrypted preview and sets `mutable-content` to `1`.
-5. iOS can run the extension without opening Clef. The extension checks and decrypts the preview locally. It makes no network request. If the preview is absent or cannot be verified, the alert says `Reply ready`. iOS controls when the text is visible. Clef suppresses the foreground alert for the selected chat.
+5. iOS can run the extension without opening Homeward. The extension checks and decrypts the preview locally. It makes no network request. If the preview is absent or cannot be verified, the alert says `Reply ready`. iOS controls when the text is visible. Homeward suppresses the foreground alert for the selected chat.
 6. When the user taps the alert, the connected app uses the conversation ID to open the chat and fetch it from the server.
 
 ### Relay boundaries
@@ -383,12 +383,12 @@ Each relay uses one APNs environment and app ID. It reuses an HTTP/2 connection 
 
 ## Security boundaries
 
-- The client token grants access to one Clef server and is revocable. It also grants agents the ability to act with the server operating-system user's permissions.
-- Clef derives a separate key for secret collections from `CLEF_PROVIDER_KEY` with HKDF-SHA256. It encrypts values and the catalog in `secrets.sqlite` with AES-256-GCM. Each write uses a new nonce. Connected devices can replace or delete entries. No API returns a stored value. The `list_secrets` tool gives an agent the collection, name, and shell variable of each secret. A Bash command or a check script receives a value only if its text contains the variable. Clef decrypts the value for that command, puts it in the environment of the command, and replaces it with `[secret]` in the output. Clef does not write the full output of such a command to a file. All agents can use all secrets, because all agents have the authority of the server user. The replacement prevents accidental disclosure. It is not a security boundary: a command can store, change, or send a value. With storage configured, an agent can offer a private form during a direct conversation. The user does not have to ask for the form. The form in `send_message` accepts only a collection and a name. The app shows a private form below the message. It sends the value to the secrets API, not to the conversation. The encrypted catalog records the requesting agent. Only that agent can check the save status for those labels.
-- Clef uses a separate key, derived from `CLEF_PROVIDER_KEY`, to encrypt the OAuth credentials of connections in `connections.sqlite`. No API returns them. A header can contain only the variable name of a saved secret, not its value. The server puts the value in the request to that service only. If a connection gets a different address, the server deletes its OAuth credentials.
+- The client token grants access to one Homeward server and is revocable. It also grants agents the ability to act with the server operating-system user's permissions.
+- Homeward derives a separate key for secret collections from `CLEF_PROVIDER_KEY` with HKDF-SHA256. It encrypts values and the catalog in `secrets.sqlite` with AES-256-GCM. Each write uses a new nonce. Connected devices can replace or delete entries. No API returns a stored value. The `list_secrets` tool gives an agent the collection, name, and shell variable of each secret. A Bash command or a check script receives a value only if its text contains the variable. Homeward decrypts the value for that command, puts it in the environment of the command, and replaces it with `[secret]` in the output. Homeward does not write the full output of such a command to a file. All agents can use all secrets, because all agents have the authority of the server user. The replacement prevents accidental disclosure. It is not a security boundary: a command can store, change, or send a value. With storage configured, an agent can offer a private form during a direct conversation. The user does not have to ask for the form. The form in `send_message` accepts only a collection and a name. The app shows a private form below the message. It sends the value to the secrets API, not to the conversation. The encrypted catalog records the requesting agent. Only that agent can check the save status for those labels.
+- Homeward uses a separate key, derived from `CLEF_PROVIDER_KEY`, to encrypt the OAuth credentials of connections in `connections.sqlite`. No API returns them. A header can contain only the variable name of a saved secret, not its value. The server puts the value in the request to that service only. If a connection gets a different address, the server deletes its OAuth credentials.
 - A connection needs HTTPS, except for a service on the same computer. The server does not follow redirects from a connected service. It limits each message to 4 MB. All connections stop when Internet access is off. Text from a service is untrusted data.
 - The instructions tell an agent to get a clear yes from the user before it spends money. The server also refuses the first call to a tool whose name indicates a payment. It accepts the same call with the same arguments only after a new direct message from the user. The server does not judge the text of that message. A payment tool with an unclear name can avoid this check, so it is not a security boundary.
-- Clef encrypts each saved provider session with AES-256-GCM and a new random nonce for each write. The server gets the separate encryption key from the process environment. Do not store the key with the database.
+- Homeward encrypts each saved provider session with AES-256-GCM and a new random nonce for each write. The server gets the separate encryption key from the process environment. Do not store the key with the database.
 - A push handle expires and permits delivery to one installation. The handle alone cannot create a valid preview.
 - The relay never receives readable chat content.
 - The Apple app never receives the server's local administrator credential.
@@ -397,7 +397,7 @@ Each relay uses one APNs environment and app ID. It reuses an HTTP/2 connection 
 - The server always provides local file and Bash tools. It does not pass the server process environment to Bash. This prevents accidental inheritance of the client token and provider keys, but it is not an operating-system sandbox.
 - The server denies Internet tools by default. An authenticated client can read or change the `internet` Boolean at `/v1/permissions`. A session document stores this permission. An upgrade keeps Internet access on only if both previous permissions were on.
 - The model receives the current Internet permission. When Internet access is on, Pi Codemode makes `tools.search` and `tools.read` available. When a client turns access off, the server stops active web tasks and removes the `codemode` tool.
-- Clef keeps its Pi and MCP configuration under its own directory. It never loads the server user's existing Pi configuration.
+- Homeward keeps its Pi and MCP configuration under its own directory. It never loads the server user's existing Pi configuration.
 - Pi Codemode runs JavaScript in QuickJS in a separate process without server credentials. The server limits memory, time, concurrent tasks, requests, and output.
 - The worker uses the Exa provider from Pi Web Access. It sends search terms to the public Exa MCP endpoint without a key. It does not load local Pi settings or switch to another provider. It reads public HTTPS pages directly. Sites can see the server's public IP address. Search terms and URLs can contain private information.
 - The worker checks each URL and each redirect. It rejects credentials, nonstandard ports, IP literals, and hosts that resolve to nonpublic addresses. It connects to a checked address and uses the original host name for HTTPS. It sends no cookies.
@@ -409,7 +409,7 @@ Preview encryption protects notification text between the server and the device.
 ## What we are deleting
 
 - The terminal UI as the primary product.
-- A browser client and a separate Clef account.
+- A browser client and a separate Homeward account.
 - iCloud as the canonical chat store.
 - Model execution, provider keys, and tools inside the Apple app.
 - Duplicate conversation state shared between client and server.
@@ -417,6 +417,6 @@ Preview encryption protects notification text between the server and the device.
 
 ## Migration rule
 
-Do not rewrite working code merely because the folders change. Move the current server into `apps/server`, keep behavior that matches this document, and delete behavior that does not. Reuse Counsel's good SwiftUI views, but replace its SwiftData, CloudKit, model-provider, and tool-execution architecture with the Clef protocol.
+Do not rewrite working code merely because the folders change. Move the current server into `apps/server`, keep behavior that matches this document, and delete behavior that does not. Reuse Counsel's good SwiftUI views, but replace its SwiftData, CloudKit, model-provider, and tool-execution architecture with the Homeward protocol.
 
-The architecture is complete when an iPhone or iPad can start work on a home Clef server, leave the app, receive a reply notification, reopen the exact conversation, and continue without the relay ever seeing the conversation.
+The architecture is complete when an iPhone or iPad can start work on a home Homeward server, leave the app, receive a reply notification, reopen the exact conversation, and continue without the relay ever seeing the conversation.

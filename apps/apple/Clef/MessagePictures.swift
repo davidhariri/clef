@@ -54,7 +54,7 @@ struct SharedPicture {
 enum PictureError: LocalizedError {
     case permission
 
-    var errorDescription: String? { "Allow Clef to add photos in Settings, then try again." }
+    var errorDescription: String? { "Allow Homeward to add photos in Settings, then try again." }
 }
 
 @MainActor

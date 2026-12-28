@@ -62,7 +62,7 @@ struct Transcript: View {
         .overlay {
             if chat.server.unreachable, rows.isEmpty {
                 ContentUnavailableView("Not Loaded Yet", systemImage: "bubble.left.and.bubble.right",
-                                       description: Text("This chat will appear when Clef reconnects."))
+                                       description: Text("This chat will appear when Homeward reconnects."))
                     .padding(.bottom, bottom)
             }
         }

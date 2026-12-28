@@ -27,7 +27,7 @@ const permissions = defineDoc<{
 });
 
 function instructions(enabled: boolean) {
-  const setting = "Clef → Settings → Internet access";
+  const setting = "Homeward → Settings → Internet access";
   const status = enabled
     ? "Internet access is on. Use codemode for public web searches and page reads. For current facts, search with a short topic-first query, open a relevant result and verify its title, location and date. Use exact URLs from results or the user, never guess URLs. If results are empty, irrelevant or fail, try a shorter query or another source. If you cannot verify the answer, say so. Every message that uses facts from the web must link its pages: put a Markdown link on the words each page supports, such as [the last ferry is at 6](https://harbour.example/times), with the exact address you read. Do not add a separate list of sources."
     : "Internet access is off. If a request requires the web, tell the user where to turn it on.";
@@ -75,7 +75,7 @@ export async function openWeb(harness: Harness, registry: Registry) {
         throw new HttpError(
           403,
           "internet_disabled",
-          "Internet access is off. The user can turn it on in Clef → Settings → Internet access.",
+          "Internet access is off. The user can turn it on in Homeward → Settings → Internet access.",
         );
       return active.signal;
     },
@@ -101,7 +101,7 @@ export async function openWeb(harness: Harness, registry: Registry) {
     async picture(url: string, signal: AbortSignal) {
       if (!enabled) {
         throw new Error(
-          "Internet access is off. The user can turn it on in Clef → Settings → Internet access.",
+          "Internet access is off. The user can turn it on in Homeward → Settings → Internet access.",
         );
       }
 

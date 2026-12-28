@@ -80,7 +80,7 @@ async function begin() {
   expect(response.headers.get("cache-control")).toContain("no-store");
   const url = new URL((await response.json()).url);
   expect(url.origin + url.pathname).toBe(`${issuer}/api/accounts/authorize`);
-  expect(url.searchParams.get("agent_name_hint")).toBe("Clef");
+  expect(url.searchParams.get("agent_name_hint")).toBe("Homeward");
   expect(url.searchParams.get("redirect_uri")).toBe("http://127.0.0.1:55123/auth/callback");
   expect(url.searchParams.get("code_challenge_method")).toBe("S256");
   expect(url.searchParams.has("code_verifier")).toBe(false);
@@ -781,7 +781,7 @@ test("OpenAI keeps the same history before private guidance and incremental tool
   expect(first.at(-1).content).toContain("Private guidance one");
   const history = first.slice(0, -1);
   expect(JSON.stringify(history)).toContain("First question");
-  expect(JSON.stringify(history)).toContain("You are a Clef agent");
+  expect(JSON.stringify(history)).toContain("You are a Homeward agent");
   expect(JSON.stringify(history)).not.toContain("Chief");
 
   mock.cached = 1536;

@@ -202,7 +202,7 @@ test("agents learn where the user's files are only when the server is told", asy
   expect(await ask()).toContain("Downloads, are in /Users/example.");
 });
 
-test("agents can edit files and run a shell with Clef-owned Pi configuration", async () => {
+test("agents can edit files and run a shell with Homeward-owned Pi configuration", async () => {
   const workspace = join(directory, "agents", "1", "workspace");
   const calls: Record<string, unknown>[] = [];
   const replies = [

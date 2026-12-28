@@ -91,7 +91,7 @@ struct AgentList: View {
                 Task { await save { try await server.delete(agent.id) } }
             }
         } message: { agent in
-            Text("This removes “\(agent.name)” from Clef on all devices. The server keeps the history and instructions.")
+            Text("This removes “\(agent.name)” from Homeward on all devices. The server keeps the history and instructions.")
         }
         .alert("Couldn’t update agents", isPresented: Binding(
             get: { error != nil },

@@ -44,7 +44,7 @@ struct SetupView: View {
     }
 
     private var place: some View {
-        page(current == nil ? "Welcome to Clef" : "Change Server", detail: "Where should your agents run?") {
+        page(current == nil ? "Welcome to Homeward" : "Change Server", detail: "Where should your agents run?") {
             SetupChoice(title: "On this Mac", detail: "Nothing else to install. Agents can use your files and run commands.",
                         selected: here) { here = true } icon: { Image(systemName: "desktopcomputer") }
             SetupChoice(title: "On a server I already have", detail: "Connect with its address and token.",
@@ -132,7 +132,7 @@ struct SetupView: View {
             HStack {
                 if working, cancelSignIn == nil {
                     ProgressView().controlSize(.small)
-                    Text("Starting Clef…").foregroundStyle(.secondary)
+                    Text("Starting Homeward…").foregroundStyle(.secondary)
                     Spacer()
                 } else {
                     actions()

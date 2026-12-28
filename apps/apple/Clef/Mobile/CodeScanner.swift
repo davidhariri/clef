@@ -14,7 +14,7 @@ struct ScanCode: View {
                     scanning = true
                 }
             } footer: {
-                Text("In Clef on your Mac, open Settings → Server, click Connect…, and scan the code. Connect to Tailscale on this device first.")
+                Text("In Homeward on your Mac, open Settings → Server, click Connect…, and scan the code. Connect to Tailscale on this device first.")
             }
             .sheet(isPresented: $scanning) {
                 NavigationStack {
@@ -22,7 +22,7 @@ struct ScanCode: View {
                         scanning = false
                         read(value)
                     }
-                    .navigationTitle("Scan Clef QR Code")
+                    .navigationTitle("Scan Homeward QR Code")
                     .toolbarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {

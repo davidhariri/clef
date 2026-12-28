@@ -171,9 +171,9 @@ enum ChatError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .invalidAddress: "Enter the HTTPS address of your Clef server."
+        case .invalidAddress: "Enter the HTTPS address of your Homeward server."
         case .unauthorized: "Check the access token for this server."
-        case .unavailable: "Can’t reach Clef. Check your connection."
+        case .unavailable: "Can’t reach Homeward. Check your connection."
         case .keychain: "Couldn’t save the connection in Keychain."
         case .tooLong: "This message is too long. Try a shorter one."
         case .missingChat: "This agent is no longer available."

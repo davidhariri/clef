@@ -3,14 +3,14 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Clef privacy</title>
+    <title>Homeward privacy</title>
     <link rel="icon" href="images/icon.png">
     <link rel="stylesheet" href="style.css">
   </head>
   <body>
     <main class="wrap article">
       <h1>Privacy</h1>
-      <p>Clef has no accounts, ads or tracking. Your chats stay on the computer that runs your Clef server.</p>
+      <p>Homeward has no accounts, ads or tracking. Your chats stay on the computer that runs your Homeward server.</p>
 
       <h2>The app</h2>
       <p>The app talks to the server you connect it to. It keeps the address and access token in your Keychain. App preferences and your last server connection can sync through your own iCloud account.</p>
@@ -19,18 +19,18 @@
       <p>With Ollama, your messages go to the Ollama you set up. If you choose ChatGPT or OpenAI, your messages go to OpenAI. If you let agents use the internet, their searches and page visits go to those services.</p>
 
       <h2>Notifications</h2>
-      <p>Your server sends notifications through a small Clef service and Apple. The preview text is encrypted, and only your device can read it. The service gets your device’s notification address and the number of the chat. It never gets your server’s address or access token, and it saves none of this.</p>
+      <p>Your server sends notifications through a small Homeward service and Apple. The preview text is encrypted, and only your device can read it. The service gets your device’s notification address and the number of the chat. It never gets your server’s address or access token, and it saves none of this.</p>
 
       <h2>TestFlight</h2>
       <p>If you use the beta, Apple shares crash reports, basic device details and any feedback you send with the developer.</p>
 
       <h2>Deleting your data</h2>
-      <p>Delete an agent in the app to remove its chat. To remove everything, delete the Clef folder on your server.</p>
+      <p>Delete an agent in the app to remove its chat. To remove everything, delete the <code>~/.config/clef</code> folder on your server, or the data volume if you use Docker.</p>
 
       <h2>Questions</h2>
       <p>Ask on <a href="https://github.com/davidhariri/clef/issues">GitHub</a>. Please don’t post private details there.</p>
 
-      <footer><a href="./">Back to Clef</a></footer>
+      <footer><a href="./">Back to Homeward</a></footer>
     </main>
   </body>
 </html>

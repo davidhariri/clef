@@ -56,7 +56,7 @@ test("the packed server runs without its source or packages", async () => {
   try {
     const output = await server.stdout.getReader().read();
     const line = new TextDecoder().decode(output.value);
-    expect(line).toMatch(/^\d{4}-\d\d-\d\dT\S+Z info Clef \d\S+ listening at http/);
+    expect(line).toMatch(/^\d{4}-\d\d-\d\dT\S+Z info Homeward \d\S+ listening at http/);
     const url = line.split(" at ")[1]?.trim();
     const response = await fetch(`${url}v1/conversations`, {
       headers: {
