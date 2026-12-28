@@ -135,25 +135,21 @@ a:focus-visible {
     0 0 0 1px var(--line),
     0 30px 80px rgb(0 0 0 / 22%);
   overflow: hidden;
-  width: 82%;
+  width: 88%;
 }
 
 .iphone {
   background: #000000;
-  border-radius: 44px;
+  border-radius: 36px;
   bottom: 0;
   box-shadow:
     0 0 0 1px #55555c,
     0 24px 60px rgb(0 0 0 / 34%);
   overflow: hidden;
-  padding: 7px;
+  padding: 6px;
   position: absolute;
   right: 0;
-  width: 25%;
-}
-
-.iphone img {
-  border-radius: 37px;
+  width: 21%;
 }
 
 .section {
@@ -259,7 +255,7 @@ a:focus-visible {
   align-items: center;
   display: grid;
   gap: 64px;
-  grid-template-columns: 1fr 1.05fr;
+  grid-template-columns: 1fr 1.4fr;
 }
 
 .tablet p {
@@ -273,15 +269,11 @@ a:focus-visible {
 
 .ipad {
   background: #000000;
-  border-radius: 34px;
+  border-radius: 28px;
   box-shadow:
     0 0 0 1px #55555c,
     0 24px 60px rgb(0 0 0 / 24%);
-  padding: 12px;
-}
-
-.ipad img {
-  border-radius: 22px;
+  padding: 9px;
 }
 
 .steps {
@@ -395,8 +387,14 @@ footer nav {
   }
 
   .iphone {
+    aspect-ratio: 5 / 7;
+    border-radius: 44px 44px 0 0;
     margin: 0 auto;
+    mask-image: linear-gradient(#000000 72%, transparent);
     max-width: 290px;
+    object-fit: cover;
+    object-position: top;
+    padding: 7px 7px 0;
     position: static;
     width: 78%;
   }
