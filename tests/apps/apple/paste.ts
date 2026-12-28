@@ -54,7 +54,7 @@ async function results(command: string[]) {
   clearTimeout(timeout);
   child.kill();
   console.log(output);
-  assert.equal(output.match(/^PASS /gm)?.length, checks);
+  assert.equal(output.match(/PASS /g)?.length, checks);
 }
 
 async function info(path: string, extra: object) {

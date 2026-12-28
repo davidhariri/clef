@@ -8,6 +8,14 @@ struct PasteProbe: App {
     @State private var draft = MessageDraft()
     @State private var motion = ComposerMotion()
 
+    init() {
+        setvbuf(stdout, nil, _IOLBF, 0)
+        #if os(macOS)
+        NSApplication.shared.setActivationPolicy(.regular)
+        NSApplication.shared.activate()
+        #endif
+    }
+
     var body: some Scene {
         WindowGroup {
             VStack {

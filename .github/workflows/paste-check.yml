@@ -15,7 +15,9 @@ jobs:
       - run: sudo xcode-select --switch "$(ls -d /Applications/Xcode_27.3*.app | sort | tail -1)"
       - run: npm install --global bun@1.5.0
       - run: bun install --frozen-lockfile --ignore-scripts
-      - run: bun tests/apps/apple/paste.ts mac
+      - run: |
+          (for i in $(seq 40); do sleep 5; pid=$(pgrep -x PasteProbe) || continue; sleep 25; sample $pid 1 -mayDie 2>/dev/null | head -90; osascript -e 'tell application "System Events" to get name of every window of (every process whose visible is true)'; break; done) &
+          bun tests/apps/apple/paste.ts mac
       - name: Same checks with the released editor
         if: always()
         continue-on-error: true
