@@ -1,10 +1,9 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { HttpError, readJson, sendJson } from "../http/index.ts";
-import { installationID } from "../notifications/index.ts";
 import { routineIdPattern, routineInput, routineTimeZone } from "./routine-input.ts";
 import type { Conversations } from "./service.ts";
 
-function toggle(id: string, body: unknown, installation: string | string[] | undefined) {
+function toggle(id: string, body: unknown) {
   if (
     !body ||
     typeof body !== "object" ||
@@ -24,9 +23,6 @@ function toggle(id: string, body: unknown, installation: string | string[] | und
     enabled: body.enabled,
     ...("timeZone" in body && {
       timeZone: routineTimeZone(body.timeZone),
-    }),
-    ...(installation !== undefined && {
-      installation: installationID(installation),
     }),
     ...("script" in body &&
       typeof body.script === "string" && {
@@ -49,12 +45,7 @@ async function change(request: IncomingMessage, id?: string) {
     };
   }
   if (id && routineIdPattern.test(id)) {
-    if (request.method === "PATCH")
-      return toggle(
-        id.toLowerCase(),
-        await readJson(request),
-        request.headers["x-clef-installation"],
-      );
+    if (request.method === "PATCH") return toggle(id.toLowerCase(), await readJson(request));
     if (request.method === "DELETE")
       return {
         id: id.toLowerCase(),

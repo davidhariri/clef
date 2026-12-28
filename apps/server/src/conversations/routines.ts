@@ -37,7 +37,6 @@ export type RoutineToggle = {
   confirmScript?: boolean;
   script?: string;
   timeZone?: string;
-  installation?: string;
 };
 
 type Change =
@@ -50,6 +49,10 @@ type Change =
   | {
       id: string;
     };
+
+type RetiredFields = {
+  installation?: string;
+};
 
 export type Retired = TaskId<null>[];
 
@@ -153,7 +156,6 @@ export function routines(
     checkZone(item, change);
     if (!change.enabled) {
       pause(item, retired);
-      delete item.installation;
       return;
     }
     if (item.nextAt !== null) return;
@@ -161,7 +163,6 @@ export function routines(
     if (change.confirmScript) approveScript(item, change.script);
     useLocalZone(item, change.timeZone);
     await enable(tx, item);
-    if (change.installation) item.installation = change.installation;
   }
 
   async function test(tx: Tx, item: Routine) {
@@ -200,7 +201,6 @@ export function routines(
     const ready = readiness(item);
     if (ready !== "on") return ready;
     await enable(tx, item);
-    if (device?.installation) item.installation = device.installation;
     return ready;
   }
 
@@ -265,17 +265,7 @@ export function routines(
   }
 
   function describe(routine: Routine) {
-    const {
-      agent,
-      requestId,
-      installation,
-      draftInput,
-      localTime,
-      task,
-      run,
-      approvedScript,
-      ...item
-    } = routine;
+    const { agent, requestId, draftInput, localTime, task, run, approvedScript, ...item } = routine;
     return {
       ...item,
       name: routineName(routine),
@@ -335,7 +325,8 @@ export function routines(
 
   async function adopt() {
     await harness.commit(async (tx) => {
-      for (const item of (await tx.doc(routineState)).items) {
+      for (const item of (await tx.doc(routineState)).items as (Routine & RetiredFields)[]) {
+        delete item.installation;
         if (item.nextAt === null || item.task !== undefined) continue;
         if (item.script !== undefined) item.approvedScript = item.script;
         item.task = await createTask(tx, item, false);

@@ -7,8 +7,8 @@ enum LocalServerError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .blocked: "Clef isn’t allowed to run in the background. Turn it on in System Settings → General → Login Items & Extensions."
-        case .occupied: "Another program is using Clef’s port. If you run your own Clef server, stop it and try again."
+        case .blocked: "Homeward isn’t allowed to run in the background. Turn it on in System Settings → General → Login Items & Extensions."
+        case .occupied: "Another program is using Homeward’s port. If you run your own Homeward server, stop it and try again."
         case .stopped: "The server didn’t start. Choose Help → Save Logs… to find out why."
         }
     }

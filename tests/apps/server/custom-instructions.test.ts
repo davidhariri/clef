@@ -558,7 +558,7 @@ test("each model request uses the latest user guidance without exposing it in ch
     const model = JSON.parse(calls[0] ?? "");
     expect(model.messages[0].role).toBe("system");
     expect(model.messages[0].content).toContain(first);
-    expect(model.messages[0].content).toContain("You are a Clef agent");
+    expect(model.messages[0].content).toContain("You are a Homeward agent");
     expect(model.messages[0].content).toContain('"Chief"');
     expect(model.messages[0].content).toContain("Internet access is off");
     expect(model.messages[1].content).not.toContain(first);

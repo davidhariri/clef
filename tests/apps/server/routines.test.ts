@@ -366,67 +366,56 @@ test("one overdue run after restart, with script output, durable status and no i
   }
 });
 
-test("only the device enabling a routine gets its reply alerts, including after restart", async () => {
-  const first = randomUUID();
-  const other = randomUUID();
+test("a routine alerts every device once, whichever one turned it on", async () => {
+  const phone = randomUUID();
+  const tablet = randomUUID();
   const key = await create();
   const route = `${path}/${key}`;
-  const turnOn = (device: string) =>
-    request(
-      route,
-      "PATCH",
-      {
-        enabled: true,
-      },
-      randomUUID(),
-      device,
-    );
+  const register = (installation: string, handle: string | null) =>
+    request("/v1/notifications", "PUT", {
+      installation,
+      handle,
+    });
+  const alerted = () =>
+    alerts
+      .splice(0)
+      .map(({ headers }) => headers.get("authorization"))
+      .toSorted();
 
-  for (const [installation, handle] of [
-    [
-      first,
-      "a".repeat(86),
-    ],
-    [
-      other,
-      "b".repeat(86),
-    ],
-  ]) {
-    expect(
-      (
-        await request("/v1/notifications", "PUT", {
-          installation,
-          handle,
-        })
-      ).status,
-    ).toBe(204);
-  }
-  expect((await turnOn("invalid")).status).toBe(400);
-  expect((await turnOn(first)).status).toBe(200);
-  expect((await turnOn(other)).status).toBe(200);
+  expect((await register(phone, "a".repeat(86))).status).toBe(204);
+  const turnedOn = await request(
+    route,
+    "PATCH",
+    {
+      enabled: true,
+    },
+    randomUUID(),
+    phone,
+  );
+  expect(turnedOn.status).toBe(200);
+  expect((await register(tablet, "b".repeat(86))).status).toBe(204);
   const [item] = await list();
-  expect(JSON.stringify(item)).not.toContain(first);
   await restart(item.nextAt + 1);
   await status(key, "done");
-  expect(alerts).toHaveLength(1);
-  expect(alerts[0]?.headers.get("authorization")).toBe(`Bearer ${"a".repeat(86)}`);
-  expect(await alerts[0]?.json()).toEqual({
+  for (let i = 0; i < 100 && alerts.length < 2; i++) await Bun.sleep(10);
+  expect(await alerts[0]?.clone().json()).toEqual({
     conversationId: chat.split("/").at(-1),
   });
-  expect(calls.join("")).not.toContain(first);
-  expect(JSON.stringify(await list())).not.toContain(first);
+  expect(alerted()).toEqual([
+    `Bearer ${"a".repeat(86)}`,
+    `Bearer ${"b".repeat(86)}`,
+  ]);
+  expect(calls.join("")).not.toContain(phone);
+  expect(JSON.stringify(await list())).not.toContain(phone);
 
-  expect(
-    (
-      await request(route, "PATCH", {
-        enabled: false,
-      })
-    ).status,
-  ).toBe(200);
-  await restart((await enable(key)) + 1);
+  expect((await register(phone, null)).status).toBe(204);
+  await restart((await list())[0].nextAt + 1);
   await status(key, "done", item.nextAt + 1);
+  for (let i = 0; i < 100 && !alerts.length; i++) await Bun.sleep(10);
   expect(calls).toHaveLength(2);
-  expect(alerts).toHaveLength(1);
+  expect(alerted()).toEqual([
+    `Bearer ${"b".repeat(86)}`,
+  ]);
 });
 
 test("skip, script failure, excess output and timeout suppress submission", async () => {

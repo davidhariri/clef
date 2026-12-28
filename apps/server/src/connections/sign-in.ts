@@ -25,7 +25,7 @@ type Pending = {
 
 const publisher = "https://davidhariri.github.io/clef";
 const redirectUrl = `${publisher}/connected/`;
-const clientName = "Clef";
+const clientName = "Homeward";
 const signInLifetime = 10 * 60_000;
 const discoveryTimeout = 10_000;
 

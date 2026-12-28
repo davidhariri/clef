@@ -1,20 +1,20 @@
-# Clef
+# Homeward
 
-Clef runs personal agents on your own computer. Message them from your Mac, iPhone, and iPad. It works with [Ollama](https://ollama.com) and [Tailscale](https://tailscale.com). See [the website](https://davidhariri.github.io/clef/) for pictures.
+Homeward runs personal agents on your own computer. Message them from your Mac, iPhone, and iPad. It works with [Ollama](https://ollama.com) and [Tailscale](https://tailscale.com). See [the website](https://davidhariri.github.io/clef/) for pictures.
 
 > [!NOTE]
-> Clef is an early beta. APIs, storage formats, and setup may change without notice.
+> Homeward is an early beta. APIs, storage formats, and setup may change without notice.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the system design.
 
 ## Run on a Mac without setup
 
-The Mac app includes the server. [Download it](https://github.com/davidhariri/clef/releases), open Clef, choose **On this Mac**, then sign in with ChatGPT or pick an Ollama model. You need a Mac with Apple silicon and macOS 26 or later. Clef tells you when there is a new version. To check now, choose **Clef → Check for Updates…**.
+The Mac app includes the server. [Download it](https://github.com/davidhariri/clef/releases), open Homeward, choose **On this Mac**, then sign in with ChatGPT or pick an Ollama model. You need a Mac with Apple silicon and macOS 26 or later. Homeward tells you when there is a new version. To check now, choose **Homeward → Check for Updates…**.
 
 > [!WARNING]
 > Your agents can use your files and run commands as you. To keep them in a box, [run the server with Docker](#run-with-docker) instead.
 
-Your agents keep working after you quit Clef, while the Mac is awake. To stop them, right-click Clef in the Dock and choose **Quit and Stop Agents**.
+Your agents keep working after you quit Homeward, while the Mac is awake. To stop them, right-click Homeward in the Dock and choose **Quit and Stop Agents**.
 
 Everything is in `~/.config/clef/`. To run the same server without the app, open **Settings → Server** and copy the server keys, then choose **Quit and Stop Agents**. Start the server with those keys as [shown below](#run-locally). It works the same on a Linux computer if you copy the folder there.
 
@@ -31,15 +31,15 @@ OPENAI_API_KEY=replace-with-an-openai-api-key \
 bun start
 ```
 
-The server listens on `127.0.0.1:8787` by default. On Linux and macOS, it keeps `config.env`, `conversations.sqlite`, `notifications.sqlite`, and `pictures.sqlite` together in `~/.config/clef/`. If `XDG_CONFIG_HOME` is an absolute path, Clef uses `$XDG_CONFIG_HOME/clef/` instead. Set `CLEF_HOME` to override the entire directory. Docker uses `/data`.
+The server listens on `127.0.0.1:8787` by default. On Linux and macOS, it keeps `config.env`, `conversations.sqlite`, `notifications.sqlite`, and `pictures.sqlite` together in `~/.config/clef/`. If `XDG_CONFIG_HOME` is an absolute path, Homeward uses `$XDG_CONFIG_HOME/clef/` instead. Set `CLEF_HOME` to override the entire directory. Docker uses `/data`.
 
-On first start, Clef creates `config.env` with default settings. Edit `CLEF_HOST`, `CLEF_PORT`, `CLEF_MODEL`, or `CLEF_MODELS` in this file and restart the server. Environment variables take priority. Supply `CLEF_TOKEN`, `OPENAI_API_KEY`, and `CLEF_PROVIDER_KEY` only through the process environment.
+On first start, Homeward creates `config.env` with default settings. Edit `CLEF_HOST`, `CLEF_PORT`, `CLEF_MODEL`, or `CLEF_MODELS` in this file and restart the server. Environment variables take priority. Supply `CLEF_TOKEN`, `OPENAI_API_KEY`, and `CLEF_PROVIDER_KEY` only through the process environment.
 
-If you used the previous default directory, stop Clef and set `CLEF_HOME="$HOME/.clef"` to keep your history. To use the new location, move the old directory there while Clef is stopped. Do not overwrite an existing directory.
+If you used the previous default directory, stop Homeward and set `CLEF_HOME="$HOME/.clef"` to keep your history. To use the new location, move the old directory there while Homeward is stopped. Do not overwrite an existing directory.
 
-To use Ollama instead of OpenAI, set `CLEF_MODEL=ollama/<model>` in `config.env`. Replace `<model>` with an installed model from `ollama list` that supports tools. Restart Clef. Omit `OPENAI_API_KEY`. Clef connects to Ollama on port `11434` and does not fall back to OpenAI.
+To use Ollama instead of OpenAI, set `CLEF_MODEL=ollama/<model>` in `config.env`. Replace `<model>` with an installed model from `ollama list` that supports tools. Restart Homeward. Omit `OPENAI_API_KEY`. Homeward connects to Ollama on port `11434` and does not fall back to OpenAI.
 
-Clef reads the model's active context limit from Ollama before preparing a reply. If the model is unloaded, Clef loads it first. Ollama must report `context_length` in `/api/ps`; an unknown limit produces a retryable chat error instead of a guessed limit. Cloud models use their provider catalog limits.
+Homeward reads the model's active context limit from Ollama before preparing a reply. If the model is unloaded, Homeward loads it first. Ollama must report `context_length` in `/api/ps`; an unknown limit produces a retryable chat error instead of a guessed limit. Cloud models use their provider catalog limits.
 
 To offer additional models, set `CLEF_MODELS` to a comma-separated list in the same format as `CLEF_MODEL`. For example, with `CLEF_MODEL=ollama/llama3.2`, add `CLEF_MODELS=ollama/gemma3` to offer a second installed model. Restart the server after changing the list. The default applies to new agents. Existing agents keep their selection. If you remove a model, select another one for each affected agent before sending more messages. For API billing, specify the OpenAI model ID without a prefix and supply `OPENAI_API_KEY` in the server environment. For a ChatGPT plan, use [Sign in with ChatGPT](#sign-in-with-chatgpt) instead.
 
@@ -65,9 +65,9 @@ The image gives your agents `git`, `gh`, `curl`, Python with `pip`, `jq`, `rg`, 
 
 ## Connect an iPhone, iPad, or Mac
 
-Install the iPhone and iPad beta from [TestFlight](https://testflight.apple.com/join/zVyJ1vk5). To make your own version, build Clef from `apps/apple/Clef.xcodeproj` in Xcode. For a custom build, select the same signing team for both targets. Choose a unique bundle ID for Clef and append `.previews` to that ID for the Previews extension. Clef uses the Communication Notifications capability, which Xcode adds to your app ID when it manages signing. To send notifications from a custom build, [configure your own relay](#push-relay-on-railway). Run Clef on iOS 18, iPadOS 18, or macOS 26 or later. In Xcode, choose **My Mac** as the destination to build the Mac app. Run `bun install` first, because the build includes the server. Use Xcode 27.1 or later for fold-aware layout on iPhone Duo.
+Install the iPhone and iPad beta from [TestFlight](https://testflight.apple.com/join/zVyJ1vk5). To make your own version, build Homeward from `apps/apple/Clef.xcodeproj` in Xcode. For a custom build, select the same signing team for both targets. Choose a unique bundle ID for Homeward and append `.previews` to that ID for the Previews extension. Homeward uses the Communication Notifications capability, which Xcode adds to your app ID when it manages signing. To send notifications from a custom build, [configure your own relay](#push-relay-on-railway). Run Homeward on iOS 18, iPadOS 18, or macOS 26 or later. In Xcode, choose **My Mac** as the destination to build the Mac app. Run `bun install` first, because the build includes the server. Use Xcode 27.1 or later for fold-aware layout on iPhone Duo.
 
-Use a trusted HTTPS address that your device can reach. For example, with both devices on the same Tailscale network, run `tailscale serve --bg --https=8443 http://127.0.0.1:8787` on the server. Enter the resulting HTTPS address and the server's `CLEF_TOKEN` in Clef.
+Use a trusted HTTPS address that your device can reach. For example, with both devices on the same Tailscale network, run `tailscale serve --bg --https=8443 http://127.0.0.1:8787` on the server. Enter the resulting HTTPS address and the server's `CLEF_TOKEN` in Homeward.
 
 If the server runs in the Mac app, use this shorter way. Install [Tailscale](https://tailscale.com/download) on both devices and sign in to the same account. On the Mac, open **Settings → Server** and click **Connect…**. On the iPhone or iPad, tap **Scan QR Code**. To undo this, open the same page and click **Stop Sharing**.
 
@@ -77,25 +77,25 @@ For a server without the app, generate a QR code offline with this JSON format. 
 { "server": "https://clef.example.com", "token": "replace-with-your-private-access-token" }
 ```
 
-Clef saves the server address and token in Keychain. With iCloud Keychain on, a new install can use the last working connection from another device on the same Apple Account. Open the updated app on the connected device first. Changing the connection on one device does not switch your other devices. Each device still needs network access to the server.
+Homeward saves the server address and token in Keychain. With iCloud Keychain on, a new install can use the last working connection from another device on the same Apple Account. Open the updated app on the connected device first. Changing the connection on one device does not switch your other devices. Each device still needs network access to the server.
 
 A new server starts with **Chief**. Each agent has one ongoing conversation and its own instructions. Choose an agent in the sidebar. On a narrow screen, tap Back to see the list. Tap **New Agent** and enter a name. Messages never change the name.
 
-When you first open an empty conversation, Clef asks the model for a short greeting. This counts as a model call. You can send a message without waiting.
+When you first open an empty conversation, Homeward asks the model for a short greeting. This counts as a model call. You can send a message without waiting.
 
 Messages appear as soon as you send them. You can send more while the agent works. After a round of tools, the agent reads all your updates in order before its next model call. If it finishes an answer without tools, it reads the updates for the next reply. If a send is not confirmed, tap the red alert beside the message to retry or discard it.
 
-**Delivered** means your server saved the message. **Seen** means Clef included it in a model request. It does not mean the model finished processing it.
+**Delivered** means your server saved the message. **Seen** means Homeward included it in a model request. It does not mean the model finished processing it.
 
-Swipe right on a message to reply. Tap a quote to go back to the original. Press and hold a message to react or copy text. Swipe across the emoji for more. Tap a reaction to remove it, or hold it to change it. Tap a photo to open it full screen. Pinch or double-tap to zoom. Swipe down to return to the message.
+Swipe right on a message to reply. Tap a quote to go back to the original. Press and hold a message to react or copy text. Swipe across the emoji for more. Tap a reaction to remove it, or hold it to change it. The agent sees your reaction and can act on it, but a reaction never approves a purchase or a change to settings, routines or connections. Tap a photo to open it full screen. Pinch or double-tap to zoom. Swipe down to return to the message.
 
-While working, an agent can send updates, links or a private form, or ask a question with choices. The typing dots stay below the latest update. You can answer while the agent works on other steps. If you send a choice by itself, Clef quotes the question so the agent knows which one you answered. Only the final reply triggers a push notification.
+While working, an agent can send updates, links or a private form, or ask a question with choices. The typing dots stay below the latest update. You can answer while the agent works on other steps. Only the final reply triggers a push notification. When a routine replies, all your devices with notifications on get the alert.
 
 Agents can show a picture or a moving GIF from the web when Internet access is on. The server downloads it once and keeps it with the chat. Tap it to open it full screen, share the original, or visit the site it came from. Touch and hold any picture, or right-click it on a Mac, to copy, save, or share it.
 
 Links in an answer are underlined. To see them all, tap the row of site icons at the bottom of the message.
 
-Some messages include choices or link cards. A choice adds text to your draft without sending it. Tap another to switch, or tap the same one again to undo. Swipe across the cards to compare sources. For a card with **Load photo**, check the host before you tap. The server needs Internet access. It downloads the photo only on request and does not follow redirects.
+Some messages include choices or link cards. Tap a choice to send it. To answer in your own words, type instead. The menu turns off while you type and closes when a newer message arrives. Swipe across the cards to compare sources. For a card with **Load photo**, check the host before you tap. The server needs Internet access. It downloads the photo only on request and does not follow redirects.
 
 Your agents can message each other. The agent you are talking to decides whom to ask and writes its own message. A line such as “Messaged Scout 4” appears in your chat, and you can keep chatting while it waits. The other agent answers as itself, with its own memory, instructions, and tools. The answer comes back by itself, and your agent tells you what matters. Tap the line to open the other chat and read the whole exchange. Agents can go back and forth a few times. Then they must check with you.
 
@@ -107,13 +107,13 @@ While helpers work, the chat title shows how many are working. Tap the stop butt
 
 Tap **+** to take a photo, select photos, or choose files. You can send up to four items, with or without a caption. The app resizes photos and removes location metadata. Use a model with vision for photos. The app sends text files and selectable text from PDFs, not the original PDF or its images. The combined text limit is 32 KiB.
 
-Swipe left on an agent to **Rename** or **Delete** it. Wait for any reply to finish before deleting. Deletion removes the agent from Clef on all devices. The server keeps its history and files. If you delete the last agent, Clef creates a new Chief with an empty history and blank instructions.
+Swipe left on an agent to **Rename** or **Delete** it. Wait for any reply to finish before deleting. Deletion removes the agent from Homeward on all devices. The server keeps its history and files. If you delete the last agent, Homeward creates a new Chief with an empty history and blank instructions.
 
 Open **Settings** with the gear on the agent list. On a phone, go back from a conversation to see the list. On a Mac, press Command-Comma.
 
 Tap the agent’s name or avatar above the conversation to open **Agent Settings**. On a Mac, click the info button or press Command-I. Choose a provider and model, adjust **Thinking** if the model supports it, edit the instructions, or pick a color for the avatar and your outgoing bubbles. Agent settings are saved on the server and apply across devices. App controls use the standard system colors.
 
-Thinking can take longer and use more tokens. Clef shows the choices available for the selected model. It starts with **Off** where possible, or **Model Default** if the model requires reasoning. When switching models, choose a level for the new model or leave it at the starting value.
+Thinking can take longer and use more tokens. Homeward shows the choices available for the selected model. It starts with **Off** where possible, or **Model Default** if the model requires reasoning. When switching models, choose a level for the new model or leave it at the starting value.
 
 Changing models keeps the conversation. The next request sends the conversation context, including any attachments in it, and instructions to the selected provider. Wait until the agent finishes replying before changing models.
 
@@ -127,24 +127,24 @@ Nerd Mode also shows when history is being compacted in the background, when a r
 
 **tok/s** estimates how many output tokens the server receives per second during each model call. It excludes the wait for the first token and time spent running tools. Older replies and calls without reliable timing omit this number.
 
-The final usage row also shows the time from the start of a turn on the server to the end of the reply, including any tool calls. Clef omits this time if it has no completion timestamp.
+The final usage row also shows the time from the start of a turn on the server to the end of the reply, including any tool calls. Homeward omits this time if it has no completion timestamp.
 
 On a hardware keyboard, press Return to send or Shift-Return for a new line. Command-Return also sends. On the iPad onscreen keyboard, tap **Send**.
 
-In **Settings → Server**, check the connection status or choose **Change Server or Token**. Clef checks new details before replacing the saved connection. **Disconnect** pauses this device only. The address and token stay in Keychain so you can **Reconnect** without entering them again.
+In **Settings → Server**, check the connection status or choose **Change Server or Token**. Homeward checks new details before replacing the saved connection. **Disconnect** pauses this device only. The address and token stay in Keychain so you can **Reconnect** without entering them again.
 
 ### Sign in with ChatGPT
 
 Use an eligible ChatGPT plan instead of an OpenAI API key. Every device with access to this server can connect or disconnect the account and use its plan. Only share the server token with devices you trust.
 
 1. On the server, generate a separate random 32-byte key once, for example with `openssl rand -hex 32`. Keep it in a secret manager, separate from your data and backups. Do not reuse your server token.
-2. Start Clef with that same key in `CLEF_PROVIDER_KEY` on every restart. For Docker, pass `-e CLEF_PROVIDER_KEY`. Omit `OPENAI_API_KEY`: if set, it manages OpenAI instead and disables app sign-in. You can keep Ollama as the default.
-3. In **Settings → Providers**, choose **Continue with ChatGPT** and authorize Clef in the browser. The server saves the connection encrypted in `providers.sqlite`. If your server does not have an encryption key, sign-in is unavailable.
-4. In **Agent Settings**, select OpenAI and a model. Signing in does not change any agent’s selection. Clef offers the models listed for your plan that Pi supports. Existing agents with an unavailable model need a new selection.
+2. Start Homeward with that same key in `CLEF_PROVIDER_KEY` on every restart. For Docker, pass `-e CLEF_PROVIDER_KEY`. Omit `OPENAI_API_KEY`: if set, it manages OpenAI instead and disables app sign-in. You can keep Ollama as the default.
+3. In **Settings → Providers**, choose **Continue with ChatGPT** and authorize Homeward in the browser. The server saves the connection encrypted in `providers.sqlite`. If your server does not have an encryption key, sign-in is unavailable.
+4. In **Agent Settings**, select OpenAI and a model. Signing in does not change any agent’s selection. Homeward offers the models listed for your plan that Pi supports. Existing agents with an unavailable model need a new selection.
 
-Clef checks for new models when you open **Agent Settings** if the list is at least five minutes old or the server has restarted. If OpenAI is unreachable, Clef keeps the last list. You do not need to sign in again after a server update.
+Homeward checks for new models when you open **Agent Settings** if the list is at least five minutes old or the server has restarted. If OpenAI is unreachable, Homeward keeps the last list. You do not need to sign in again after a server update.
 
-Disconnecting OpenAI removes the saved session for the whole server. It does not switch agents to another provider. If Clef cannot confirm revocation, remove access in ChatGPT settings too.
+Disconnecting OpenAI removes the saved session for the whole server. It does not switch agents to another provider. If Homeward cannot confirm revocation, remove access in ChatGPT settings too.
 
 ### Optional image generation
 
@@ -154,7 +154,7 @@ With an OpenAI API key and an OpenAI chat model configured, add `gpt-image-2.6-f
 
 Set `CLEF_PROVIDER_KEY` as described above. In **Settings → Secrets**, enter a collection name, secret name, and value. An agent can offer a private form when a task calls for a secret, or you can ask for one. Tap **Add** on the card under its message and enter the value in the private form, never in chat. This form cannot replace an existing value. The requesting agent can check whether you saved that entry through its form. Connected devices can list names, replace values, and delete entries, but cannot see values. Keep the originals in a password manager.
 
-Agents can use every saved secret in their commands and check scripts. The variable is the collection and the name in capitals: `GitHub` and `Token` become `$GITHUB_TOKEN`. A command gets only the secrets it names, and Clef replaces their values with `[secret]` in its output. This prevents accidents, not misuse: a command can still save, change, or send a value it receives. Save only keys that you trust your agents with, and prefer keys with limited access. If two secrets have the same variable, neither is available until you delete one. You can save it again under another name.
+Agents can use every saved secret in their commands and check scripts. The variable is the collection and the name in capitals: `GitHub` and `Token` become `$GITHUB_TOKEN`. A command gets only the secrets it names, and Homeward replaces their values with `[secret]` in its output. This prevents accidents, not misuse: a command can still save, change, or send a value it receives. Save only keys that you trust your agents with, and prefer keys with limited access. If two secrets have the same variable, neither is available until you delete one. You can save it again under another name.
 
 ### Connections
 
@@ -162,15 +162,15 @@ Ask an agent to connect a service, such as “Connect Linear”. It finds the ad
 
 All agents share the connections. **Settings → Connections** lists them. You can add, rename, sign out of, or remove a connection there, or ask an agent to do it. Agents change connections only when you ask directly.
 
-Connections need Internet access. Signing in needs `CLEF_PROVIDER_KEY`, as described above. For a service that uses a key, save the key in **Settings → Secrets** first. Clef works with remote MCP servers. It does not start MCP servers that run as local programs.
+Connections need Internet access. Signing in needs `CLEF_PROVIDER_KEY`, as described above. For a service that uses a key, save the key in **Settings → Secrets** first. Homeward works with remote MCP servers. It does not start MCP servers that run as local programs.
 
-Agents must show you the item and the total, and wait for your yes, before they buy anything. Clef also holds back the first call to a tool whose name looks like a purchase. A service can give such a tool an unclear name, so connect only services that you trust.
+Agents must show you the item and the total, and wait for your yes, before they buy anything. Homeward also holds back the first call to a tool whose name looks like a purchase. A service can give such a tool an unclear name, so connect only services that you trust.
 
 ### Custom instructions
 
 Tap the agent’s name, open **Custom instructions**, enter guidance, then tap **Save**. To remove it, tap **Clear** and then **Save**. Changes apply to this agent’s next model request, not one already in progress.
 
-Clef creates an empty `agents/<id>/AGENTS.md` for each agent. Renaming the agent does not move this file. Clef saves the text there, under the server’s config directory (normally `~/.config/clef/` or `/data` in Docker), not in iCloud. It reads the file again for each request, so edits on the server do not require a restart. Use up to 8,192 bytes of UTF-8 text. The selected model receives these instructions. Do not include secrets. Local tools have the server user’s filesystem access, so the file is not a security boundary.
+Homeward creates an empty `agents/<id>/AGENTS.md` for each agent. Renaming the agent does not move this file. Homeward saves the text there, under the server’s config directory (normally `~/.config/clef/` or `/data` in Docker), not in iCloud. It reads the file again for each request, so edits on the server do not require a restart. Use up to 8,192 bytes of UTF-8 text. The selected model receives these instructions. Do not include secrets. Local tools have the server user’s filesystem access, so the file is not a security boundary.
 
 You can also ask in your own words, such as “keep answers short from now on”, “forget that”, “make yourself green”, or “think harder”. The agent changes its own instructions, color, or thinking level, and a small line in the chat shows what changed. Tap the line to open Agent Settings. These messages stay in chat. Use Settings for private edits.
 
@@ -184,17 +184,17 @@ You or the agent can add a check script that runs before each run. It can keep a
 
 ### Local tools
 
-Every agent can read, write, and edit files and run Bash commands. Its starting directory is `agents/<id>/workspace` under the Clef config directory. Each agent has a separate workspace, and renaming it does not move the directory.
+Every agent can read, write, and edit files and run Bash commands. Its starting directory is `agents/<id>/workspace` under the Homeward config directory. Each agent has a separate workspace, and renaming it does not move the directory.
 
-These tools run with the operating-system permissions of the Clef server process. The workspace is a starting directory, not a sandbox. An agent can use absolute paths or shell commands to reach other files available to the server user. Treat the Clef client token like remote access to that user account.
+These tools run with the operating-system permissions of the Homeward server process. The workspace is a starting directory, not a sandbox. An agent can use absolute paths or shell commands to reach other files available to the server user. Treat the Homeward client token like remote access to that user account.
 
-Shell commands do not inherit the server environment, so Clef does not pass its token or model provider keys to them. Clef also sets a separate home directory and `PI_CODING_AGENT_DIR` under the Clef config directory. An installed Pi CLI therefore uses Clef’s Pi and MCP configuration instead of the server user’s existing Pi configuration. This separation does not prevent a shell command from accessing files or services that the operating-system account can access in other ways.
+Shell commands do not inherit the server environment, so Homeward does not pass its token or model provider keys to them. Homeward also sets a separate home directory and `PI_CODING_AGENT_DIR` under the Homeward config directory. An installed Pi CLI therefore uses Homeward’s Pi and MCP configuration instead of the server user’s existing Pi configuration. This separation does not prevent a shell command from accessing files or services that the operating-system account can access in other ways.
 
 ### Optional Internet access
 
-Turn on **Settings → Internet access** to let Clef search the web and read public HTTPS pages. This switch applies to every agent and device on this server. It does not sync through iCloud. It is off by default. When you upgrade, it stays on only if both **Web search** and **Read web pages** were on.
+Turn on **Settings → Internet access** to let Homeward search the web and read public HTTPS pages. This switch applies to every agent and device on this server. It does not sync through iCloud. It is off by default. When you upgrade, it stays on only if both **Web search** and **Read web pages** were on.
 
-Clef uses Pi Web Access to send searches to [Exa](https://exa.ai/docs/reference/exa-mcp). No search API key or account is needed, even with a local model. Free searches have a rate limit. If Exa is unavailable, Clef does not send the query to another provider.
+Homeward uses Pi Web Access to send searches to [Exa](https://exa.ai/docs/reference/exa-mcp). No search API key or account is needed, even with a local model. Free searches have a rate limit. If Exa is unavailable, Homeward does not send the query to another provider.
 
 Your server downloads public HTTPS pages directly and extracts the article locally. It does not send page URLs to a separate reading service. Sites see your server's public IP address. Search terms and URLs can reveal details from the conversation, so keep Internet access off for sensitive work.
 
@@ -202,21 +202,21 @@ The reader handles HTML, plain text, Markdown, and JSON. It does not run page sc
 
 ## Reply notifications
 
-**Only the device that sent the message or set up the routine gets the alert.** If you ask a question on your iPhone, your iPad stays quiet, even if both use the same server and Apple Account. You can still read the reply on either device. If you're already looking at that chat in Clef, the app skips the banner.
+**Only the device that sent the message or set up the routine gets the alert.** If you ask a question on your iPhone, your iPad stays quiet, even if both use the same server and Apple Account. You can still read the reply on either device. If you're already looking at that chat in Homeward, the app skips the banner.
 
-A Mac works differently. Clef cannot get push notifications there, so it shows its own alert for each new reply while the app is open.
+A Mac works differently. Homeward cannot get push notifications there, so it shows its own alert for each new reply while the app is open.
 
-The official app needs no Apple credentials on your server. iOS asks for permission after your first successful send on each device. You can decline and keep chatting. If you already allowed notifications, update your server and open the updated app once on each device. Clef sets up previews without another prompt.
+The official app needs no Apple credentials on your server. iOS asks for permission after your first successful send on each device. You can decline and keep chatting. If you already allowed notifications, update your server and open the updated app once on each device. Homeward sets up previews without another prompt.
 
-- **Check or change permission:** While connected, open Clef's **Settings → Reply notifications**. Choose **Enable Notifications** or **Open Notification Settings**.
-- **Control lock screen text:** In iOS, go to **Settings → Notifications → Clef → Show Previews**. Choose **When Unlocked** to hide the text until you unlock the device.
-- **Open the chat:** Tap the alert. Clef needs a connection to your server to load the full chat, but not to display the preview.
+- **Check or change permission:** While connected, open Homeward's **Settings → Reply notifications**. Choose **Enable Notifications** or **Open Notification Settings**.
+- **Control lock screen text:** In iOS, go to **Settings → Notifications → Homeward → Show Previews**. Choose **When Unlocked** to hide the text until you unlock the device.
+- **Open the chat:** Tap the alert. Homeward needs a connection to your server to load the full chat, but not to display the preview.
 
-Each alert shows the agent's picture from the agent list. Your server encrypts the agent name, its color, and a short excerpt for the sending device. The device decrypts them locally. Neither the push relay nor Apple's push servers get the readable text or preview key. See [how Clef routes and encrypts notifications](ARCHITECTURE.md#push).
+Each alert shows the agent's picture from the agent list. Your server encrypts the agent name, its color, and a short excerpt for the sending device. The device decrypts them locally. Neither the push relay nor Apple's push servers get the readable text or preview key. See [how Homeward routes and encrypts notifications](ARCHITECTURE.md#push).
 
-If alerts still show an old Clef icon after an update, restart the device. iOS can keep the previous icon for notifications.
+If alerts still show an old icon after an update, restart the device. iOS can keep the previous icon for notifications.
 
-**Reply ready** means the alert arrived without a usable preview. If the reply finishes before the device registers, there is no alert for that reply. If Settings shows **Setup incomplete**, reopen Clef while connected to retry.
+**Reply ready** means the alert arrived without a usable preview. If the reply finishes before the device registers, there is no alert for that reply. If Settings shows **Setup incomplete**, reopen Homeward while connected to retry.
 
 ## Push relay on Railway
 
@@ -233,7 +233,7 @@ Set these variables on the relay only. Use the same values on all replicas.
 - `RELAY_HANDLE_KEY`: generate with `openssl rand -hex 32`. Changing the handle key invalidates all handles.
 - `RELAY_REGISTRATION_TOKEN` (optional): a separate 32-byte hex secret for private testing without App Attest.
 
-The app requests a short-lived challenge from `GET /v1/challenge` and signs it with the device token. For a manual test, use the following steps instead. Keep the registration token private. Do not put it in a distributed app. Never send a Clef server token or chat content to the relay.
+The app requests a short-lived challenge from `GET /v1/challenge` and signs it with the device token. For a manual test, use the following steps instead. Keep the registration token private. Do not put it in a distributed app. Never send a Homeward server token or chat content to the relay.
 
 1. Send `POST /v1/handles` with the registration token as a bearer token and JSON `{"deviceToken":"<APNs token in hex>"}`. Save the returned `handle` as a secret. Renew it before `expiresAt` (Unix seconds, 30 days after registration).
 2. Send `POST /v1/notifications` with that handle as the bearer token and JSON `{"conversationId":"123"}`. This test sends **Reply ready** without a preview. For an encrypted alert, include the optional Base64 `preview` field described in [Push](ARCHITECTURE.md#push). Never send `previewKey` to the relay. A 204 means Apple accepted the request, not that a device received it.
@@ -253,12 +253,12 @@ Every request requires `Authorization: Bearer <token>`. Check the server with `G
 7. `PATCH /v1/conversations/:id` accepts `{"title":"Trip planning"}` and returns the updated summary. For both creation and rename, the name must fit on one line and use 1 to 80 UTF-16 code units.
 8. `DELETE /v1/conversations/:id` returns the updated list, 404 for a missing chat, or 409 for a pending or active reply.
 9. `GET /v1/permissions` returns `{"internet":false}` or `{"internet":true}`. Send `PATCH /v1/permissions` with exactly one Boolean field, `internet`, to change the setting. The response shows the new value.
-10. `PUT /v1/notifications` accepts `{"installation":"<UUID>","handle":"<encrypted handle>"}`. The optional `previewKey` is a 32-byte key in Base64. Send it only to your Clef server. Set `handle` to `null` to stop notifications for that installation.
+10. `PUT /v1/notifications` accepts `{"installation":"<UUID>","handle":"<encrypted handle>"}`. The optional `previewKey` is a 32-byte key in Base64. Send it only to your Homeward server. Set `handle` to `null` to stop notifications for that installation.
 11. `GET /v1/conversations/:id/custom-instructions` returns `{"text":""}` if no instructions exist. Send `PUT /v1/conversations/:id/custom-instructions` with only `{"text":"Use short paragraphs."}` to replace them or `{"text":""}` to clear them. The response contains the saved text.
 12. `POST /v1/conversations/:id/greeting` accepts `{"utcOffsetMinutes":-300}`. It returns 204 for a submitted greeting or a chat that already has entries.
 13. `GET /v1/conversations/:id/settings` returns `provider`, `model`, `thinkingLevel`, the available `models`, and `tint` (a 24-bit RGB integer or `null` for the default). Each model entry has a provider and model ID, plus `displayName` and `thinkingLevels` when available. `supportsTools: false` marks an incompatible model. Use `PATCH` to change the tint, the provider and model together, or the thinking level. Use an offered level or `"off"` to reset. For on/off Ollama models, Pi’s `"medium"` means on. A model switch resets the level unless the request specifies one. Model and thinking changes return 409 while busy.
 14. For inline mentions, include `mentions` in the ordinary message. Each entry has `id` (string), `name` and `offset` (UTF-16 position of `@` in the original text). Select up to four distinct agents. A mention points out an agent and does not send it anything. In a snapshot, `toAgent` marks a message that the agent sent to another agent, and `fromAgent` is a message that it received. Both have `agent` with an `id` and `name`, and so does the answer. `waiting` lists the agents that have not answered yet.
-15. `GET /v1/conversations/:id/routines` lists routines. Use `POST` with a UUID `Idempotency-Key`, `prompt`, `intervalMinutes` (15–10,080), and optional `name` and `script`. For a daily clock time, use `intervalMinutes: 1440`, `dailyTime` (`HH:mm`) and `timeZone` (IANA name). Use `PATCH` on `…/routines/:uuid` with `enabled` and, to approve a script, `confirmScript: true` and the reviewed `script`. Use `POST` on `…/routines/:uuid/test` to run it once now. For a daily draft without a zone, supply `timeZone` on first enable. Include `X-Clef-Installation` when enabling for reply alerts. Use `DELETE` to remove it.
+15. `GET /v1/conversations/:id/routines` lists routines. Use `POST` with a UUID `Idempotency-Key`, `prompt`, `intervalMinutes` (15–10,080), and optional `name` and `script`. For a daily clock time, use `intervalMinutes: 1440`, `dailyTime` (`HH:mm`) and `timeZone` (IANA name). Use `PATCH` on `…/routines/:uuid` with `enabled` and, to approve a script, `confirmScript: true` and the reviewed `script`. Use `POST` on `…/routines/:uuid/test` to run it once now. For a daily draft without a zone, supply `timeZone` on first enable. Use `DELETE` to remove it.
 16. `GET /v1/secrets` returns metadata. `POST` accepts `collection`, `name`, and `value`. Only for a private form, include `requestedBy` (the requesting agent ID) to share save status. Use `PUT /v1/secrets/:uuid` with only `value` to replace it. Use the new ID for further changes. Use `DELETE` to remove it.
 17. When settings include `imageModel`, `POST /v1/conversations/:id/images` accepts a UUID `Idempotency-Key`, `prompt`, `model` equal to that ID, and `confirmCost: true`. The response is one JPEG.
 18. To load a saved link card’s photo, show the host from `imageUrl` and wait for a tap. Send `POST /v1/conversations/:id/messages/:entryId/photos/:index` with that host in `X-Clef-Photo-Host`, the zero-based link index, and no body. Internet access must be on.

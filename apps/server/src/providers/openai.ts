@@ -20,7 +20,7 @@ export function signIn(host: string, port: number) {
   const redirect = `http://127.0.0.1:${port}/auth/callback`;
   const query = new URLSearchParams({
     client_id: registration,
-    agent_name_hint: "Clef",
+    agent_name_hint: "Homeward",
     ext_agent_host_id: `urn:uuid:${host}`,
     response_type: "code",
     redirect_uri: redirect,
@@ -84,7 +84,7 @@ async function exchange(body: URLSearchParams) {
   if (!response.ok) throw new Error("OpenAI exchange failed");
   const tokens = await response.json();
   if (typeof tokens.scope !== "string" || !tokens.scope.split(/\s+/).includes(permission)) {
-    throw new HttpError(403, "plan_required", "Allow Clef to use your ChatGPT plan");
+    throw new HttpError(403, "plan_required", "Allow Homeward to use your ChatGPT plan");
   }
   if (
     tokens.token_type?.toLowerCase() !== "bearer" ||

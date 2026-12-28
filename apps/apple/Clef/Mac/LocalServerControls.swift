@@ -18,7 +18,7 @@ struct LocalServerControls: View {
             if LocalServer.isBlocked {
                 Button("Open Login Items…") { SMAppService.openSystemSettingsLoginItems() }
             }
-            Toggle("Keep agents working when Clef is closed", isOn: $keepsRunning)
+            Toggle("Keep agents working when Homeward is closed", isOn: $keepsRunning)
             LabeledContent("Data") {
                 Text(verbatim: "~/.config/clef")
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([LocalServer.directory]) }
@@ -27,7 +27,7 @@ struct LocalServerControls: View {
             if let error {
                 Text(error).foregroundStyle(.red)
             } else {
-                Text("Clef runs on this Mac and works while it’s awake. Agents can use your files and run commands.")
+                Text("Homeward runs on this Mac and works while it’s awake. Agents can use your files and run commands.")
             }
         }
         .task(id: restarting) {

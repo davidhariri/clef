@@ -171,9 +171,9 @@ enum ChatError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .invalidAddress: "Enter the HTTPS address of your Clef server."
+        case .invalidAddress: "Enter the HTTPS address of your Homeward server."
         case .unauthorized: "Check the access token for this server."
-        case .unavailable: "Can’t reach Clef. Check your connection."
+        case .unavailable: "Can’t reach Homeward. Check your connection."
         case .keychain: "Couldn’t save the connection in Keychain."
         case .tooLong: "This message is too long. Try a shorter one."
         case .missingChat: "This agent is no longer available."
@@ -560,12 +560,13 @@ struct ChatAPI: Sendable, Identifiable {
         try Self.check(response, expected: 204)
     }
 
-    func react(_ reaction: String?, to entryID: String) async throws {
+    func react(_ reaction: String?, to entryID: String, installation: String?) async throws {
         var request = Self.request(connection, id: id, action: "messages")
         request.url?.append(component: entryID)
         request.url?.append(component: "reaction")
         request.httpMethod = "PUT"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(installation, forHTTPHeaderField: "X-Clef-Installation")
         request.httpBody = try JSONSerialization.data(withJSONObject: ["reaction": reaction as Any? ?? NSNull()])
 
         let (_, response) = try await Self.session.data(for: request)

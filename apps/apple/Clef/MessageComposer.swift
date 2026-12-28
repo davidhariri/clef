@@ -32,7 +32,6 @@ final class MessageDraft {
     private(set) var highlighted = 0
     private(set) var composing = false
     @ObservationIgnored private(set) var selection = NSRange(location: 0, length: 0)
-    private var choiceQuestion: String?
     var reply: Snapshot.Message?
     var focusOnOpen = false
     private(set) var pending: [Outgoing] = []
@@ -71,7 +70,6 @@ final class MessageDraft {
     }
 
     func edit(_ value: String, replacing range: NSRange) {
-        choiceQuestion = nil
         if query != nil { dismissSuggestions() }
 
         if !mentions.isEmpty {
@@ -79,15 +77,6 @@ final class MessageDraft {
             mentions = mentions.compactMap { $0.adjusted(for: range, delta: delta, in: value) }
         }
         text = value
-    }
-
-    func setChoice(_ value: String, after original: String, question: String? = nil) {
-        guard text.utf8.starts(with: original.utf8) else { return }
-
-        let start = original.utf16.count
-        edit(value, replacing: NSRange(location: start, length: text.utf16.count - start))
-        if original.isEmpty && !value.isEmpty { choiceQuestion = question }
-        selection = NSRange(location: value.utf16.count, length: 0)
     }
 
     func select(_ agent: Conversation, for query: MentionQuery) {
@@ -104,9 +93,8 @@ final class MessageDraft {
     }
 
     func submit(to api: ChatAPI) throws -> String {
-        let item = try Outgoing(text, replyTo: reply?.id ?? choiceQuestion, files: attachments.files, mentions: mentions)
+        let item = try Outgoing(text, replyTo: reply?.id, files: attachments.files, mentions: mentions)
         pending.append(item)
-        choiceQuestion = nil
         mentions = []
         dismissSuggestions()
         attachments.clear()
@@ -115,6 +103,11 @@ final class MessageDraft {
         reply = nil
         sendNext(to: api)
         return item.message.displayID
+    }
+
+    func send(option: String, to api: ChatAPI) throws {
+        pending.append(try Outgoing(option, replyTo: nil, files: [], mentions: []))
+        sendNext(to: api)
     }
 
     func reconcile(_ messages: [Snapshot.Message]) {

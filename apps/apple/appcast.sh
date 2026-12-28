@@ -14,17 +14,17 @@ trap 'rm -rf "$work"' EXIT
 mkdir "$work/updates" "$work/app"
 
 cd "$root"
-gh release download "v$version" --pattern Clef.zip --dir "$work/updates"
-gh release view "v$version" --json body --jq .body > "$work/updates/Clef.md"
+gh release download "v$version" --pattern Homeward.zip --dir "$work/updates"
+gh release view "v$version" --json body --jq .body > "$work/updates/Homeward.md"
 
-ditto -x -k "$work/updates/Clef.zip" "$work/app"
-app="$work/app/Clef.app"
+ditto -x -k "$work/updates/Homeward.zip" "$work/app"
+app="$work/app/Homeward.app"
 codesign --verify --deep --strict "$app"
 xcrun stapler validate "$app"
 spctl --assess --type execute "$app"
 
 if [ -z "$(plutil -extract SUPublicEDKey raw "$app/Contents/Info.plist" 2>/dev/null || true)" ]; then
-  echo "error: Clef.zip has no update key. Set UPDATE_PUBLIC_KEY, then build again" >&2
+  echo "error: Homeward.zip has no update key. Set UPDATE_PUBLIC_KEY, then build again" >&2
   exit 1
 fi
 
@@ -44,7 +44,7 @@ xcodebuild -resolvePackageDependencies -project apps/apple/Clef.xcodeproj -schem
   --embed-release-notes --maximum-deltas 0 --maximum-versions 1 \
   -o "$work/appcast.xml" "$work/updates"
 
-for expected in "<!-- sparkle-signatures:" "sparkle:edSignature=" "v$version/Clef.zip" "<sparkle:version>$build</sparkle:version>"; do
+for expected in "<!-- sparkle-signatures:" "sparkle:edSignature=" "v$version/Homeward.zip" "<sparkle:version>$build</sparkle:version>"; do
   if ! grep -qF "$expected" "$work/appcast.xml"; then
     echo "error: The new feed is missing $expected" >&2
     exit 1

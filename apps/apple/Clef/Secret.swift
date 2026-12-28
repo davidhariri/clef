@@ -54,13 +54,13 @@ enum SecretError: String, Decodable, LocalizedError {
     var errorDescription: String? {
         switch self {
         case .disabled: "Set CLEF_PROVIDER_KEY on the server to enable Secrets."
-        case .locked: "Clef can’t open your secrets. Check the saved data and the original CLEF_PROVIDER_KEY on the server."
+        case .locked: "Homeward can’t open your secrets. Check the saved data and the original CLEF_PROVIDER_KEY on the server."
         case .changed: "This secret changed on another device. Close the editor and refresh the list."
         case .duplicate: "That name is already in this collection. Choose a different name or replace the existing value."
         case .full: "This server already has 100 secrets. Delete one before adding another."
         case .tooLarge: "Use a value of at most 4,096 UTF-8 bytes."
         case .invalid: "Use single-line names of up to 64 characters and enter a value."
-        case .unsupported: "Update your Clef server to manage secrets."
+        case .unsupported: "Update your Homeward server to manage secrets."
         case .unavailable: "Couldn’t confirm the result. Check your connection and refresh the list."
         }
     }

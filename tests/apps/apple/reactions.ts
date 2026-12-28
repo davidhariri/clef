@@ -231,7 +231,15 @@ async function checkUpdates(device: string) {
   });
   publish();
   await Bun.sleep(600);
-  await tap("First");
+  const field = (await inspect(device))("Message").frame;
+  await $`axe tap --udid ${device} -x ${field.x + field.width / 2} -y ${field.y + field.height / 2} --post-delay 0.9`;
+  await $`axe type Neither --udid ${device}`;
+  await Bun.sleep(400);
+  const typed = await inspect(device);
+  assert.equal(typed("First").enabled, false);
+  await $`axe key-sequence --udid ${device} --keycodes ${Array(7).fill(42).join(",")}`;
+  await Bun.sleep(400);
+  assert.equal((await inspect(device))("First").enabled, true);
   messages.push({
     ...update,
     id: "5",
@@ -242,21 +250,34 @@ async function checkUpdates(device: string) {
 
   const active = await inspect(device);
   assert(active("Test is typing").frame.y > active("I found the timetable.").frame.y);
-  assert.equal(active("Message").AXValue, "First");
-  await tap("Last");
-  assert.equal((await inspect(device))("Message").AXValue, "Last");
-  await tap("Last");
-  assert.equal((await inspect(device))("Send").enabled, false);
+  assert.throws(() => active("First"), /Missing First/);
   assert.deepEqual(choices, []);
-  await tap("Last");
-  await tap("Send");
+  messages.push({
+    ...update,
+    id: "11",
+    text: "Return on which day?",
+    rich: {
+      options: [
+        "Friday",
+        "Sunday",
+      ],
+    },
+  });
+  publish();
+  await Bun.sleep(600);
+  await tap("Sunday");
   await tap("Don’t Allow");
   assert.deepEqual(choices, [
     {
-      text: "Last",
-      replyTo: "4",
+      text: "Sunday",
+      replyTo: undefined,
     },
   ]);
+  const sent = await inspect(device);
+  assert(sent("Sunday").frame.y > sent("Return on which day?").frame.y);
+  assert.throws(() => sent("Friday"), /Missing Friday/);
+  if (process.env.SCREENSHOTS)
+    await $`xcrun simctl io ${device} screenshot ${join(process.env.SCREENSHOTS, "option.png")}`;
 
   messages.push(
     {

@@ -118,7 +118,7 @@ struct ProviderSettings: View {
 
             provider = result
             if result.revoked == false {
-                message = "Clef disconnected, but couldn’t revoke access. Remove Clef’s access in ChatGPT settings."
+                message = "Homeward disconnected, but couldn’t revoke access. Remove Homeward’s access in ChatGPT settings."
             }
         } catch is CancellationError {
             return

@@ -18,6 +18,8 @@ export const agentMessageKey = "clef:agent-message\n";
 
 export const connectedKey = "clef:connected\n";
 
+export const reactionKey = "clef:reaction\n";
+
 export const agentAnswerKey = "clef:agent-answer\n";
 
 export const helperToolName = "helper";

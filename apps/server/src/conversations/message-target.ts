@@ -11,7 +11,7 @@ import { HttpError } from "../http/index.ts";
 import { fileList } from "./attachments.ts";
 import { agentReaction } from "./reactions.ts";
 import { sentMessage, sentText } from "./send-message.ts";
-import { isHiddenInput, messageText, privateNote, type Reply } from "./snapshot.ts";
+import { isHiddenInput, isReactionNote, messageText, privateNote, type Reply } from "./snapshot.ts";
 
 export function messageId(value: unknown): string {
   if (
@@ -71,7 +71,7 @@ export async function messageTarget(
   const text = messageText(message);
   if (
     !text.trim() ||
-    (agentReaction(message, text) && (await hasVisibleUser(tx, conversationId, entry.id, head)))
+    (agentReaction(message, text) && (await answersUser(tx, conversationId, entry.id, head)))
   ) {
     throw missing;
   }
@@ -83,7 +83,7 @@ export async function messageTarget(
   };
 }
 
-async function hasVisibleUser(
+async function answersUser(
   tx: Tx,
   conversationId: ConversationId,
   maxEntryId: EntryId,
@@ -108,7 +108,8 @@ async function hasVisibleUser(
       (entry) => entry.kind !== privateNote && entry.model?.[0]?.role === "user",
     );
     const user = turn?.model?.[0];
-    if (turn && user?.role === "user") return UserEntry.is(turn) && !isHiddenInput(user);
+    if (turn && user?.role === "user")
+      return UserEntry.is(turn) && (!isHiddenInput(user) || isReactionNote(user));
     cursor = page.next;
   } while (cursor);
 

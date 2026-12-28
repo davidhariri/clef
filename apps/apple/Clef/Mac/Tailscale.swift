@@ -5,7 +5,7 @@ enum TailscaleError: LocalizedError {
     case failed
 
     var errorDescription: String? {
-        "Tailscale couldn’t share Clef. Check that Tailscale is connected, then try again."
+        "Tailscale couldn’t share Homeward. Check that Tailscale is connected, then try again."
     }
 }
 

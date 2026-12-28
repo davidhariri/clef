@@ -34,6 +34,31 @@ function nerdMode(params: URLSearchParams): NerdMode {
   return params.get("tools") === "paired" ? "paired" : "separate";
 }
 
+async function handleReaction(
+  conversations: Conversations,
+  path: string,
+  request: IncomingMessage,
+  response: ServerResponse,
+) {
+  const target = reactionPath.exec(path);
+  if (!target?.[1]) return false;
+
+  response.setHeader("cache-control", "no-store");
+  if (request.method !== "PUT") {
+    throw new HttpError(405, "method_not_allowed", "Method is not allowed");
+  }
+
+  const installation = request.headers["x-clef-installation"];
+  await conversations.react(
+    target[1],
+    messageId(target[2]),
+    reaction(await readJson(request)),
+    installation === undefined ? undefined : installationID(installation),
+  );
+  sendEmpty(response, 204);
+  return true;
+}
+
 export async function handleConversationRequest(
   conversations: Conversations,
   request: IncomingMessage,
@@ -92,17 +117,7 @@ export async function handleConversationRequest(
     return true;
   }
 
-  const target = reactionPath.exec(path);
-  if (target?.[1]) {
-    response.setHeader("cache-control", "no-store");
-    if (request.method !== "PUT") {
-      throw new HttpError(405, "method_not_allowed", "Method is not allowed");
-    }
-
-    await conversations.react(target[1], messageId(target[2]), reaction(await readJson(request)));
-    sendEmpty(response, 204);
-    return true;
-  }
+  if (await handleReaction(conversations, path, request, response)) return true;
 
   const match = conversationPath.exec(path);
 

@@ -59,13 +59,13 @@ enum AttachmentError: LocalizedError {
         case .name: "Use a shorter filename without slashes or control characters (up to 128 characters)."
         case .unsupported: "Choose a still photo, a PDF with selectable text, or a UTF-8 text file."
         case .unreadable: "Couldn’t read this attachment. Try another file."
-        case .imageSize: "Choose a smaller photo. Clef accepts photos up to 32 MB and sends JPEGs up to 1 MB."
+        case .imageSize: "Choose a smaller photo. Homeward accepts photos up to 32 MB and sends JPEGs up to 1 MB."
         case .textSize: "The text in all attachments, including text from PDFs, must fit within 32 KB."
         case .invalidText: "Choose a nonempty UTF-8 text file."
-        case .pdf: "Clef sends PDFs as text only. Choose an unlocked PDF with selectable text on every page."
+        case .pdf: "Homeward sends PDFs as text only. Choose an unlocked PDF with selectable text on every page."
         case .pdfSize: "Choose a PDF with at most 256 pages and a file size of 16 MB or less."
         case .camera: "The camera isn’t available. Choose a photo or file instead."
-        case .permission: "To take a photo, allow camera access for Clef in Settings."
+        case .permission: "To take a photo, allow camera access for Homeward in Settings."
         }
     }
 }

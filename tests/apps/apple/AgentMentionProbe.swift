@@ -32,7 +32,8 @@ struct AgentMentionProbe {
         precondition(draft.query == nil && draft.composing)
         draft.move(to: NSRange(location: 12, length: 2), composing: false)
         precondition(draft.query == nil)
-        draft.setChoice(draft.text + " @Scout", after: draft.text)
+        draft.move(to: NSRange(location: draft.text.utf16.count, length: 0), composing: false)
+        insert(" @Scout", into: draft)
         let input = try ChatAPI.MessageInput(text: draft.text, replyTo: nil, files: [], mentions: draft.mentions)
         let body = try JSONSerialization.jsonObject(with: JSONEncoder().encode(input)) as! [String: Any]
         precondition(body["mentions"] == nil)
@@ -112,9 +113,6 @@ struct AgentMentionProbe {
         let draft = MessageDraft()
         insert("  🌊 @map m", into: draft)
         draft.select(agent("2", "Map Maker"), for: draft.query!)
-        let original = draft.text
-        draft.setChoice(original + "Take the trail", after: original)
-        draft.setChoice(original, after: original)
         draft.move(to: NSRange(location: 2, length: 0), composing: false)
         insert("@s", into: draft)
         draft.select(agent("3", "Scout"), for: draft.query!)

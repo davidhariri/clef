@@ -35,8 +35,8 @@ struct UnreachableView: View {
 
     private var detail: String {
         runsHere
-            ? "Clef stopped working in the background on this Mac."
-            : "Check your internet connection and that the server is on. Clef will keep trying."
+            ? "Homeward stopped working in the background on this Mac."
+            : "Check your internet connection and that the server is on. Homeward will keep trying."
     }
 
     private var action: LocalizedStringKey {

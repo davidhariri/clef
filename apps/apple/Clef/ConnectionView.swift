@@ -31,9 +31,9 @@ struct ConnectionView: View {
             } footer: {
                 VStack(alignment: .leading, spacing: 8) {
                     if server != nil {
-                        Text("Enter a token for this address. Clef checks the connection before replacing your saved details.")
+                        Text("Enter a token for this address. Homeward checks the connection before replacing your saved details.")
                     }
-                    Text("Only connect to a server you trust. With iCloud Keychain on, Clef shares the last server address and token with new installs. Your other devices keep their connections.")
+                    Text("Only connect to a server you trust. With iCloud Keychain on, Homeward shares the last server address and token with new installs. Your other devices keep their connections.")
                 }
             }
 
@@ -47,15 +47,15 @@ struct ConnectionView: View {
             #if os(iOS)
             if server == nil {
                 Section {
-                    Link("Get Clef for Mac", destination: website)
+                    Link("Get Homeward for Mac", destination: website)
                 } footer: {
-                    Text("Your agents run on your own computer. Set up Clef there first, then connect this device to it.")
+                    Text("Your agents run on your own computer. Set up Homeward there first, then connect this device to it.")
                 }
             }
             #endif
         }
         .disabled(checking)
-        .navigationTitle(server == nil ? "Connect to Clef" : "Change Server or Token")
+        .navigationTitle(server == nil ? "Connect to Homeward" : "Change Server or Token")
         .toolbarTitleDisplayMode(.inline)
         .onAppear {
             if address.isEmpty { address = server?.absoluteString ?? "" }
@@ -90,7 +90,7 @@ struct ConnectionView: View {
 
         guard let code = try? JSONDecoder().decode(Code.self, from: Data(value.utf8)),
               let connection = try? Connection(address: code.server, token: code.token) else {
-            error = "This isn’t a Clef connection code."
+            error = "This isn’t a Homeward connection code."
             return
         }
 

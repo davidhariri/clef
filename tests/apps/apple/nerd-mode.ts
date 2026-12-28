@@ -6,7 +6,7 @@ import { $ } from "bun";
 
 const agent = {
   id: "1",
-  title: "Clef",
+  title: "Homeward",
   status: "idle",
 };
 const command = {

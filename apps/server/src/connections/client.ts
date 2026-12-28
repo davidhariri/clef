@@ -46,7 +46,7 @@ export function connectionClients(
   async function open(connection: SavedConnection): Promise<Session> {
     const headers = headersFor(connection);
     const client = new McpClient({
-      name: "Clef",
+      name: "Homeward",
       version: manifest.version,
       connectTimeoutMs,
       requestTimeoutMs,

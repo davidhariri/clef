@@ -34,7 +34,7 @@ struct UpdateSettings: View {
             Toggle("Check for updates automatically", isOn: $checks)
                 .onChange(of: checks) { updater.automaticallyChecksForUpdates = checks }
         } footer: {
-            Text("Clef checks once a day and asks before it installs an update.")
+            Text("Homeward checks once a day and asks before it installs an update.")
         }
     }
 }

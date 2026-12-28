@@ -74,9 +74,9 @@ struct SecretSettings: View {
             Button("Add Secret", systemImage: "plus") { editor = Editor(secret: nil) }
         } footer: {
             if secrets?.isEmpty == true {
-                Text("Add your first secret to start a collection. Clef encrypts values on your server. Your agents can use them in their commands and scripts.")
+                Text("Add your first secret to start a collection. Homeward encrypts values on your server. Your agents can use them in their commands and scripts.")
             } else {
-                Text("Your agents can use these secrets in their commands and scripts. Anyone connected can see names, replace values or delete secrets. Clef never shows saved values.")
+                Text("Your agents can use these secrets in their commands and scripts. Anyone connected can see names, replace values or delete secrets. Homeward never shows saved values.")
             }
         }
         .disabled(loading)

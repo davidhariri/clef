@@ -50,7 +50,7 @@ final class ChatSession {
     }
 
     var agent: Conversation? { server.agent(agentID) }
-    var agentName: String { agent?.name ?? "Clef" }
+    var agentName: String { agent?.name ?? "Homeward" }
     var tint: ChatTint { agent?.tint ?? .standard }
     var status: String? { server.unreachable ? "Can’t reach server" : activeWork?.label }
     var activeWork: BackgroundWork? { api == nil ? nil : backgroundWork }
@@ -58,6 +58,10 @@ final class ChatSession {
     var lastMessageID: String? {
         if messages.count == 1, messages.first?.text == agent?.lastMessage { return nil }
         return messages.last(where: \.isChat)?.id
+    }
+
+    var openQuestion: String? {
+        draft.pending.isEmpty ? messages.last { $0.isIncoming }?.id : nil
     }
 
     func select(_ id: String, created: Bool = false) {

@@ -21,7 +21,7 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing system boundaries.
 - Keep one ongoing conversation per agent. Use its stable ID for the agent directory. Never derive paths from display names or share custom instructions between agents. Instructions change only when the user edits them in the app or asks the agent to in a direct message. Local tools still have the server user's filesystem authority.
 - Use SQLite for other structured server state and the filesystem for workspace files.
 - Sync non-sensitive Apple app preferences through iCloud key-value storage. Keep a local copy for offline use. Publish only user edits, never defaults, cached values, or incoming changes. Test conflicts, offline use, reinstalls, and account changes. Keep credentials in Keychain, connections pinned per device, and permissions on the server.
-- Keep the Apple app thin. It uses the Clef API and does not run the agent or own canonical conversation state.
+- Keep the Apple app thin. It uses the Homeward API and does not run the agent or own canonical conversation state.
 - Keep the push relay stateless. It must never receive prompts, responses, server URLs, or client credentials.
 - Do not add a web client or restore the terminal client as a product interface.
 
@@ -33,14 +33,14 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing system boundaries.
 - Deny external network tools by default. Validate and authorize direct and nested tool actions.
 - Give agents the base `read`, `write`, `edit`, and `bash` tools. Run them as the server user from a separate workspace for each agent.
 - Give shell commands a clean environment. Do not pass server secrets to tools. Give a command only the saved user secrets that it names, and hide their values in its output. Treat the client token as authority to act with the server user's operating-system permissions.
-- Keep Clef's Pi and MCP configuration under the Clef directory. Do not load another Pi installation's user configuration.
+- Keep Homeward's Pi and MCP configuration under the Homeward directory. Do not load another Pi installation's user configuration.
 - Run model-written JavaScript only in Pi Codemode's restricted runtime.
 - Bound output and resource use before enabling code execution.
 
 ## Implementation
 
 - Prefer established standards and familiar conventions when they reduce code, complexity, or the effort people and agents need to understand the system. Do not add machinery just to follow a convention.
-- Keep all server settings and persistent state in one Clef directory. Resolve the directory once at startup. Do not write runtime files to the source tree.
+- Keep all server settings and persistent state in one Homeward directory. Resolve the directory once at startup. Do not write runtime files to the source tree.
 - Keep dependencies to the minimum needed for the product. Prefer built-in runtime and platform APIs before third-party packages.
 - Add a dependency only when it removes meaningful complexity that the project would otherwise need to own. Record the reason in the change that adds it.
 - Do not add a package for behavior that is small, stable, and easy to implement and test locally.
@@ -58,7 +58,7 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing system boundaries.
 ## Interaction quality
 
 - Prefer familiar native behavior. Preserve focus, drafts, and the reader's place when the layout or connection changes.
-- By default, keep the transcript for messages and the three-dot typing bubble below them while Clef responds. Show completed replies, not streaming fragments. Show diagnostics only in Nerd Mode. Keep the connection spinner and access errors beside the chat title. Other indicators and errors must not displace messages.
+- By default, keep the transcript for messages and the three-dot typing bubble below them while Homeward responds. Show completed replies, not streaming fragments. Show diagnostics only in Nerd Mode. Keep the connection spinner and access errors beside the chat title. Other indicators and errors must not displace messages.
 - Follow new messages at the bottom. When the user is reading earlier messages, keep that passage in view instead of jumping to the latest reply.
 - Move related elements together. For example, the messages and composer should rise with the keyboard. Respect Reduce Motion.
 - Verify the whole interaction, not just the final screen. Replay it several times, including interruption and reversal. For motion changes, compare recordings frame by frame with the previous build and any supplied reference.
@@ -84,7 +84,7 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing system boundaries.
 - Before reporting a system change as complete, bump the version, run `bun run check` and `docker build .`, commit, push `main`, tag the version, and publish GitHub release notes.
 - Release only from a clean `main` branch after the required checks pass.
 - Tag releases as `v<version>` and publish them as GitHub releases. Mark development releases as prereleases.
-- For a release with `Clef.zip`, increase `CURRENT_PROJECT_VERSION`, also when only the server changed. Notarize the app from `xcodebuild -exportArchive`, not the copy in the archive, because only the export signs the update helpers. After the GitHub release is public, run `apps/apple/appcast.sh <version>` on the Mac that has the update key. Commit `apps/site/appcast.xml` and push `main`. The Mac app offers the update only after this step.
+- For a release with `Homeward.zip`, increase `CURRENT_PROJECT_VERSION`, also when only the server changed. Set the macOS `MARKETING_VERSION` to match, for example `0.1.76` for `0.1.0-alpha.76`, because the update window shows it. Notarize the app from `xcodebuild -exportArchive`, not the copy in the archive, because only the export signs the update helpers. After the GitHub release is public, run `apps/apple/appcast.sh <version>` on the Mac that has the update key. Commit `apps/site/appcast.xml` and push `main`. The Mac app offers the update only after this step.
 - Never commit, print, or upload the private update key.
 - Keep release notes in GitHub. Do not add a changelog file.
 - Do not publish npm packages until distribution through npm is an explicit project decision.

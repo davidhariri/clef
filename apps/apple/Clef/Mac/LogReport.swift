@@ -10,9 +10,9 @@ enum LogReport {
     @MainActor
     static func save() {
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "Clef Logs \(Date.now.formatted(.iso8601.year().month().day())).txt"
+        panel.nameFieldStringValue = "Homeward Logs \(Date.now.formatted(.iso8601.year().month().day())).txt"
         panel.allowedContentTypes = [.plainText]
-        panel.message = "Logs show when Clef started, stopped, or failed. They don’t include messages or keys."
+        panel.message = "Logs show when Homeward started, stopped, or failed. They don’t include messages or keys."
         let place = LocalServer.manages(.saved()) ? "On this Mac" : "On another computer"
 
         Task {
@@ -33,7 +33,7 @@ enum LogReport {
         let version = "\(info["CFBundleShortVersionString"] ?? "") (\(info["CFBundleVersion"] ?? ""))"
 
         return """
-        Clef \(version)
+        Homeward \(version)
         macOS \(ProcessInfo.processInfo.operatingSystemVersionString)
         Server: \(server)
 

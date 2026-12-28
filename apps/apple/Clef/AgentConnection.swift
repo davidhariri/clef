@@ -116,7 +116,7 @@ enum ConnectionError: String, Decodable, LocalizedError {
         case .signInFailed: "The service couldn’t complete the sign-in. Try again."
         case .signInDenied: "Access wasn’t allowed. Sign in again to use your account."
         case .signInExpired: "This sign-in expired. Try again."
-        case .unsupported: "Update your Clef server to use connections."
+        case .unsupported: "Update your Homeward server to use connections."
         case .unavailable: "Couldn’t confirm the result. Check your connection and try again."
         }
     }
