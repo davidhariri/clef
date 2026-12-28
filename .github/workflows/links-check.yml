@@ -25,4 +25,4 @@ jobs:
             echo "SHOT ${f%.png} $(base64 -i "${f%.png}.jpg" | tr -d '\n')"
           done
       - if: always()
-        run: xcodebuild -project apps/apple/Homeward.xcodeproj -scheme Homeward -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E 'error|warning: .*Link|BUILD' | tail -30
+        run: xcodebuild -project apps/apple/Homeward.xcodeproj -scheme Homeward -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E 'error|warning.*Link|BUILD' | tail -30
