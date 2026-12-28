@@ -39,7 +39,7 @@ jobs:
       - run: bun install --frozen-lockfile --ignore-scripts
       - run: brew install cameroncooke/axe/axe
       - run: |
-          type="$(xcrun simctl list devicetypes | grep -oE "com.apple.CoreSimulator.SimDeviceType.${{ matrix.device }}[A-Za-z0-9-]*" | grep -E 'iPhone-17$|iPad-Pro' | tail -1)"
+          type="$(xcrun simctl list devicetypes | grep -oE "com.apple.CoreSimulator.SimDeviceType.${{ matrix.device }}[A-Za-z0-9-]*" | grep -E 'iPhone-17$|iPad-Pro.*-M[0-9]' | head -1)"
           mkdir -p "$RUNNER_TEMP/shots" && SCREENSHOTS="$RUNNER_TEMP/shots" bun tests/apps/apple/paste.ts "$type"
       - if: always()
         run: |

@@ -162,13 +162,16 @@ struct MessageField: UIViewRepresentable {
                 return
             }
 
-            attachments.add(count: pictures.count) { index in
-                try await withCheckedThrowingContinuation { continuation in
-                    _ = pictures[index].loadTransferable(type: SelectedPhoto.self) { photo in
-                        continuation.resume(with: photo.map(\.attachment))
+            let photos = pictures.map { picture in
+                Task { @MainActor in
+                    try await withCheckedThrowingContinuation { continuation in
+                        _ = picture.loadTransferable(type: SelectedPhoto.self) { photo in
+                            continuation.resume(with: photo.map(\.attachment))
+                        }
                     }
                 }
             }
+            attachments.add(count: photos.count) { try await photos[$0].value }
         }
 
         override func insertText(_ text: String) {
