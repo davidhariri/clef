@@ -220,7 +220,7 @@ Shell commands do not inherit the server environment, so Homeward does not pass 
 
 Turn on **Settings → Internet access** to let Homeward search the web and read public HTTPS pages. This switch applies to every agent and device on this server. It does not sync through iCloud. It is off by default. When you upgrade, it stays on only if both **Web search** and **Read web pages** were on.
 
-Homeward uses Pi Web Access to send searches to [Exa](https://exa.ai/docs/reference/exa-mcp). No search API key or account is needed, even with a local model. Free searches have a rate limit. If Exa is unavailable, Homeward does not send the query to another provider.
+Homeward uses Pi Web Access to send searches to [Exa](https://exa.ai/docs/reference/exa-mcp). No search API key or account is needed, even with a local model. Searches without an account have a rate limit. To search with your own Exa account, sign in under **Settings → Providers → Web Search**. One sign-in covers every agent and device on this server, and Exa counts the searches against that account. When Exa refuses a search, an agent can also offer the sign-in in your chat. If Exa is unavailable, Homeward does not send the query to another provider.
 
 Your server downloads public HTTPS pages directly and extracts the article locally. It does not send page URLs to a separate reading service. Sites see your server's public IP address. Search terms and URLs can reveal details from the conversation, so keep Internet access off for sensitive work.
 

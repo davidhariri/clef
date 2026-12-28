@@ -8,6 +8,7 @@ type Options = {
   device?: boolean;
   key?: string;
   padding?: string;
+  search?: (query: string) => object;
 };
 
 const readTool = {
@@ -52,6 +53,7 @@ export function mcpServer({
   device = false,
   key,
   padding = "",
+  search,
 }: Options = {}) {
   const calls: {
     name: string;
@@ -66,10 +68,22 @@ export function mcpServer({
   const tools = [
     readTool,
     buyTool,
+    ...(search
+      ? [
+          {
+            ...readTool,
+            name: "web_search_advanced_exa",
+          },
+        ]
+      : []),
   ].map((tool) => ({
     ...tool,
     description: tool.description + padding,
   }));
+
+  function found(call: (typeof calls)[number]) {
+    if (call.name === "web_search_advanced_exa") return search?.(String(call.arguments.query));
+  }
 
   function result(method: string, params: Record<string, unknown>, authorization: string | null) {
     if (method === "initialize")
@@ -106,17 +120,19 @@ export function mcpServer({
           },
         ],
       };
-    return {
-      content: [
-        {
-          type: "text",
-          text:
-            call.name === "list_tasks"
-              ? `Three tasks are late${call.arguments?.late === false ? ": https://tasks.example.org/3" : ""}`
-              : "Paid",
-        },
-      ],
-    };
+    return (
+      found(call) ?? {
+        content: [
+          {
+            type: "text",
+            text:
+              call.name === "list_tasks"
+                ? `Three tasks are late${call.arguments?.late === false ? ": https://tasks.example.org/3" : ""}`
+                : "Paid",
+          },
+        ],
+      }
+    );
   }
 
   async function rpc(request: Request, origin: string) {
@@ -265,23 +281,26 @@ export function mcpServer({
     });
   }
 
+  function handle(request: Request) {
+    const { pathname, origin } = new URL(request.url);
+    if (pathname === "/mcp") return rpc(request, origin);
+    if (access === "open")
+      return new Response(null, {
+        status: 404,
+      });
+    return oauth(request, pathname, origin);
+  }
+
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
-    fetch(request) {
-      const { pathname, origin } = new URL(request.url);
-      if (pathname === "/mcp") return rpc(request, origin);
-      if (access === "open")
-        return new Response(null, {
-          status: 404,
-        });
-      return oauth(request, pathname, origin);
-    },
+    fetch: handle,
   });
 
   return {
     url: `http://127.0.0.1:${server.port}/mcp`,
     origin: `http://127.0.0.1:${server.port}`,
+    handle,
     calls,
     tokens,
     registrations,
