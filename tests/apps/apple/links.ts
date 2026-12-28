@@ -130,13 +130,14 @@ type Element = {
 };
 
 async function elements(device: string) {
-  const nodes: Element[] = await $`axe describe-ui --udid ${device}`.json();
+  const screen = await $`axe describe-ui --udid ${device}`.nothrow().quiet();
+  const nodes: Element[] = screen.exitCode === 0 ? screen.json() : [];
   for (const node of nodes) nodes.push(...node.children);
   return nodes;
 }
 
-async function find(device: string, text: string) {
-  const deadline = Date.now() + 15000;
+async function find(device: string, text: string, patience = 15000) {
+  const deadline = Date.now() + patience;
   while (Date.now() < deadline) {
     const match = (await elements(device)).find(
       (node) => node.AXLabel === text || node.AXValue === text,
@@ -149,6 +150,7 @@ async function find(device: string, text: string) {
 
 async function missing(device: string, text: string) {
   const nodes = await elements(device);
+  assert(nodes.length > 0, "Could not read the screen");
   assert(!nodes.some((node) => node.AXLabel === text), `${text} should not appear`);
 }
 
@@ -208,6 +210,7 @@ try {
       },
     )}`;
   await launch();
+  await find(device, "Ferry timetable", 180000);
   await check(device);
 
   await launch();
