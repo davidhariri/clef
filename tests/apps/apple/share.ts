@@ -149,6 +149,24 @@ async function elements(device: string) {
   return nodes;
 }
 
+async function act(device: string, input: string[]) {
+  for (let attempt = 1; ; attempt++) {
+    const result = await $`axe ${input} --udid ${device}`.quiet().nothrow();
+    if (result.exitCode === 0) return;
+
+    const reason = result.stderr.toString();
+    assert(attempt < 10 && reason.includes("No input was sent"), reason);
+    await Bun.sleep(3000);
+  }
+}
+
+async function type(device: string, text: string) {
+  await act(device, [
+    "type",
+    text,
+  ]);
+}
+
 async function look(device: string, pattern: RegExp, seconds = 20) {
   const deadline = Date.now() + seconds * 1000;
   while (Date.now() < deadline) {
@@ -171,7 +189,15 @@ async function find(device: string, pattern: RegExp) {
 
 async function tap(device: string, pattern: RegExp) {
   const { x, y, width, height } = await find(device, pattern);
-  await $`axe tap --udid ${device} -x ${Math.round(x + width / 2)} -y ${Math.round(y + height / 2)} --post-delay 1.5`;
+  await act(device, [
+    "tap",
+    "-x",
+    `${Math.round(x + width / 2)}`,
+    "-y",
+    `${Math.round(y + height / 2)}`,
+    "--post-delay",
+    "1.5",
+  ]);
 }
 
 async function capture(device: string, name: string) {
@@ -194,15 +220,15 @@ async function boot(device: string) {
 async function connect(device: string, address: string) {
   assert(await look(device, /^Server address$/, 120), "Homeward did not open");
   await tap(device, /^Server address$/);
-  await $`axe type ${address} --udid ${device}`;
+  await type(device, address);
   await tap(device, /^Access token$/);
-  await $`axe type fixture --udid ${device}`;
+  await type(device, "fixture");
   await tap(device, /^Connect$/);
 }
 
 async function chat(device: string) {
   await tap(device, /^Message$/);
-  await $`axe type Hello --udid ${device}`;
+  await type(device, "Hello");
   await tap(device, /^Send$/);
   const allow = await look(device, /^(Allow|Don.t Allow)$/, 5);
   if (allow) await tap(device, /^Don.t Allow$/);
@@ -226,7 +252,7 @@ async function shareFromApp(device: string, page: string) {
   await capture(device, "homeward");
   await tap(device, /^Chief$/);
   await tap(device, /^Add a message$/);
-  await $`axe type ${"Plan this"} --udid ${device}`;
+  await type(device, "Plan this");
   await capture(device, "ready");
   await tap(device, /^Send$/);
   await Bun.sleep(2000);
