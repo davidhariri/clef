@@ -228,6 +228,8 @@ The official app needs no Apple credentials on your server. iOS asks for permiss
 
 Each alert shows the agent's picture from the agent list. Your server encrypts the agent name, its color, and a short excerpt for the sending device. The device decrypts them locally. Neither the push relay nor Apple's push servers get the readable text or preview key. See [how Homeward routes and encrypts notifications](ARCHITECTURE.md#push).
 
+The app icon and the Mac Dock show how many agent messages you haven't read, and the agent list shows the count for each agent. Opening a chat clears its count on every device. A closed iPhone or iPad app updates its icon with the next alert or when you open it. To hide the count, turn off **Badges** for Homeward in the system's notification settings.
+
 If alerts still show an old icon after an update, restart the device. iOS can keep the previous icon for notifications.
 
 **Reply ready** means the alert arrived without a usable preview. If the reply finishes before the device registers, there is no alert for that reply. If Settings shows **Setup incomplete**, reopen Homeward while connected to retry.

@@ -7,6 +7,7 @@ struct Conversation: Decodable, Equatable, Identifiable, Sendable {
     let status: String
     let lastMessage: String?
     let activity: Double?
+    var unread: Int? = nil
 
     var name: String { title ?? "Agent" }
     var validID: Bool { !id.isEmpty && id.allSatisfy { $0.isASCII && $0.isNumber } }
@@ -569,6 +570,16 @@ struct ChatAPI: Sendable, Identifiable {
 
         let (_, response) = try await session.data(for: request)
         try check(response, expected: 204)
+    }
+
+    func read(through messageID: String) async throws {
+        var request = Self.request(connection, id: id, action: "read")
+        request.httpMethod = "PUT"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(["messageId": messageID])
+
+        let (_, response) = try await Self.session.data(for: request)
+        try Self.check(response, expected: 204)
     }
 
     func greet() async throws {
