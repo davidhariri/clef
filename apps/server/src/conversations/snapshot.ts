@@ -149,37 +149,45 @@ export type ConversationSnapshot = {
   status: "idle" | "responding";
 };
 
+function compactionRows(live: LiveState | undefined): ConversationMessage[] {
+  return (live?.compactions ?? []).map((compaction) => ({
+    id: `compaction:${compaction.taskId}`,
+    role: "compaction",
+    state: "streaming",
+    text: compaction.blocking
+      ? "Compacting history before replying…"
+      : "Compacting history in the background…",
+  }));
+}
+
+function streamingRows(live: LiveState | undefined): ConversationMessage[] {
+  const partial = live?.generation?.message;
+  if (partial?.role !== "assistant") return [];
+
+  return [
+    {
+      id: "streaming",
+      role: "assistant",
+      state: "streaming",
+      text: messageText(partial),
+    },
+  ];
+}
+
 export function createSnapshot(
   view: ConversationView,
   chat: Chat,
   nerd: NerdMode,
   details: MessageDetails,
 ): ConversationSnapshot {
-  const messages = transcript(view, nerd, details);
   const live = view.docs["pi.live"] as LiveState | undefined;
-  const partial = live?.generation?.message;
-
-  if (nerd) {
-    for (const compaction of live?.compactions ?? []) {
-      messages.push({
-        id: `compaction:${compaction.taskId}`,
-        role: "compaction",
-        state: "streaming",
-        text: compaction.blocking
-          ? "Compacting history before replying…"
-          : "Compacting history in the background…",
-      });
-    }
-  }
-
-  if (!nerd && partial?.role === "assistant") {
-    messages.push({
-      id: "streaming",
-      role: "assistant",
-      state: "streaming",
-      text: messageText(partial),
-    });
-  }
+  const quiet = isQuietTurn(
+    view.entries.toSorted((a, b) => b.id - a.id).map((entry) => entry.model?.[0]),
+  );
+  const messages = [
+    ...transcript(view, nerd, details),
+    ...(nerd ? compactionRows(live) : quiet ? [] : streamingRows(live)),
+  ];
 
   return {
     id: String(view.conversation.id),
@@ -200,7 +208,7 @@ export function createSnapshot(
           canGreet: true as const,
         }
       : {}),
-    status: live?.run ? "responding" : "idle",
+    status: live?.run && !quiet ? "responding" : "idle",
   };
 }
 
@@ -654,6 +662,7 @@ function appendBlocks(
 export function isChatMessage(message?: Message, turn?: UserMessage): message is ChatMessage {
   if (message?.role === "user") return !isHiddenInput(message);
   if (message?.role !== "assistant" || message.stopReason === "toolUse") return false;
+  if (turn && isReactionNote(turn) && agentReaction(message, messageText(message))) return false;
 
   return message.stopReason !== "aborted" || !turn || !isHiddenInput(turn);
 }
@@ -667,16 +676,32 @@ export const agentAnswerPrefix =
 
 export const connectedPrefix = "[Private note from Clef; not a user message]";
 
+export const reactionPrefix = "[Private note from Homeward: the user reacted to a message]";
+
 const privatePrefixes = [
   reportPrefix,
   agentAnswerPrefix,
   connectedPrefix,
+  reactionPrefix,
 ];
 
 function isReport({ content }: UserMessage) {
   return (
     typeof content === "string" && privatePrefixes.some((prefix) => content.startsWith(prefix))
   );
+}
+
+export function isReactionNote({ content }: UserMessage) {
+  return typeof content === "string" && content.startsWith(reactionPrefix);
+}
+
+export function isQuietTurn(newestFirst: (Message | undefined)[]) {
+  for (const message of newestFirst) {
+    if (message?.role === "user") return isReactionNote(message);
+    if (message?.role === "toolResult") return false;
+    if (message?.role === "assistant" && message.stopReason === "toolUse") return false;
+  }
+  return false;
 }
 
 export function isHiddenInput(message: UserMessage) {

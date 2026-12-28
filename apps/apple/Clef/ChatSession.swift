@@ -60,6 +60,10 @@ final class ChatSession {
         return messages.last(where: \.isChat)?.id
     }
 
+    var openQuestion: String? {
+        draft.pending.isEmpty ? messages.last { $0.isIncoming }?.id : nil
+    }
+
     func select(_ id: String, created: Bool = false) {
         guard !server.paused, id != agentID else { return }
 

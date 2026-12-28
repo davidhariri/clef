@@ -34,7 +34,6 @@ export type Routine = RoutineDraft & {
   localTime?: true;
   agent: string;
   nextAt: number | null;
-  installation?: string;
   lastAt?: number;
   requestId?: string;
   status?: RunStatus | LegacyStatus;

@@ -82,7 +82,7 @@ enum RoutineError: LocalizedError {
 
 enum RoutineChange: Sendable {
     case create(UUID, name: String?, prompt: String, minutes: Int, dailyTime: String?, script: String?)
-    case enable(UUID, confirmScript: Bool, script: String?, installation: String?, timeZone: String?)
+    case enable(UUID, confirmScript: Bool, script: String?, timeZone: String?)
     case pause(UUID)
     case test(UUID)
     case delete(UUID)
@@ -101,8 +101,7 @@ enum RoutineChange: Sendable {
             body["name"] = name
             body["script"] = script
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        case let .enable(id, confirmScript, script, installation, timeZone):
-            request.setValue(installation, forHTTPHeaderField: "X-Clef-Installation")
+        case let .enable(id, confirmScript, script, timeZone):
             request.url?.append(component: id.uuidString)
             request.httpMethod = "PATCH"
             var body: [String: Any] = ["enabled": true]
@@ -378,7 +377,7 @@ struct RoutineDetails: View {
     private func enable(_ routine: Routine) {
         let local = routine.dailyTime != nil && routine.timeZone == nil
         change(.enable(routine.id, confirmScript: routine.script != nil,
-                       script: routine.needsApproval == nil ? nil : routine.script, installation: ReplyNotifications.shared.installation,
+                       script: routine.needsApproval == nil ? nil : routine.script,
                        timeZone: local ? TimeZone.current.identifier : nil))
     }
 

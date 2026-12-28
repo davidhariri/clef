@@ -10,7 +10,15 @@ import { encryptedPreview, type ReadPreview } from "./preview.ts";
 const relay = "https://push-relay-production-23060c6a.up.railway.app/v1/notifications";
 const installationPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
+const everyDevice = "*";
+
 export type Notifications = ReturnType<typeof notifications>;
+
+type Device = {
+  installation: string;
+  handle: string;
+  previewKey: string | null;
+};
 
 export function notifications(
   directory: string,
@@ -50,8 +58,9 @@ export function notifications(
   const claim = db.prepare(
     "UPDATE deliveries SET claimed = 1 WHERE submission = ? AND claimed = 0",
   );
-  const target = db.prepare(
-    "SELECT installation, handle, previewKey FROM devices JOIN deliveries USING (installation) WHERE submission = ?",
+  const targets = db.prepare(
+    `SELECT devices.installation, handle, previewKey FROM devices JOIN deliveries
+    ON deliveries.installation IN (devices.installation, '${everyDevice}') WHERE submission = ?`,
   );
   const claimAlert = db.prepare(
     "INSERT OR IGNORE INTO alerts (answer, installation) VALUES (?, ?)",
@@ -71,38 +80,40 @@ export function notifications(
     }
 
     const conversationId = String(result.conversationId);
-    const device = target.get(submission.id);
-    const handle = device?.handle;
+    const devices = targets.all(submission.id) as Device[];
     const claimed = claim.run(submission.id).changes;
     if (
       !claimed ||
       result.status !== "done" ||
       result.type !== "input" ||
-      typeof handle !== "string" ||
-      typeof device?.installation !== "string" ||
-      !hasConversation(conversationId) ||
-      !claimAlert.run(result.answer, device.installation).changes
+      !hasConversation(conversationId)
     ) {
       return;
     }
 
-    const reply = await readPreview(result.conversationId, result.answer).catch(() => null);
+    const unalerted = devices.filter(
+      ({ installation }) => claimAlert.run(result.answer, installation).changes,
+    );
+    if (!unalerted.length) return;
+
+    const reply = await readPreview(result.conversationId, result.answer, submission.id).catch(
+      () => null,
+    );
     if (reply === undefined) return;
 
-    const preview =
-      reply && typeof device.previewKey === "string"
-        ? encryptedPreview(reply, result.conversationId, device.previewKey)
-        : undefined;
+    await Promise.all(
+      unalerted.map(async ({ installation, handle, previewKey }) => {
+        const preview =
+          reply && previewKey
+            ? encryptedPreview(reply, result.conversationId, previewKey)
+            : undefined;
+        if (closed || !hasConversation(conversationId) || !registered.get(installation, handle)) {
+          return;
+        }
 
-    if (
-      closed ||
-      !hasConversation(conversationId) ||
-      !registered.get(device.installation, handle)
-    ) {
-      return;
-    }
-
-    await send(handle, conversationId, preview);
+        await send(handle, conversationId, preview).catch(report);
+      }),
+    );
   }
 
   async function send(handle: string, conversationId: string, preview: string | undefined) {
@@ -166,6 +177,9 @@ export function notifications(
     },
     watch(submission: Submission, installation: string) {
       watchDelivery(submission, installation);
+    },
+    watchForEveryDevice(submission: Submission) {
+      watchDelivery(submission, everyDevice);
     },
     watchFollowUp(submission: Submission, originatingSubmissionId: SubmissionId) {
       watchDelivery(submission, originatingSubmissionId);

@@ -215,7 +215,7 @@ struct MessageActions: ViewModifier {
         Task {
             defer { reacting = false }
             do {
-                try await api.react(reaction, to: message.id)
+                try await api.react(reaction, to: message.id, installation: ReplyNotifications.shared.installation)
                 #if os(iOS)
                 UISelectionFeedbackGenerator().selectionChanged()
                 #endif

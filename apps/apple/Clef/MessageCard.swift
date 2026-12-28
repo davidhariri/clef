@@ -15,8 +15,6 @@ struct MessageCard: ViewModifier {
 
 struct MessageCardTile: View {
     let content: Text
-    var fill = Color(.tertiarySystemFill)
-    var foreground = Color.secondary
     @ScaledMetric(relativeTo: .body) private var size = 28
 
     var body: some View {
@@ -24,9 +22,9 @@ struct MessageCardTile: View {
             .font(.subheadline.weight(.medium))
             .lineLimit(1)
             .minimumScaleFactor(0.5)
-            .foregroundStyle(foreground)
+            .foregroundStyle(.secondary)
             .frame(width: size, height: size)
-            .background(fill, in: RoundedRectangle(cornerRadius: size * 0.29, style: .continuous))
+            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: size * 0.29, style: .continuous))
             .accessibilityHidden(true)
     }
 }

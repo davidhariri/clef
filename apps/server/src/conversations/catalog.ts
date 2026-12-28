@@ -25,6 +25,7 @@ import {
   agentEntry,
   isChatMessage,
   isHiddenInput,
+  isQuietTurn,
   messageText,
   privateNote,
   routineEntry,
@@ -348,8 +349,8 @@ export async function openCatalog(
     const messages = latest.items
       .filter(({ kind }) => kind !== privateNote)
       .map((entry) => entry.model?.[0]);
-    const turn = messages.find((message) => message?.role === "user");
-    const last = messages.find((message) => {
+    const last = messages.find((message, index) => {
+      const turn = messages.slice(index + 1).find((earlier) => earlier?.role === "user");
       if (unprompted.has(message)) return false;
       if (!isChatMessage(message, turn)) return !!sentMessage(message);
       if (message.role !== "assistant" || !turn || isHiddenInput(turn) || unprompted.has(turn))
@@ -364,7 +365,7 @@ export async function openCatalog(
       tint: chat.tint ?? null,
       activity: latest.items[0]?.id ?? conversation.id,
       lastMessage: last ? (sent ? sentText(sent) : messageText(last)).slice(0, 180) : "",
-      status: live?.run ? "responding" : "idle",
+      status: live?.run && !isQuietTurn(messages) ? "responding" : "idle",
     };
   }
 

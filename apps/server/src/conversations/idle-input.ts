@@ -1,5 +1,8 @@
+import { randomUUID } from "node:crypto";
 import type { Context } from "@earendil-works/chord";
+import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
+  type Conversation,
   ConversationBusy,
   type ConversationHandle,
   type Harness,
@@ -28,4 +31,31 @@ export async function submitWhenIdle<T>(
       if (!(error instanceof ConversationBusy)) throw error;
     }
   }
+}
+
+export function submitNote(
+  harness: Harness,
+  conversation: Conversation,
+  key: string,
+  content: () => string | undefined,
+) {
+  return submitWhenIdle(
+    harness,
+    conversation,
+    async () => {
+      const text = content();
+      if (text === undefined) return;
+
+      return conversation.submit(
+        {
+          type: "input",
+          requestId: key + randomUUID(),
+          whenBusy: "reject",
+          content: text,
+        },
+        BACKGROUND_CONTEXT,
+      );
+    },
+    BACKGROUND_CONTEXT,
+  );
 }

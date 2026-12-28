@@ -131,7 +131,7 @@ struct Transcript: View {
                           api: chat.api, highlighted: message.displayID == chat.highlighted, origin: chat.motion.departures[message.displayID]) { chat.links = $0 }
 
             if let rich = message.rich, message.role == "assistant", message.state == "complete" {
-                RichReplyView(reply: rich, draft: chat.draft, message: message, tint: chat.tint, api: chat.api)
+                RichReplyView(reply: rich, draft: chat.draft, message: message, latest: message.id == chat.openQuestion, api: chat.api)
             }
 
             if let id = message.routineId, !outgoing, message.state == "complete" {

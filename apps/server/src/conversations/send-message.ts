@@ -161,7 +161,7 @@ export function sendMessageTool(
     name: sendMessageName,
     description: [
       "Send the user a message right now: progress, a question or a result. Use it as often as is useful during longer work. Any reply arrives between your steps, so keep doing independent work and never assume an answer.",
-      "Add options for a short menu, or links for a row of cards with public HTTPS links from the user or sources.",
+      "Add options for a short menu. A tap sends that option as the user's message, and the menu closes once you or the user send anything else. Add links for a row of cards with public HTTPS links from the user or sources.",
       "Add image to show a picture or moving GIF from the web in the chat. Use the direct public HTTPS address of a JPEG, PNG, GIF or WebP from the user or a page you read, never a guess. It needs Internet access. Leave out text to show just the picture. You cannot see it, so do not describe it. Each message holds one picture. To show several, set final to false on every one except the last.",
       ...(saved
         ? [
