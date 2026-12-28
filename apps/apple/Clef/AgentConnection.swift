@@ -25,6 +25,7 @@ struct AgentConnection: Decodable, Equatable, Identifiable, Sendable {
     let usesKey: Bool
     let addedBy: AgentReference?
     var signInUrl: URL? = nil
+    var signInReturns: Bool? = nil
 
     var summary: String {
         switch status {
@@ -101,6 +102,7 @@ enum ConnectionError: String, Decodable, LocalizedError {
     case signInFailed = "sign_in_failed"
     case signInDenied = "sign_in_denied"
     case signInExpired = "sign_in_expired"
+    case signInRefused = "sign_in_refused"
     case unsupported, unavailable
 
     var errorDescription: String? {
@@ -116,6 +118,7 @@ enum ConnectionError: String, Decodable, LocalizedError {
         case .signInFailed: "The service couldn’t complete the sign-in. Try again."
         case .signInDenied: "Access wasn’t allowed. Sign in again to use your account."
         case .signInExpired: "This sign-in expired. Try again."
+        case .signInRefused: "This service doesn’t accept Homeward yet. Ask an agent to set up its sign-in with a client ID."
         case .unsupported: "Update your Homeward server to use connections."
         case .unavailable: "Couldn’t confirm the result. Check your connection and try again."
         }

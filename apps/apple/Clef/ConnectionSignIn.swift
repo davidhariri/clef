@@ -21,9 +21,14 @@ struct ConnectionSignIn {
     }
 
     func signIn(_ service: AgentConnection) async throws {
-        guard let page = try await send(.startSignIn(service.id, agent: agent))?.signInUrl else { return }
+        guard let started = try await send(.startSignIn(service.id, agent: agent)), let page = started.signInUrl else { return }
         guard page.scheme == "https" || ["127.0.0.1", "localhost"].contains(page.host()) else {
             throw ConnectionError.signInFailed
+        }
+
+        if started.signInReturns == false {
+            try await approve(service.id, on: page)
+            return
         }
 
         let callback: URL
@@ -35,6 +40,35 @@ struct ConnectionSignIn {
             throw ConnectionError.signInFailed
         }
         try await send(.finishSignIn(service.id, callback: callback, agent: agent))
+    }
+
+    private func approve(_ id: UUID, on page: URL) async throws {
+        let showing = Task {
+            _ = try? await browser.authenticate(using: page, callback: .customScheme("clef"), additionalHeaderFields: [:])
+        }
+        let approval = Task {
+            while !Task.isCancelled, await !isSignedIn(id) { try? await Task.sleep(for: .seconds(2)) }
+            showing.cancel()
+        }
+
+        await withTaskCancellationHandler {
+            await showing.value
+        } onCancel: {
+            showing.cancel()
+            approval.cancel()
+        }
+
+        for _ in 0..<4 where !Task.isCancelled {
+            if await isSignedIn(id) { break }
+            try? await Task.sleep(for: .seconds(2))
+        }
+        approval.cancel()
+        guard await isSignedIn(id) else { throw CancellationError() }
+    }
+
+    private func isSignedIn(_ id: UUID) async -> Bool {
+        await server.refreshConnections()
+        return server.connections?.first { $0.id == id }.map { $0.signedIn && $0.status == .ready } ?? false
     }
 
     @discardableResult

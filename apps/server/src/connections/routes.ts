@@ -24,7 +24,7 @@ function methodNotAllowed() {
 }
 
 function summary(connections: ConnectionRequests, connection: SavedConnection) {
-  const { headers, addedBy, ...rest } = connection;
+  const { headers, client, addedBy, ...rest } = connection;
   const name = addedBy && connections.agentName(addedBy);
   return {
     ...rest,
@@ -55,13 +55,17 @@ async function handleSignIn(
   if (request.method === "POST") {
     const { agent } = record(await readJson(request));
     const requester = requestingAgent(connections, agent);
-    const url = await connections.startSignIn(id);
+    const resume = (connection: SavedConnection) => {
+      if (requester && connection.status === "ready") connections.resume(requester, connection);
+    };
+    const page = await connections.startSignIn(id, resume);
     const connection = connections.required(id);
-    if (requester && !url) connections.resume(requester, connection);
+    if (!page) resume(connection);
     return {
       ...summary(connections, connection),
-      ...(url && {
-        signInUrl: url,
+      ...(page && {
+        signInUrl: page.url,
+        signInReturns: page.returns,
       }),
     };
   }

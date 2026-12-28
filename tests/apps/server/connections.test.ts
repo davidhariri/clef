@@ -525,6 +525,171 @@ test("a service that supports published client documents needs no registration",
   });
 });
 
+const document = "https://davidhariri.github.io/clef/client.json";
+
+test("a service that refuses the published client document gets a registered client", async () => {
+  const tasks = service({
+    access: "required",
+    documents: true,
+    refuses: document,
+  });
+  const added = await (await connect(tasks.url)).json();
+  const signIn = `/v1/connections/${added.id}/sign-in`;
+  const { signInUrl } = await (await call(signIn, "POST", {})).json();
+  const page = new URL(signInUrl);
+  expect(page.searchParams.get("client_id")).toBe("registered");
+
+  const finished = await call(signIn, "PUT", {
+    callback: `${redirect}?${new URLSearchParams({
+      code: "one",
+      state: page.searchParams.get("state") ?? "",
+      iss: tasks.origin,
+    })}`,
+  });
+  expect(await finished.json()).toMatchObject({
+    status: "ready",
+    signedIn: true,
+  });
+});
+
+test("a service that refuses every automatic client says so before a page opens", async () => {
+  const tasks = service({
+    access: "optional",
+    documents: true,
+    registration: false,
+    refuses: document,
+  });
+  const added = await (await connect(tasks.url)).json();
+  const refused = await call(`/v1/connections/${added.id}/sign-in`, "POST", {});
+  expect(refused.status).toBe(502);
+  expect(await refused.json()).toMatchObject({
+    error: "sign_in_refused",
+  });
+});
+
+test("a published client ID signs in by approval on the service's own page", async () => {
+  const tasks = service({
+    access: "required",
+    documents: true,
+    registration: false,
+    refuses: document,
+    device: true,
+  });
+  await ask(
+    "Connect Tasks",
+    tool("manage_connections", {
+      action: "add",
+      name: "Tasks",
+      url: tasks.url,
+      clientId: "published",
+    }),
+    answer("Sign in, please."),
+  );
+  const [added] = await connections();
+  expect(JSON.stringify(added)).not.toContain("published");
+
+  const signIn = `/v1/connections/${added.id}/sign-in`;
+  const started = await (
+    await call(signIn, "POST", {
+      agent: "1",
+    })
+  ).json();
+  expect(started).toMatchObject({
+    signInUrl: `${tasks.origin}/activate?user_code=ABCD`,
+    signInReturns: false,
+    signedIn: false,
+  });
+  expect(tasks.devices[0]?.get("client_id")).toBe("published");
+  expect(tasks.devices[0]?.get("resource")).toBe(tasks.url);
+
+  responses.push(answer("Tasks is ready."));
+  tasks.approve();
+  while (!(await connections())[0].signedIn || responses.length) await Bun.sleep(10);
+  await settled();
+  expect((await connections())[0]).toMatchObject({
+    status: "ready",
+    signedIn: true,
+  });
+
+  await server.close();
+  server = await start();
+  await ask(
+    "What is late?",
+    tool("use_connection", {
+      connection: "Tasks",
+      tool: "list_tasks",
+    }),
+    answer("Three."),
+  );
+  expect(tasks.calls.at(-1)?.authorization).toStartWith("Bearer access-");
+});
+
+test("signing out or removing a connection stops a pending approval", async () => {
+  const tasks = service({
+    access: "required",
+    registration: false,
+    device: true,
+  });
+  await ask(
+    "Connect Tasks",
+    tool("manage_connections", {
+      action: "add",
+      name: "Tasks",
+      url: tasks.url,
+      clientId: "published",
+    }),
+    answer("Sign in, please."),
+  );
+  const [added] = await connections();
+  const signIn = `/v1/connections/${added.id}/sign-in`;
+  await call(signIn, "POST", {});
+  await call(signIn, "DELETE");
+  tasks.approve();
+  await Bun.sleep(100);
+  expect(tasks.grants).toEqual([]);
+  expect((await connections())[0]).toMatchObject({
+    signedIn: false,
+  });
+});
+
+test("a registered app signs in with its ID and a saved secret", async () => {
+  const tasks = service({
+    access: "required",
+    registration: false,
+    device: true,
+  });
+  await call("/v1/secrets", "POST", {
+    collection: "Tasks",
+    name: "Secret",
+    value: "quiet",
+  });
+  await ask(
+    "Connect Tasks",
+    tool("manage_connections", {
+      action: "add",
+      name: "Tasks",
+      url: tasks.url,
+      clientId: "mine",
+      clientSecret: "$TASKS_SECRET",
+    }),
+    answer("Sign in, please."),
+  );
+  const [added] = await connections();
+  const signIn = `/v1/connections/${added.id}/sign-in`;
+  const { signInUrl, signInReturns } = await (await call(signIn, "POST", {})).json();
+  const page = new URL(signInUrl);
+  expect(signInReturns).toBe(true);
+  expect(page.searchParams.get("client_id")).toBe("mine");
+  await call(signIn, "PUT", {
+    callback: `${redirect}?code=one&state=${page.searchParams.get("state")}`,
+  });
+  expect(tasks.grants[0]?.get("client_secret")).toBe("quiet");
+  expect((await connections())[0]).toMatchObject({
+    status: "ready",
+    signedIn: true,
+  });
+});
+
 test("nothing is bought until the user answers the exact question", async () => {
   const shop = service();
   await connect(shop.url);
