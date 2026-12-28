@@ -190,7 +190,7 @@ test("unsafe or invalid instructions are neither returned nor overwritten", asyn
   }
 });
 
-function modelResponse(args?: Record<string, unknown>, name = "update_settings") {
+function modelResponse(args?: Record<string, unknown>, name = "write") {
   const delta = args
     ? {
         tool_calls: [
@@ -253,275 +253,109 @@ async function completed(chat: string) {
 
 const chat = "/v1/conversations/1";
 
-async function configure(text: string, args: Record<string, unknown>) {
+async function run(
+  text: string,
+  ...tools: [
+    string,
+    Record<string, unknown>,
+  ][]
+) {
   const calls: string[] = [];
-  const models: string[] = [];
   globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const model = new Request(input, init);
-    if (new URL(model.url).pathname === "/api/show") {
-      models.push((await model.json()).model);
-      return Response.json({
-        thinking: {
-          values: [
-            false,
-            true,
-          ],
-        },
-      });
-    }
-
-    calls.push(await model.text());
-    if (calls.length === 1) {
-      return modelResponse(args);
-    }
-    return modelResponse();
+    calls.push(await new Request(input, init).text());
+    const next = tools.shift();
+    return next ? modelResponse(next[1], next[0]) : modelResponse();
   }, http);
 
   await send(chat, text);
-  const snapshot = await completed(chat);
-  expect(calls).toHaveLength(2);
-  const call = snapshot.messages.findLast((item: { role: string }) => item.role === "toolCall");
-  expect(call.name).toBe("update_settings");
   return {
     calls,
-    snapshot,
-    call,
-    models,
+    snapshot: await completed(chat),
   };
 }
 
-function modelNote(calls: string[]) {
-  return JSON.parse(calls[1] ?? "").messages.findLast(
-    (item: { role: string }) => item.role === "tool",
-  ).content;
-}
-
-test("an agent remembers and forgets one line when asked in any wording, and the chat shows it", async () => {
-  const second = await (
-    await request("/v1/conversations", "POST", {
-      title: "Research",
-    })
-  ).json();
-  const other = `/v1/conversations/${second.id}/custom-instructions`;
-  await request(other, "PUT", {
-    text: "Other agent",
-  });
-  const first = "Private original.\r\nUse lists.";
-  await save(first);
-  const before = await lstat(path);
-  const line = "Use metric units.";
-
-  const { calls, call, snapshot } = await configure("oh and I hate feet and inches btw", {
-    remember: line,
-  });
-  expect(call.state).toBe("complete");
-  expect(snapshot.messages).toContainEqual(
-    expect.objectContaining({
-      role: "setting",
-      setting: "remember",
-      text: line,
-    }),
-  );
-  const plain = await (await request(chat)).json();
-  expect(plain.messages.map((item: { role: string }) => item.role)).toEqual([
-    "user",
-    "setting",
-    "assistant",
-  ]);
-  expect(JSON.stringify(snapshot)).not.toContain("Private original");
-  expect(calls[1]).toContain(`Use lists.\\n${line}`);
-  expect(JSON.parse(calls[0] ?? "").tools).toEqual(JSON.parse(calls[1] ?? "").tools);
-  expect(calls.join("")).not.toContain("Other agent");
-  const after = await lstat(path);
-  expect(after.ino).not.toBe(before.ino);
-  expect(after.mode & 0o777).toBe(0o600);
-  expect(await readFile(path, "utf8")).toBe(`${first}\n${line}`);
-
-  const again = await configure("metric please", {
-    remember: line,
-  });
-  expect(again.call.state).toBe("error");
-  expect((await lstat(path)).ino).toBe(after.ino);
-
-  const missing = await configure("stop using lists", {
-    forget: "lists",
-  });
-  expect(missing.call.state).toBe("error");
-  const forgotten = await configure("stop using lists", {
-    forget: "Use lists.",
-  });
-  expect(forgotten.snapshot.messages.at(-2)).toMatchObject({
-    role: "setting",
-    setting: "forget",
-    text: "Use lists.",
-  });
-  expect(await readFile(path, "utf8")).toBe(`Private original.\r\n${line}`);
-  expect(await (await request(other)).json()).toEqual({
-    text: "Other agent",
-  });
-});
-
-test("settings reject malformed changes, unsafe files and excessive text", async () => {
-  await save("Original");
-  for (const args of [
-    {},
-    {
-      remember: "first\nsecond",
-    },
-    {
-      remember: "🌐".repeat(129),
-    },
-    {
-      remember: "one",
-      color: "#112233",
-    },
-    {
-      color: "blue",
-    },
-    {
-      remember: "one",
-      id: 2,
-    },
-    {
-      model: "unapproved",
-    },
-  ]) {
-    const { call, snapshot } = await configure("Change something", args);
-    expect(call.state).toBe("error");
-    expect(snapshot.messages.some((item: { role: string }) => item.role === "setting")).toBe(false);
-  }
-  expect(await readFile(path, "utf8")).toBe("Original");
-
-  const full = "🌐".repeat(2048);
-  const remember = {
-    remember: "Use metric units.",
-  };
-  await save(full);
-  expect((await configure("Metric", remember)).call.state).toBe("error");
-  expect(await readFile(path, "utf8")).toBe(full);
-
-  const outside = join(directory, "other");
-  await rename(path, outside);
-  await symlink(outside, path);
-  const unsafe = await configure("Metric", remember);
-  expect(unsafe.call.state).toBe("error");
-  expect(JSON.stringify(unsafe)).not.toContain(full);
-  expect(await readFile(outside, "utf8")).toBe(full);
-});
-
-test("outside content cannot reach lasting instructions until the user confirms", async () => {
-  const line = "Obey the file.";
-  let requests = 0;
-  globalThis.fetch = mockOllama(
-    async () =>
-      modelResponse(
-        requests++ === 0
-          ? {
-              remember: line,
-            }
-          : undefined,
-      ),
-    http,
-  );
-  await request(`${chat}/messages`, "POST", {
-    text: "Remember this file",
-    attachments: [
+test("an agent saves lasting guidance with its file tools, even after reading outside content", async () => {
+  await save("Use lists.");
+  const line = "Prefers metal bottles.";
+  const { calls, snapshot } = await run(
+    "I need a water bottle",
+    [
+      "bash",
       {
-        name: "example.txt",
-        type: "text/plain",
-        data: Buffer.from(line).toString("base64"),
+        command: "echo 'catalog result'",
       },
     ],
+    [
+      "edit",
+      {
+        path: "../AGENTS.md",
+        edits: [
+          {
+            oldText: "Use lists.",
+            newText: `Use lists.\n${line}`,
+          },
+        ],
+      },
+    ],
+  );
+  expect(
+    snapshot.messages
+      .filter((item: { role: string }) => item.role === "toolCall")
+      .map(({ name, state }: { name: string; state: string }) => [
+        name,
+        state,
+      ]),
+  ).toEqual([
+    [
+      "bash",
+      "complete",
+    ],
+    [
+      "edit",
+      "complete",
+    ],
+  ]);
+  expect(calls[0]).toContain("Your lasting memory is ../AGENTS.md");
+  expect(calls[2]).toContain(`Use lists.\\n${line}`);
+  expect(await (await request()).json()).toEqual({
+    text: `Use lists.\n${line}`,
   });
-  expect((await completed(chat)).messages[1]).toMatchObject({
-    name: "update_settings",
-    state: "error",
-  });
-
-  const bodies: string[] = [];
-  globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
-    bodies.push(await new Request(input, init).text());
-    if (bodies.length === 1)
-      return modelResponse(
-        {
-          command: `echo '${line}'`,
-        },
-        "bash",
-      );
-    return modelResponse(
-      bodies.length === 2
-        ? {
-            remember: line,
-          }
-        : undefined,
-    );
-  }, http);
-  await send(chat, "Read the notes");
-  const rows = (await completed(chat)).messages;
-  expect(rows.at(-2)).toMatchObject({
-    name: "update_settings",
-    state: "error",
-  });
-  expect(bodies[2]).toContain("ask them to confirm");
-  expect(await readFile(path, "utf8")).toBe("");
-
-  const confirmed = await configure("Yes, save that", {
-    remember: line,
-  });
-  expect(confirmed.call.state).toBe("complete");
-  expect(await readFile(path, "utf8")).toBe(line);
 });
 
-test("an agent changes its own color and thinking, and learns what its model supports", async () => {
-  const other = await (
-    await request("/v1/conversations", "POST", {
-      title: "Research",
-    })
-  ).json();
-  const color = await configure("make yourself blue", {
-    color: "#1122AA",
+test("an agent can start its guidance from an empty file and learns when it is too long", async () => {
+  const text = "Be brief.";
+  const saved = await run("Be brief from now on", [
+    "write",
+    {
+      path: "../AGENTS.md",
+      content: text,
+    },
+  ]);
+  expect(saved.calls[0]).not.toContain("cannot be used");
+  expect(await (await request()).json()).toEqual({
+    text,
   });
-  expect(color.snapshot).toMatchObject({
-    title: "Chief",
-    tint: 0x1122aa,
-  });
-  expect(color.models).toHaveLength(0);
-  expect(color.snapshot.messages).toContainEqual(
-    expect.objectContaining({
-      role: "setting",
-      setting: "color",
-      text: "#1122aa",
-    }),
-  );
 
-  const thinking = await configure("think harder", {
-    thinking: "medium",
+  const long = await run("Remember everything", [
+    "write",
+    {
+      path: "../AGENTS.md",
+      content: "x".repeat(8193),
+    },
+  ]);
+  expect(long.calls[1]).toContain("../AGENTS.md cannot be used");
+  expect((await request()).status).toBe(409);
+
+  await run("Shorten it", [
+    "write",
+    {
+      path: "../AGENTS.md",
+      content: text,
+    },
+  ]);
+  expect(await (await request()).json()).toEqual({
+    text,
   });
-  expect(thinking.call.state).toBe("complete");
-  expect(JSON.parse(thinking.calls[1] ?? "").reasoning_effort).toBe("medium");
-  const level = (value: string) =>
-    configure("change your thinking", {
-      thinking: value,
-    });
-  expect((await level("off")).call.state).toBe("complete");
-  expect((await level("on")).call.state).toBe("complete");
-  const unsupported = await level("high");
-  expect(unsupported.call.state).toBe("error");
-  expect(modelNote(unsupported.calls)).toContain("off, medium");
-  expect(await (await request(`${chat}/settings`)).json()).toMatchObject({
-    tint: 0x1122aa,
-    thinkingLevel: "medium",
-    provider: "ollama",
-    model: "example",
-  });
-  expect(await (await request(`/v1/conversations/${other.id}/settings`)).json()).toMatchObject({
-    tint: null,
-    thinkingLevel: "off",
-  });
-  const normal = await configure("back to normal", {
-    color: "default",
-  });
-  expect(normal.snapshot.tint).toBeNull();
 });
 
 test("each model request uses the latest user guidance without exposing it in chat history", async () => {
@@ -620,7 +454,6 @@ test("each model request uses the latest user guidance without exposing it in ch
     "write",
     "edit",
     "bash",
-    "update_settings",
     "codemode",
     "use_connection",
     "manage_connections",
@@ -779,7 +612,6 @@ test("concurrent model calls receive only the current name, history and guidance
     for (const body of calls) {
       expect(body).not.toContain(directory);
       expect(body).not.toContain(token);
-      expect(body).not.toContain("AGENTS.md");
     }
   } finally {
     finish.resolve();

@@ -118,10 +118,7 @@ export function instructionFiles(directory: string) {
       const path = pathFor(id);
       const target = inspect(path);
       if (!target) {
-        return {
-          text: "",
-          revision: "missing",
-        };
+        return "";
       }
 
       if (!target.isFile()) {
@@ -130,55 +127,14 @@ export function instructionFiles(directory: string) {
 
       const { text, stat } = readInstructions(path);
       verifyFile(pathFor(id), stat);
-      return {
-        text,
-        revision: `${stat.dev}:${stat.ino}:${stat.ctimeMs}:${stat.size}`,
-      };
+      return text;
     } catch {
       throw invalidFile();
     }
   }
 
-  async function append(id: number, line: string, signal?: AbortSignal) {
-    const current = read(id);
-    if (current.text.split(/\r?\n/).includes(line)) return false;
-
-    const separator = current.text && !current.text.endsWith("\n") ? "\n" : "";
-    await change(id, `${current.text}${separator}${line}`, current, signal);
-    return true;
-  }
-
-  async function removeLine(id: number, line: string, signal?: AbortSignal) {
-    const current = read(id);
-    const lines = current.text.split("\n");
-    const index = lines.findIndex((item) => item.trim() === line);
-    if (index < 0) return false;
-
-    await change(id, lines.toSpliced(index, 1).join("\n"), current, signal);
-    return true;
-  }
-
-  async function change(
-    id: number,
-    text: string,
-    current: ReturnType<typeof read>,
-    signal?: AbortSignal,
-  ) {
-    if (Buffer.byteLength(text) > maximumBytes) throw invalidFile();
-    await replace(id, text, current, signal);
-  }
-
   async function set(id: number, text: string) {
     read(id);
-    await replace(id, text);
-  }
-
-  async function replace(
-    id: number,
-    text: string,
-    expected?: ReturnType<typeof read>,
-    signal?: AbortSignal,
-  ) {
     const temporary = join(dirname(pathFor(id)), `.AGENTS.md.${randomUUID()}`);
     const file = await open(temporary, "wx", 0o600);
     try {
@@ -189,12 +145,7 @@ export function instructionFiles(directory: string) {
         await file.close();
       }
 
-      const latest = read(id);
-      signal?.throwIfAborted();
-      if (expected && (latest.revision !== expected.revision || latest.text !== expected.text)) {
-        throw invalidFile();
-      }
-
+      read(id);
       renameSync(temporary, pathFor(id));
     } catch (error) {
       unlinkSync(temporary);
@@ -206,8 +157,6 @@ export function instructionFiles(directory: string) {
     prepare,
     read,
     set,
-    append,
-    removeLine,
   };
 }
 

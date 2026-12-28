@@ -87,7 +87,7 @@ Messages appear as soon as you send them. You can send more while the agent work
 
 **Delivered** means your server saved the message. **Seen** means Homeward included it in a model request. It does not mean the model finished processing it.
 
-Swipe right on a message to reply. Tap a quote to go back to the original. Press and hold a message to react or copy text. Swipe across the emoji for more. Tap a reaction to remove it, or hold it to change it. The agent sees your reaction and can act on it, but a reaction never approves a purchase or a change to settings, routines or connections. Tap a photo to open it full screen. Pinch or double-tap to zoom. Swipe down to return to the message.
+Swipe right on a message to reply. Tap a quote to go back to the original. Press and hold a message to react or copy text. Swipe across the emoji for more. Tap a reaction to remove it, or hold it to change it. The agent sees your reaction and can act on it, but a reaction never approves a purchase or a change to routines or connections. Tap a photo to open it full screen. Pinch or double-tap to zoom. Swipe down to return to the message.
 
 While working, an agent can send updates, links or a private form, or ask a question with choices. The typing dots stay below the latest update. You can answer while the agent works on other steps. Only the final reply triggers a push notification. When a routine replies, all your devices with notifications on get the alert.
 
@@ -172,7 +172,7 @@ Tap the agent’s name, open **Custom instructions**, enter guidance, then tap *
 
 Homeward creates an empty `agents/<id>/AGENTS.md` for each agent. Renaming the agent does not move this file. Homeward saves the text there, under the server’s config directory (normally `~/.config/clef/` or `/data` in Docker), not in iCloud. It reads the file again for each request, so edits on the server do not require a restart. Use up to 8,192 bytes of UTF-8 text. The selected model receives these instructions. Do not include secrets. Local tools have the server user’s filesystem access, so the file is not a security boundary.
 
-You can also ask in your own words, such as “keep answers short from now on”, “forget that”, “make yourself green”, or “think harder”. The agent changes its own instructions, color, or thinking level, and a small line in the chat shows what changed. Tap the line to open Agent Settings. These messages stay in chat. Use Settings for private edits.
+You can also ask in your own words, such as “keep answers short from now on” or “forget that”. The agent edits this file itself and does not ask first. It also saves things worth remembering, such as your tastes, so open **Custom instructions** to see or change what it keeps. Only you can change its color, model, or thinking level, in Agent Settings.
 
 ### Routines
 
@@ -263,5 +263,5 @@ Every request requires `Authorization: Bearer <token>`. Check the server with `G
 17. When settings include `imageModel`, `POST /v1/conversations/:id/images` accepts a UUID `Idempotency-Key`, `prompt`, `model` equal to that ID, and `confirmCost: true`. The response is one JPEG.
 18. To load a saved link card’s photo, show the host from `imageUrl` and wait for a tap. Send `POST /v1/conversations/:id/messages/:entryId/photos/:index` with that host in `X-Clef-Photo-Host`, the zero-based link index, and no body. Internet access must be on.
 19. When a message includes `picture`, get its bytes from `GET /v1/conversations/:id/messages/:entryId/picture`. The `picture` object has the media `type`, `width`, `height`, and `source` address. This works when Internet access is off. For a site that the message links to, get its icon from `GET /v1/conversations/:id/messages/:entryId/icons/:host`. The response is PNG or ICO. This needs Internet access.
-20. In a snapshot, a `setting` row shows a change that the agent made to itself. `setting` is `color`, `thinking`, `remember`, or `forget`, and `text` is the new value. For a change to a connection, `setting` is `connect`, `disconnect`, or `rename`.
+20. In a snapshot, a `setting` row shows a change that the agent made to a connection. `setting` is `connect`, `disconnect`, or `rename`, and `text` is the connection name.
 21. `GET /v1/connections` lists connections without credentials. `POST` accepts `name` and `url`. To let an agent carry on after a tap on its card, include `agent` (its ID). Use `PATCH /v1/connections/:uuid` with `name` or `url`, and `DELETE` to remove it. To sign in, send `POST` to `…/:uuid/sign-in`, open `signInUrl` in a browser session that catches the `clef` scheme, and send the result as `callback` with `PUT`. Use `DELETE` on the same path to sign out. `GET …/:uuid/icon` returns the site icon.

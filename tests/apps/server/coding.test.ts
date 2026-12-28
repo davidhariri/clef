@@ -271,7 +271,6 @@ test("agents can edit files and run a shell with Homeward-owned Pi configuration
     "write",
     "edit",
     "bash",
-    "update_settings",
     "use_connection",
     "manage_connections",
     "helper",

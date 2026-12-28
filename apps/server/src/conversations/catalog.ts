@@ -10,13 +10,12 @@ import {
   type Harness,
   InboxDoc,
   LiveDoc,
-  type ModelRef,
   type Tx,
 } from "@earendil-works/pi-durable";
 import type { InstructionFiles } from "../custom-instructions/index.ts";
 import { HttpError } from "../http/index.ts";
 import { messageState } from "./message-state.ts";
-import { type ModelChoice, modelOptions, modelRef } from "./model.ts";
+import { type ModelChoice, modelRef } from "./model.ts";
 import { imageModel } from "./openai-images.ts";
 import { agentReaction } from "./reactions.ts";
 import { routineState } from "./routine-state.ts";
@@ -225,22 +224,6 @@ export async function openCatalog(
     };
   }
 
-  async function setTint(tx: Tx, id: ConversationId, tint: number | null) {
-    const chat = (await tx.doc(catalog)).chats.find((item) => item.id === id);
-    if (!chat) return false;
-
-    chat.tint = tint;
-    return true;
-  }
-
-  async function thinkingLevels({ provider, modelId }: ModelRef) {
-    const options = await modelOptions(models, {
-      provider,
-      model: modelId,
-    });
-    return options.thinkingLevels ?? [];
-  }
-
   async function canGenerateImage(tx: Tx, id: ConversationId) {
     const { model } = await tx.doc(AgentDoc, id);
     return (
@@ -380,8 +363,6 @@ export async function openCatalog(
     create,
     remove,
     setTitle,
-    setTint,
-    thinkingLevels,
     summary,
     state,
   };
