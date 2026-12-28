@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -66,6 +67,10 @@ async function create(key: string = randomUUID()) {
   );
   expect(response.status).toBe(201);
   return response.json();
+}
+
+async function waitUntilErased(id: string) {
+  while (existsSync(join(directory, "agents", id))) await Bun.sleep(10);
 }
 
 function message(id: string, text: string, key: string) {
@@ -231,9 +236,7 @@ test("concurrent last-chat deletes replace root once and never restore an earlie
     canGreet: true,
   });
   expect(replacement.title).toBe("Chief");
-  expect(await readFile(join(directory, "agents", root.id, "AGENTS.md"), "utf8")).toBe(
-    "Original guidance",
-  );
+  await waitUntilErased(root.id);
   expect(await readFile(join(directory, "agents", replacement.id, "AGENTS.md"), "utf8")).toBe("");
 
   const extra = await create();

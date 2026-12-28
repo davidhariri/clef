@@ -14,6 +14,7 @@ import {
   type Harness,
   InboxDoc,
   LiveDoc,
+  type Storage,
   type Tx,
   UserEntry,
 } from "@earendil-works/pi-durable";
@@ -59,15 +60,34 @@ export type Chat = {
 const catalog = defineDoc<{
   chats: Chat[];
   deletedKeys?: string[];
+  erasing?: number[];
 }>({
   kind: "clef.chats",
   version: 1,
   scope: "session",
-  checkpointWhen: () => false,
+  checkpointWhen: ({ erasing }) => Boolean(erasing?.length),
   initial: () => ({
     chats: [],
   }),
 });
+
+export async function agentsToErase(storage: Storage) {
+  const record = await storage.findDocument(
+    {
+      kind: catalog.definition.kind,
+      scope: {
+        kind: "session",
+      },
+    },
+    "current",
+    context,
+  );
+  const saved = record && (await storage.document(record.id, "current", context));
+  const { erasing = [] } = (saved?.value ?? {}) as {
+    erasing?: number[];
+  };
+  return erasing;
+}
 
 export type ConversationSummary = {
   id: string;
@@ -364,6 +384,9 @@ export async function openCatalog(
         index.deletedKeys.push(chat.key);
       }
 
+      index.erasing ??= [];
+      index.erasing.push(chat.id);
+
       const routines = await tx.doc(routineState);
       routines.items = routines.items.filter((item) => item.agent !== id);
       index.chats.splice(position, 1);
@@ -373,6 +396,13 @@ export async function openCatalog(
 
       unreadCounts.delete(conversationId);
       return "removed";
+    }, context);
+  }
+
+  function forgetErased(erased: number[]) {
+    return harness.commit(async (tx) => {
+      const index = await tx.doc(catalog);
+      index.erasing = (index.erasing ?? []).filter((id) => !erased.includes(id));
     }, context);
   }
 
@@ -474,6 +504,7 @@ export async function openCatalog(
     settings,
     create,
     remove,
+    forgetErased,
     setTitle,
     read,
     totalUnread,

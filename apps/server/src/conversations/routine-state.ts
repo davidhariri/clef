@@ -59,7 +59,7 @@ export const routineState = defineDoc<RoutineState>({
   kind: "clef.routines",
   version: 1,
   scope: "session",
-  checkpointWhen: (_, __, { deltasSinceBase }) => deltasSinceBase >= 256,
+  checkpointWhen: () => true,
   initial: () => ({
     items: [],
     deleted: [],
