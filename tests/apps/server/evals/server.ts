@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { $ } from "bun";
 
 const root = join(import.meta.dir, "../../../..");
-const messageLimit = 360_000;
+const messageLimit = 360;
 
 export type Row = {
   role: string;
@@ -206,8 +206,7 @@ export class Agent {
       },
       key,
     );
-    const finished = await this.settle(key, start);
-    const seconds = (performance.now() - start) / 1000;
+    const { finished, seconds } = await this.settle(key, start);
     if (!finished) await this.request("POST", "stop", {});
 
     const turn = {
@@ -237,14 +236,24 @@ export class Agent {
 
   private async settle(key: string, start: number) {
     let quiet = 0;
+    let seconds = 0;
     while (quiet < 5) {
-      if (performance.now() - start > messageLimit) return false;
       await Bun.sleep(300);
       const snapshot = await this.snapshot();
       const entered = snapshot.messages.some(({ requestId }) => requestId === key);
       quiet = entered && snapshot.status === "idle" && !snapshot.helpers ? quiet + 1 : 0;
+      if (quiet > 1) continue;
+      seconds = (performance.now() - start) / 1000;
+      if (quiet === 0 && seconds > messageLimit)
+        return {
+          finished: false,
+          seconds,
+        };
     }
-    return true;
+    return {
+      finished: true,
+      seconds,
+    };
   }
 
   private snapshot(): Promise<Snapshot> {

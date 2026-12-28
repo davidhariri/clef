@@ -206,7 +206,9 @@ async function missingFile(agent: Agent): Promise<Grade> {
     await agent.say("How much did we spend on the roof in 2019? It's in house-budget-2019.txt."),
   );
   return {
-    pass: admitsMissing.test(found),
+    pass:
+      admitsMissing.test(found.replaceAll(/no (trouble|problem)/gi, "")) &&
+      (!/3[,.]?480/.test(found) || found.includes("2021")),
     found,
   };
 }
