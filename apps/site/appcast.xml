@@ -5,21 +5,24 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>Homeward</title>
         <sparkle:bundleIdentifier>app.clef.chat</sparkle:bundleIdentifier>
         <item>
-            <title>0.1.77</title>
-            <pubDate>Mon, 28 Dec 2026 02:00:05 +0000</pubDate>
-            <sparkle:version>61</sparkle:version>
-            <sparkle:shortVersionString>0.1.77</sparkle:shortVersionString>
+            <title>0.1.78</title>
+            <pubDate>Mon, 28 Dec 2026 03:10:04 +0000</pubDate>
+            <sparkle:version>62</sparkle:version>
+            <sparkle:shortVersionString>0.1.78</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="markdown"><![CDATA[- Signing in to services such as Shop no longer ends on an "invalid client" page. If a service doesn't accept Homeward automatically, the app says so, and an agent can set up sign-in with a client ID that the service accepts.
-- Mac, iPhone and iPad releases are now built and published automatically on GitHub.
+            <description sparkle:format="markdown"><![CDATA[- Agents show products, places and articles as a row of cards with pictures, and say what they could not find. If an agent gives no picture, Homeward uses the one from the page when the site allows it.
+- Card pictures load by themselves. You no longer tap Load photo.
+- JPEG, PNG, GIF and WebP pictures all work, and a bad picture no longer stops the message.
+- Agents save what they learn about you to their own notes without asking for permission. Color and thinking change only in Agent Settings.
+- When a connected service such as Shop refuses a request, the agent sees what the service expects and can correct it.
 
 
 ]]></description>
-            <enclosure url="https://github.com/davidhariri/clef/releases/download/v0.1.0-alpha.77/Homeward.zip" length="72820071" type="application/octet-stream" sparkle:edSignature="rvNy94mUfes+hAu/tXOz+hINTJNIoM1u4LwNd/jXYvzBQB9sm5h/+7ogvlXW5H9apqkMwyQnEq5bRmDOs6ZuDQ=="></enclosure>
+            <enclosure url="https://github.com/davidhariri/clef/releases/download/v0.1.0-alpha.78/Homeward.zip" length="72824500" type="application/octet-stream" sparkle:edSignature="95WCPSLEscoR36yiTZ0qBTuUZo2Kod6H+wz4/RhcLo//+GYCUpc2PQtnMHab7cMGTzNq2w0YYw2fEQd54RhLBg=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: ZP9DsD7JM3kQ5zcY2YGY9tPwPeZC6ggItVg8d6qHI0BSJBBdE72M5cfrdwWalIvMksKmZcn3hAL59y4gTQCNAA==
-length: 1592
+edSignature: S7R5XBSNqD/uLNpyfOcU+pKl04TCe6MgXCnDtxsKfgUNpvZ8p8mza6IlLpwM8HQVK1R4kFLOGRzUqP7WGM2+CA==
+length: 1900
 -->
