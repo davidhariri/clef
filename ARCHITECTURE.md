@@ -145,6 +145,25 @@ The Mac app can connect an iPhone or iPad. When the user approves, it tells Tail
 
 The included server uses the data directory `~/.config/clef`. A server without the app uses the same directory. During setup, the app writes `CLEF_PORT` and `CLEF_MODEL` to `config.env`.
 
+### Mac app updates
+
+```mermaid
+flowchart LR
+    release["GitHub release\nHomeward.zip"] --> script["appcast.sh"]
+    key["Update key\nmaintainer's Keychain"] --> script
+    script --> feed["Signed feed\nHomeward website"]
+    feed -->|"Checks once a day"| app["Homeward for Mac"]
+    release -->|"Download"| app
+```
+
+The Mac app uses Sparkle to find and install a new release. It reads a signed feed from the Homeward website once a day. The user can turn off this check, or start one from the app menu. The app asks the user before it installs an update. It does not install updates silently.
+
+Each update has an EdDSA signature and an Apple Developer ID signature. The app has the public update key. It refuses a feed or a download that the private key did not sign. It checks the download before it extracts the files. The private key stays in the Keychain of the maintainer. It is not in the repository or in GitHub.
+
+An update replaces the full app bundle, which includes the server and the Bun runtime. When the app opens again, it registers the launch agent again. This starts the new server. If the user quits the app before it opens again, the old server continues until the user opens the app. During this time, some tools can fail, because their files were replaced. Agents continue their saved work after the restart. An update does not change the data directory.
+
+A debug build, or a build without the public update key, does not check for updates.
+
 ### Logs
 
 The server writes one line with a time for each start, stop, failed request, failed reply, and failed background task. It writes these lines to standard output and standard error. A line contains the error type or the HTTP status. It does not contain messages, keys, or the text of provider errors. Docker and systemd collect this output. The Mac app sends it to `~/Library/Logs/Clef/server.log`, and keeps one previous file.
