@@ -115,6 +115,9 @@ function toolsFor({ batch, pictures }: Way) {
           "text",
         ],
       ),
+      tool("select", "Choose an option of the dropdown you clicked last.", {
+        text,
+      }),
       tool("scroll", "Scroll up or down.", {
         text: {
           type: "string",

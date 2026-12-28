@@ -36,7 +36,7 @@ export class Browser {
         else await this.act(step);
         await this.settle();
         done.push(`${step.action} ${step.ref ?? step.url ?? step.text ?? ""}: done`);
-        if (steps.length > 1 && (await this.location()) !== before && step !== steps.at(-1)) {
+        if (step.action !== "open" && (await this.location()) !== before && step !== steps.at(-1)) {
           done.push("The page changed, so the remaining steps were skipped.");
           break;
         }
@@ -61,7 +61,8 @@ export class Browser {
   async act({ action, ref, text = "", submit, url, x, y }: Step) {
     if (action === "open") return this.open(url ?? text);
     if (action === "back") return this.chrome.evaluate("history.back()");
-    if (action === "select") return this.page(`choose(${Number(ref)},${JSON.stringify(text)})`);
+    if (action === "select")
+      return this.page(`choose(${ref === undefined ? null : Number(ref)},${JSON.stringify(text)})`);
     if (action === "scroll")
       return this.chrome.evaluate(`scrollBy(0,${text === "up" ? -700 : 700})`);
     if (action === "click") {

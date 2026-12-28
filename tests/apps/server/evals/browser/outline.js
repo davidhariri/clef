@@ -156,7 +156,7 @@
   }
 
   function choose(id, option) {
-    const element = elements.get(id);
+    const element = id === null ? document.activeElement : elements.get(id);
     if (element?.tagName !== "SELECT") throw new Error(`[${id}] is not a select`);
     const found = [
       ...element.options,
