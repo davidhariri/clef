@@ -124,7 +124,7 @@ export async function openConversations(options: ConversationOptions): Promise<C
   ].join(" ");
 
   const { wall = noWall, people } = options;
-  const { storage, erase, finishErasing } = await openStorage(options.dataDirectory, wall);
+  const { storage, erase, finishErasing } = await openStorage(options.dataDirectory);
   const erased = await finishErasing();
   const registry = createRegistry();
   const coding = codingEnvironment(

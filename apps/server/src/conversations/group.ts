@@ -96,6 +96,7 @@ export function groupRows(
     const { delivery: _, from, ...message } = shown;
     const sender = from ?? former;
     const id = sender?.id ?? creator;
+    if (id === you) return message;
     return {
       ...message,
       from: {

@@ -1,8 +1,23 @@
+import { execFile } from "node:child_process";
 import { mkdir, realpath, rm, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import type { Reach, Wall } from "./index.ts";
-import { succeeds } from "./run.ts";
+
+const execute = promisify(execFile);
+
+function succeeds([program = "", ...args]: string[]) {
+  return execute(program, args, {
+    cwd: "/",
+    env: {},
+    timeout: 60_000,
+  }).then(
+    () => true,
+    () => false,
+  );
+}
 
 const ownProcesses = `
 (deny process-info* (target others))
@@ -11,17 +26,48 @@ const ownProcesses = `
 (allow signal (target same-sandbox))
 `;
 
-export function computerProfile() {
+const keyFolders = [
+  ".ssh",
+  ".gnupg",
+  ".aws",
+  ".private_keys",
+  ".appstoreconnect",
+  "Library/Keychains",
+];
+const startFiles = [
+  "Library/LaunchAgents",
+  ".zshenv",
+  ".zprofile",
+  ".zshrc",
+  ".zlogin",
+  ".bash_profile",
+  ".bash_login",
+  ".bashrc",
+  ".profile",
+];
+
+function inHome(names: string[]) {
+  return names.map((name) => `(subpath (string-append (param "HOME") "/${name}"))`).join(" ");
+}
+
+function closedPort(port: number) {
+  return port ? `(deny network-outbound (remote ip "localhost:${port}"))` : "";
+}
+
+export function computerProfile(port: number) {
   return `(version 1)
 (allow default)
+(deny file-read* file-write* ${inHome(keyFolders)})
+(deny file-write* ${inHome(startFiles)} (subpath (param "PROGRAM")) (subpath (param "SERVER")))
 (deny file-read* file-write* (subpath (param "DATA")))
 (allow file-read-metadata (literal (param "DATA")) (literal (param "AGENTS")))
 (allow file-read* file-write* (subpath (param "OWN")))
-(deny job-creation)
+(deny job-creation lsopen appleevent-send)
+${closedPort(port)}
 ${ownProcesses}`;
 }
 
-export function ownProfile() {
+export function ownProfile(port: number) {
   return `(version 1)
 (deny default)
 (import "system.sb")
@@ -44,6 +90,7 @@ export function ownProfile() {
 (allow file-read* file-write* (subpath (param "OWN")))
 (allow mach-lookup
   (global-name "com.apple.SecurityServer")
+  (global-name "com.apple.TrustEvaluationAgent")
   (global-name "com.apple.SystemConfiguration.DNSConfiguration")
   (global-name "com.apple.SystemConfiguration.configd")
   (global-name "com.apple.dnssd.service")
@@ -56,19 +103,28 @@ export function ownProfile() {
   (global-name "com.apple.system.opendirectoryd.membership")
   (global-name "com.apple.cfprefsd.agent")
   (global-name "com.apple.cfprefsd.daemon"))
+${closedPort(port)}
 ${ownProcesses}`;
 }
 
-export async function openSandbox(directory: string): Promise<Wall | undefined> {
+function serverFiles() {
+  const file = fileURLToPath(import.meta.url);
+  const packed = !file.endsWith(".ts");
+  return packed ? dirname(file) : resolve(dirname(file), "../../../..");
+}
+
+export async function openSandbox(directory: string, port: number): Promise<Wall | undefined> {
   const data = await realpath(directory);
   const agents = join(data, "agents");
   const program = dirname(await realpath(process.execPath));
-  const server = dirname(fileURLToPath(import.meta.url));
+  const home = await realpath(homedir());
+  const server = serverFiles();
 
   function within(agent: string, reach: Reach, command: string[]) {
     const values = {
       DATA: data,
       AGENTS: agents,
+      HOME: home,
       OWN: join(agents, agent),
       PROGRAM: program,
       SERVER: server,
@@ -80,7 +136,7 @@ export async function openSandbox(directory: string): Promise<Wall | undefined> 
         `${name}=${value}`,
       ]),
       "-p",
-      reach === "own" ? ownProfile() : computerProfile(),
+      reach === "own" ? ownProfile(port) : computerProfile(port),
       ...command,
     ];
   }
@@ -126,7 +182,6 @@ export async function openSandbox(directory: string): Promise<Wall | undefined> 
   return {
     separates: true,
     enter: async (agent, reach, command) => within(agent, reach, command),
-    leave: async () => undefined,
-    isolate: (command) => command,
+    isolate: (command) => within(".web", "own", command),
   };
 }

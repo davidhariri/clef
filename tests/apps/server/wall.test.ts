@@ -1,18 +1,19 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { type AddressInfo, createServer } from "node:net";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { type RunningServer, startServer } from "../../../apps/server/src/index.ts";
 import { mockOllama } from "./fixtures/ollama.ts";
 
-const canSeparate =
-  process.platform === "darwin" || (process.platform === "linux" && process.getuid?.() === 0);
-const separated = test.skipIf(!canSeparate);
+const separated = test.skipIf(process.platform !== "darwin");
 const token = randomUUID();
 const http = globalThis.fetch;
 let directory: string;
 let server: RunningServer;
+let port: number;
 
 function reply(delta: Record<string, unknown>, finishReason: string) {
   const event = JSON.stringify({
@@ -38,11 +39,11 @@ function reply(delta: Record<string, unknown>, finishReason: string) {
   });
 }
 
-function request(route: string, method = "GET", body?: unknown) {
+function request(route: string, method = "GET", body?: unknown, as = token) {
   return http(new URL(route, server.url), {
     method,
     headers: {
-      authorization: `Bearer ${token}`,
+      authorization: `Bearer ${as}`,
       "content-type": "application/json",
       "idempotency-key": randomUUID(),
     },
@@ -55,14 +56,19 @@ function start() {
     dataDirectory: directory,
     host: "127.0.0.1",
     modelId: "ollama/example",
-    port: 0,
+    port,
     token,
     providerKey: "a".repeat(64),
     separateAgents: true,
   });
 }
 
-async function use(agent: string, name: string, args: Record<string, unknown>): Promise<string> {
+async function use(
+  agent: string,
+  name: string,
+  args: Record<string, unknown>,
+  as = token,
+): Promise<string> {
   let output = "";
   globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
     const { messages } = JSON.parse(await new Request(input, init).text());
@@ -93,21 +99,51 @@ async function use(agent: string, name: string, args: Record<string, unknown>): 
       "tool_calls",
     );
   }, http);
-  await request(`/v1/conversations/${agent}/messages`, "POST", {
-    text: "Go",
-  });
+  await request(
+    `/v1/conversations/${agent}/messages`,
+    "POST",
+    {
+      text: "Go",
+    },
+    as,
+  );
   for (let attempt = 0; attempt < 500; attempt++) {
-    const chat = await (await request(`/v1/conversations/${agent}`)).json();
+    const chat = await (await request(`/v1/conversations/${agent}`, "GET", undefined, as)).json();
     if (output && chat.status === "idle") return output;
     await Bun.sleep(10);
   }
   throw new Error("The agent did not finish");
 }
 
-const bash = (agent: string, command: string) =>
-  use(agent, "bash", {
-    command,
-  });
+const bash = (agent: string, command: string, as = token) =>
+  use(
+    agent,
+    "bash",
+    {
+      command,
+    },
+    as,
+  );
+
+async function guest() {
+  const { invitation } = await (
+    await request("/v1/people", "POST", {
+      name: "Nora",
+    })
+  ).json();
+  const joined = await (
+    await request("/v1/join", "POST", {
+      code: invitation.code,
+      device: "iPhone",
+    })
+  ).json();
+  const chats = await request("/v1/conversations", "GET", undefined, joined.token);
+  const { conversations } = await chats.json();
+  return {
+    token: joined.token as string,
+    agent: conversations[0].id as string,
+  };
+}
 
 async function newAgent(title: string): Promise<string> {
   const response = await request("/v1/conversations", "POST", {
@@ -118,6 +154,10 @@ async function newAgent(title: string): Promise<string> {
 
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), "homeward-wall-"));
+  const free = createServer().listen(0, "127.0.0.1");
+  await once(free, "listening");
+  ({ port } = free.address() as AddressInfo);
+  await new Promise((resolve) => free.close(resolve));
   server = await start();
 });
 
@@ -198,11 +238,66 @@ separated("an agent cannot stop another agent's programs", async () => {
   expect(await bash(other, `kill -9 ${pid} && echo stopped`)).toContain("stopped");
 });
 
+separated(
+  "another person's agent works in its own folder and cannot use the rest of the Mac",
+  async () => {
+    const { agent, token: nora } = await guest();
+    expect(await bash(agent, "echo mine > note.txt && cat note.txt", nora)).toContain("mine");
+    expect(
+      await use(
+        agent,
+        "read",
+        {
+          path: "note.txt",
+        },
+        nora,
+      ),
+    ).toContain("mine");
+    const personal = join(homedir(), `homeward-wall-${randomUUID()}.txt`);
+    await writeFile(personal, "hidden-personal");
+    try {
+      expect(await bash(agent, `cat '${personal}' || echo refused`, nora)).toContain("refused");
+      expect(await bash(agent, `echo x >> '${personal}' || echo refused`, nora)).toContain(
+        "refused",
+      );
+      expect(await bash("1", `cat '${personal}'`)).toContain("hidden-personal");
+    } finally {
+      await rm(personal);
+    }
+  },
+);
+
+separated("no agent can reach the server, saved keys, login items or other apps", async () => {
+  const keys = join(homedir(), "Library", "Keychains");
+  const item = join(homedir(), "Library", "LaunchAgents", `homeward-wall-${randomUUID()}.plist`);
+  const { agent, token: nora } = await guest();
+  for (const [id, as] of [
+    [
+      "1",
+      token,
+    ],
+    [
+      agent,
+      nora,
+    ],
+  ] as const) {
+    const refused = async (command: string) =>
+      expect(await bash(id, `(${command}) && echo reached || echo refused`, as)).toContain(
+        "refused",
+      );
+    await refused(`curl -s --max-time 5 http://127.0.0.1:${port}/v1/status`);
+    await refused(`curl -s --max-time 5 'http://[::1]:${port}/v1/status'`);
+    await refused(`curl -s --max-time 5 http://localhost:${port}/v1/status`);
+    await refused(`ls '${keys}'`);
+    await refused(`touch '${item}'`);
+    await refused("open -a Calculator");
+    await refused("osascript -e 'tell application \"Finder\" to get name of home'");
+  }
+  expect(await stat(item).catch(() => undefined)).toBeUndefined();
+});
+
 separated("files from an earlier version stay usable after an update", async () => {
   await server.close();
-  await rm(join(directory, "agents", ".last-account"), {
-    force: true,
-  });
   const file = join(directory, "agents", "1", "workspace", "earlier.txt");
   await Bun.write(file, "from before");
   await writeFile(join(directory, "agents", "1", "AGENTS.md"), "Earlier notes");
@@ -215,10 +310,9 @@ separated("files from an earlier version stay usable after an update", async () 
   expect(await bash("1", "cat earlier.txt")).toContain("more");
 });
 
-separated("a deleted agent leaves no files or programs", async () => {
+separated("a deleted agent leaves no files", async () => {
   const other = await newAgent("Other");
-  const started = await bash(other, "nohup sleep 60 > /dev/null 2>&1 & echo pid=$!");
-  const pid = Number(/pid=(\d+)/.exec(started)?.[1]);
+  await bash(other, "echo mine > note.txt");
   await request(`/v1/conversations/${other}`, "DELETE");
   const folder = join(directory, "agents", other);
   for (let attempt = 0; attempt < 200; attempt++) {
@@ -226,10 +320,4 @@ separated("a deleted agent leaves no files or programs", async () => {
     await Bun.sleep(20);
   }
   expect(await stat(folder).catch(() => undefined)).toBeUndefined();
-  if (process.platform === "linux") {
-    const state = await Bun.file(`/proc/${pid}/stat`)
-      .text()
-      .catch(() => "gone Z");
-    expect(state).toMatch(/ Z|gone/);
-  }
 });

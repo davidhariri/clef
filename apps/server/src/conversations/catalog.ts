@@ -121,6 +121,8 @@ export type ConversationSummary = {
   shared?: true;
   sender?: string;
   alerts?: boolean;
+  canManage?: boolean;
+  canRemove?: boolean;
 };
 
 const unreadPage = 128;
@@ -767,6 +769,8 @@ export async function openCatalog(
     return {
       shared: true as const,
       alerts: !chat.silent?.includes(person),
+      canManage: can(person, "manage", String(chat.id)),
+      canRemove: can(person, "remove", String(chat.id)),
       ...(sender && {
         sender: sender.id === person ? "You" : nameOf(sender),
       }),

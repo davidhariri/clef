@@ -38,11 +38,11 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   });
   const people = peopleStore(options.dataDirectory);
   const access = createAccess(options.token, people);
-  const wall = await openWall(options.dataDirectory, options.separateAgents === true);
+  const wall = await openWall(options.dataDirectory, options.port, options.separateAgents === true);
   if (!wall.separates && people.all().length > 1) {
     people.close();
     throw new Error(
-      "Several people use this server, but it cannot keep their agents apart here. Run it from the Docker image or the Mac app.",
+      "Several people use this server, but it cannot keep their agents apart here. Run it from the Mac app.",
     );
   }
 

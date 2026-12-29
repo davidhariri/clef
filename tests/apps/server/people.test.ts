@@ -346,7 +346,7 @@ test("a shared agent hears everyone and answers only when mentioned or replied t
     [
       "user",
       "I can buy some",
-      "Theo",
+      undefined,
     ],
   ]);
   expect(people.messages[2].requestId).toBe(key);
