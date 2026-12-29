@@ -25,7 +25,7 @@ struct HomewardApp: App {
         #if os(macOS)
         ReplyWatch(server: server).start()
         Updates.start()
-        if LocalServer.manages(server.connection) {
+        if server.runsHere {
             Task { _ = try? await LocalServer.start() }
         }
         #else
@@ -43,7 +43,7 @@ struct HomewardApp: App {
         }
             #if os(macOS)
             .defaultSize(width: 980, height: 680)
-            .commands { HomewardCommands() }
+            .commands { HomewardCommands(server: server) }
             #endif
             .onChange(of: phase, initial: true) {
                 if phase == .active { Preferences.shared.refresh() }
