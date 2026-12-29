@@ -10,7 +10,9 @@ enum ServerProcess {
         let contents = Bundle.main.bundleURL.appending(path: "Contents")
         let server = contents.appending(path: "Resources/server").path
         let engine = contents.appending(path: "Helpers/homeward-server").path
+        let models = contents.appending(path: "Helpers/Homeward Engine.app/Contents/MacOS/Homeward Engine").path
         let environment = [
+            "HOMEWARD_ENGINE": models,
             "HOMEWARD_HOME": LocalServerSettings.directory.path,
             "HOMEWARD_TOKEN": keys.token,
             "HOMEWARD_PROVIDER_KEY": keys.provider,

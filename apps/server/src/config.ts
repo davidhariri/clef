@@ -111,5 +111,10 @@ export function loadConfig() {
     additionalModelIds: extraModels.trim() ? extraModels.split(",").map((id) => id.trim()) : [],
     port,
     token,
+    localModels: environment.HOMEWARD_ENGINE
+      ? {
+          engine: environment.HOMEWARD_ENGINE,
+        }
+      : undefined,
   };
 }

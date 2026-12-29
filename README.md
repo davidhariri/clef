@@ -1,6 +1,6 @@
 # Homeward
 
-Homeward runs personal agents on your own computer. Message them from your Mac, iPhone, and iPad. It works with [Ollama](https://ollama.com) and [Tailscale](https://tailscale.com). See [the website](https://homeward.dhariri.com/) for pictures.
+Homeward runs personal agents on your own computer. Message them from your Mac, iPhone, and iPad. It can run a model on your Mac, and it works with ChatGPT, [Ollama](https://ollama.com) and [Tailscale](https://tailscale.com). See [the website](https://homeward.dhariri.com/) for pictures.
 
 > [!NOTE]
 > Homeward is an early beta. APIs, storage formats, and setup may change without notice.
@@ -9,10 +9,12 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the system design.
 
 ## Run on a Mac without setup
 
-The Mac app includes the server. [Download it](https://github.com/davidhariri/homeward/releases), move it to Applications, open it, choose **On this Mac**, then sign in with ChatGPT or pick an Ollama model. You need a Mac with Apple silicon and macOS 26 or later. Homeward tells you when there is a new version. To check now, choose **Homeward → Check for Updates…**.
+The Mac app includes the server. [Download it](https://github.com/davidhariri/homeward/releases), move it to Applications, open it, choose **On this Mac**, then download the model that Homeward recommends for your Mac or sign in with ChatGPT. You need a Mac with Apple silicon and macOS 26 or later. Homeward tells you when there is a new version. To check now, choose **Homeward → Check for Updates…**.
 
 > [!WARNING]
 > Your agents can use your files and run commands as you. To keep them in a box, [run the server with Docker](#run-with-docker) instead.
+
+If your Mac has enough memory, Homeward recommends a model that runs on it. The model is private and free, and no other app is needed. If your Mac has too little memory, Homeward recommends ChatGPT. An Ollama model works too. To download or remove a model later, open **Settings → Providers**. Update Homeward on all your devices first, because older versions cannot open **Agent Settings** when one of these models is listed.
 
 Your agents keep working after you quit Homeward, while the Mac is awake. To stop them, right-click Homeward in the Dock and choose **Quit and Stop Agents**.
 
@@ -74,6 +76,15 @@ bun run eval gemma4:12b-it-qat --context 32768
 Each task runs three times in a temporary container that can't see your files. The results appear next to earlier scores. Add `--record` to save them in `tests/apps/server/evals/scores.json`. `--context` tests a temporary copy of the model with that context length. Use `--tasks notes,web` or `--rounds 1` for a shorter run.
 
 Loading a model can push out the one your agents use. To avoid that, start a second Ollama on another port and add `--ollama-port`. The web task needs Internet access and sends its searches to the search service.
+
+To test a model with the engine in the Mac app, give the engine and a folder with the model files:
+
+```sh
+bun run eval gemma-4-12b --folder <model folder> \
+  --engine "/Applications/Homeward.app/Contents/Helpers/Homeward Engine.app/Contents/MacOS/Homeward Engine"
+```
+
+The engine prints how much memory each reply used.
 
 ## Connect an iPhone, iPad, or Mac
 
@@ -303,3 +314,4 @@ Every request requires `Authorization: Bearer <token>`. Check the server with `G
 19. When a message includes `picture`, get its bytes from `GET /v1/conversations/:id/messages/:entryId/picture`. The `picture` object has the media `type`, `width`, `height`, and `source` address. This works when Internet access is off. For a site that the message links to, get its icon from `GET /v1/conversations/:id/messages/:entryId/icons/:host`. The response is PNG or ICO. This needs Internet access.
 20. In a snapshot, a `setting` row shows a change that the agent made to a connection. `setting` is `connect`, `disconnect`, or `rename`, and `text` is the connection name.
 21. `GET /v1/connections` lists connections without credentials. `POST` accepts `name` and `url`. To let an agent carry on after a tap on its card, include `agent` (its ID). Use `PATCH /v1/connections/:uuid` with `name` or `url`, and `DELETE` to remove it. To sign in, send `POST` to `…/:uuid/sign-in`, open `signInUrl` in a browser session that catches the `homeward` scheme, and send the result as `callback` with `PUT`. Use `DELETE` on the same path to sign out. `GET …/:uuid/icon` returns the site icon.
+22. `GET /v1/local-models` returns `available`, the `memory` of the Mac in bytes, and `models`. Each model has `id`, `name`, `size` and `minimumMemory` in bytes, `fits`, `recommended`, and `state` (`available`, `installing`, `installed`, or `failed`). An `installing` model has `downloaded` bytes, and a `failed` one has a `message`. Use `PUT /v1/local-models/:id` to download a model and `DELETE` to cancel the download or remove the model. Only the server in the Mac app offers these models.

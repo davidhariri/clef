@@ -25,6 +25,7 @@ import {
 } from "../custom-instructions/index.ts";
 import { type DeviceManager, openDevices, useDevices } from "../devices/index.ts";
 import { HttpError } from "../http/index.ts";
+import type { LocalModels } from "../local-models/index.ts";
 import { logWarning } from "../log/index.ts";
 import { type Notifications, notifications } from "../notifications/index.ts";
 import type { Providers } from "../providers/index.ts";
@@ -119,6 +120,7 @@ export type Conversations = {
 export type ConversationOptions = {
   secrets: Pick<SecretStore, "available" | "divide" | "forCommand" | "savedFor" | "vault">;
   providers: Providers;
+  localModels: LocalModels;
   dataDirectory: string;
   modelId: string;
   additionalModelIds: readonly string[];
@@ -129,6 +131,7 @@ export async function openConversations(options: ConversationOptions): Promise<C
     options.modelId,
     options.additionalModelIds,
     options.providers,
+    options.localModels,
   );
   const instructions = [
     "You are a Homeward agent. Answer clearly and concisely.",

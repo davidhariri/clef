@@ -9,7 +9,9 @@ import {
 } from "@earendil-works/pi-ai/models";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 import { defineExtension, GenerationTask, hook, type ModelRef } from "@earendil-works/pi-durable";
+import type { LocalModels } from "../local-models/index.ts";
 import { keyProvider, keyProviders, type Providers } from "../providers/index.ts";
+import { localModelProvider } from "./local-model.ts";
 import { measureModelTiming } from "./model-timing.ts";
 import { ollamaContext } from "./ollama-context.ts";
 import { generateImages, imageModel } from "./openai-images.ts";
@@ -51,6 +53,7 @@ export function selectModels(
   selection: string,
   additional: readonly string[],
   providers: Providers,
+  localModels: LocalModels,
 ) {
   const { credentials, subscription } = providers;
   const models = createModels({
@@ -70,6 +73,9 @@ export function selectModels(
   if (ollama) {
     models.setProvider(measureModelTiming(ollama.provider));
   }
+
+  const installed = localModelProvider(localModels);
+  models.setProvider(measureModelTiming(installed.provider));
 
   for (const id of keyProviders)
     models.setProvider(
@@ -118,7 +124,11 @@ export function selectModels(
 
     const [plan] = models.getModels("openai");
     const keyed = keyProviders.flatMap((id) => models.getModels(id));
-    const first = plan ?? keyed.find(({ id }) => /sonnet|flash/.test(id)) ?? keyed[0];
+    const first =
+      plan ??
+      keyed.find(({ id }) => /sonnet|flash/.test(id)) ??
+      keyed[0] ??
+      models.getModels("local")[0];
     return first
       ? {
           provider: first.provider,
@@ -137,6 +147,7 @@ export function selectModels(
     const signedIn = subscription ? models.getModels("openai") : [];
     const keyed = keyProviders.flatMap((id) => models.getModels(id));
     const account = [
+      ...models.getModels("local"),
       ...signedIn,
       ...keyed,
     ].map(({ provider, id, name }) =>
@@ -157,7 +168,7 @@ export function selectModels(
     choices: choicesWithOptions,
     startingModel,
     compaction: {
-      modelOverrides: ollama?.modelOverrides ?? {},
+      modelOverrides: Object.assign(ollama?.modelOverrides ?? {}, installed.modelOverrides),
     },
     async prepare(model: ModelRef | undefined, signal?: AbortSignal) {
       if (model?.provider === "ollama") await ollama?.prepare(model.modelId, signal);
