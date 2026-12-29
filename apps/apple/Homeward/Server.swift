@@ -3,7 +3,10 @@ import Observation
 
 @MainActor @Observable
 final class Server {
-    private(set) var connection: Connection?
+    private(set) var connection: Connection? {
+        didSet { checkLocation() }
+    }
+    private(set) var runsHere = false
     private(set) var agents: [Conversation] = [] {
         didSet { showUnread() }
     }
@@ -27,6 +30,7 @@ final class Server {
 
     init(connection: Connection? = .saved()) {
         self.connection = connection
+        checkLocation()
     }
 
     var readOnly: Bool { paused || unreachable }
@@ -136,6 +140,12 @@ final class Server {
     func markRead(_ id: String) {
         guard let index = agents.firstIndex(where: { $0.id == id }), agents[index].unread ?? 0 > 0 else { return }
         agents[index].unread = 0
+    }
+
+    private func checkLocation() {
+        #if os(macOS)
+        runsHere = LocalServer.manages(connection)
+        #endif
     }
 
     private func showUnread() {
