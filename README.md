@@ -12,13 +12,15 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the system design.
 The Mac app includes the server. [Download it](https://github.com/davidhariri/homeward/releases), move it to Applications, open it, choose **On this Mac**, then download the model that Homeward recommends for your Mac or sign in with ChatGPT. You need a Mac with Apple silicon and macOS 26 or later. Homeward tells you when there is a new version. To check now, choose **Homeward → Check for Updates…**.
 
 > [!WARNING]
-> Your agents can use your files and run commands as you. To keep them in a box, [run the server with Docker](#run-with-docker) instead.
+> Your agents can use your files and run commands as you.
 
 If your Mac has enough memory, Homeward recommends a model that runs on it. The model is private and free, and no other app is needed. If your Mac has too little memory, Homeward recommends ChatGPT. An Ollama model works too. To download or remove a model later, open **Settings → Providers**. Update Homeward on all your devices first, because older versions cannot open **Agent Settings** when one of these models is listed.
 
 Your agents keep working after you quit Homeward, while the Mac is awake. To stop them, right-click Homeward in the Dock and choose **Quit and Stop Agents**.
 
 Everything is in `~/.config/homeward/`. To run the same server without the app, open **Settings → Server** and copy the server keys, then choose **Quit and Stop Agents**. Start the server with those keys as [shown below](#run-locally). It works the same on a Linux computer if you copy the folder there.
+
+To move a server into the app, stop it and copy its folder to `~/.config/homeward/`. Add a file with the name `server-keys.env` that contains its `HOMEWARD_TOKEN` and `HOMEWARD_PROVIDER_KEY`, one on each line. Then open Homeward and choose **On this Mac**. The app moves the keys to your Keychain and deletes the file. Your other devices keep the same token.
 
 If something goes wrong, choose **Help → Save Logs**. The file has no messages or keys.
 
@@ -33,7 +35,7 @@ OPENAI_API_KEY=replace-with-an-openai-api-key \
 bun start
 ```
 
-The server listens on `127.0.0.1:8787` by default. On Linux and macOS, it keeps `config.env`, `conversations.sqlite`, `notifications.sqlite`, and `pictures.sqlite` together in `~/.config/homeward/`. If `XDG_CONFIG_HOME` is an absolute path, Homeward uses `$XDG_CONFIG_HOME/homeward/` instead. Set `HOMEWARD_HOME` to override the entire directory. Docker uses `/data`.
+The server listens on `127.0.0.1:8787` by default. On Linux and macOS, it keeps `config.env`, `conversations.sqlite`, `notifications.sqlite`, and `pictures.sqlite` together in `~/.config/homeward/`. If `XDG_CONFIG_HOME` is an absolute path, Homeward uses `$XDG_CONFIG_HOME/homeward/` instead. Set `HOMEWARD_HOME` to override the entire directory.
 
 On first start, Homeward creates `config.env` with default settings. Edit `HOMEWARD_HOST`, `HOMEWARD_PORT`, `HOMEWARD_MODEL`, or `HOMEWARD_MODELS` in this file and restart the server. Environment variables take priority. Supply `HOMEWARD_TOKEN`, `OPENAI_API_KEY`, and `HOMEWARD_PROVIDER_KEY` only through the process environment.
 
@@ -49,25 +51,9 @@ Use `bun run dev` to restart the server when source files change.
 
 To copy the server to a computer without this repository, run `bun run pack <folder>`. Copy that folder and start `bun <folder>/main.js`. The packed server runs on macOS and Linux.
 
-## Run with Docker
-
-```sh
-docker build -t homeward .
-docker run --rm \
-  -p 127.0.0.1:8787:8787 \
-  -v homeward-data:/data \
-  -e HOMEWARD_TOKEN \
-  -e OPENAI_API_KEY \
-  homeward
-```
-
-For Ollama, replace `-e OPENAI_API_KEY` with `-e HOMEWARD_MODEL=ollama/llama3.2` and use your installed model name. The container must be able to reach Ollama at `host.docker.internal:11434`.
-
-The image gives your agents `git`, `gh`, `curl`, Python with `pip`, `jq`, `rg`, `pdftotext`, `file`, `zip`, and `unzip`. Packages that they install with `pip` or `bun` go in the data volume, so they survive updates. To add system tools, build your own image from this one.
-
 ## Compare local models
 
-These evals run the same agent tasks on any Ollama model. They cover saved notes, routines, totals from a CSV file, a script fix, a misnamed file, a missing file, and a web lookup. You need Docker, and a model that Ollama already has:
+These evals run the same agent tasks on any Ollama model. They cover saved notes, routines, totals from a CSV file, a script fix, a misnamed file, a missing file, and a web lookup. They need Docker for a temporary container, and a model that Ollama already has:
 
 ```sh
 bun run eval gemma4:12b-it-qat --context 32768
@@ -167,7 +153,7 @@ In **Settings → Server**, check the connection status or choose **Change Serve
 Use an eligible ChatGPT plan instead of an OpenAI API key. Every device with access to this server can connect or disconnect the account and use its plan. Only share the server token with devices you trust.
 
 1. On the server, generate a separate random 32-byte key once, for example with `openssl rand -hex 32`. Keep it in a secret manager, separate from your data and backups. Do not reuse your server token.
-2. Start Homeward with that same key in `HOMEWARD_PROVIDER_KEY` on every restart. For Docker, pass `-e HOMEWARD_PROVIDER_KEY`. Omit `OPENAI_API_KEY`: if set, it manages OpenAI instead and disables app sign-in. You can keep Ollama as the default.
+2. Start Homeward with that same key in `HOMEWARD_PROVIDER_KEY` on every restart. Omit `OPENAI_API_KEY`: if set, it manages OpenAI instead and disables app sign-in. You can keep Ollama as the default.
 3. In **Settings → Providers**, choose **Sign In** next to ChatGPT and authorize Homeward in the browser. The server saves the connection encrypted in `providers.sqlite`. If your server does not have an encryption key, sign-in is unavailable.
 4. In **Agent Settings**, select an OpenAI model. Signing in does not change any agent’s selection. Homeward offers the models listed for your plan that Pi supports. Existing agents with an unavailable model need a new selection.
 
@@ -217,7 +203,7 @@ Agents shared their connections, secrets, Internet access, and home directory in
 
 Tap the agent’s name, open **Instructions**, enter guidance, then tap **Save**. To remove it, delete the text and tap **Save**. Changes apply to this agent’s next model request, not one already in progress.
 
-Homeward creates an empty `agents/<id>/AGENTS.md` for each agent. Renaming the agent does not move this file. Homeward saves the text there, under the server’s config directory (normally `~/.config/homeward/` or `/data` in Docker), not in iCloud. It reads the file again for each request, so edits on the server do not require a restart. Use up to 8,192 bytes of UTF-8 text. If an agent writes more, it gets only the start and is told to shorten the file. The selected model receives these instructions. Do not include secrets. Local tools have the server user’s filesystem access, so the file is not a security boundary.
+Homeward creates an empty `agents/<id>/AGENTS.md` for each agent. Renaming the agent does not move this file. Homeward saves the text there, under the server’s config directory (normally `~/.config/homeward/`), not in iCloud. It reads the file again for each request, so edits on the server do not require a restart. Use up to 8,192 bytes of UTF-8 text. If an agent writes more, it gets only the start and is told to shorten the file. The selected model receives these instructions. Do not include secrets. Local tools have the server user’s filesystem access, so the file is not a security boundary.
 
 You can also ask in your own words, such as “keep answers short from now on” or “forget that”. The agent edits this file itself and does not ask first. It also saves things worth remembering, such as your tastes, so open **Agent Settings → Instructions** to see or change what it keeps. Only you can change its color, model, or thinking level, in Agent Settings.
 

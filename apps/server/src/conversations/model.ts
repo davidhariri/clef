@@ -380,12 +380,6 @@ async function ollamaOptions(
 }
 
 function ollamaProvider(choices: ModelChoice[]) {
-  const host = process.env.HOMEWARD_OLLAMA_HOST ?? "127.0.0.1";
-
-  if (host !== "127.0.0.1" && host !== "host.docker.internal") {
-    throw new Error("Ollama must run on the local host");
-  }
-
   return createProvider({
     id: "ollama",
     api: openAICompletionsApi(),
@@ -404,7 +398,7 @@ function ollamaProvider(choices: ModelChoice[]) {
       name: modelId,
       provider: "ollama",
       api: "openai-completions",
-      baseUrl: `http://${host}:11434/v1`,
+      baseUrl: "http://127.0.0.1:11434/v1",
       contextWindow: 0,
       maxTokens: 4096,
       input: [

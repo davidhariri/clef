@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { $ } from "bun";
 
 const root = join(import.meta.dir, "../../../..");
+const dockerfile = join(import.meta.dir, "Dockerfile");
 const messageLimit = 360;
 
 export type Row = {
@@ -47,22 +48,20 @@ export class Server {
   static async start(model: string, ollamaPort: number) {
     const token = randomBytes(32).toString("hex");
     const container = `homeward-eval-${process.pid}`;
-    const forwarded = ollamaPort !== 11434;
     const environment = {
       ...process.env,
       HOMEWARD_TOKEN: token,
       HOMEWARD_MODEL: `ollama/${model}`,
-      HOMEWARD_OLLAMA_HOST: forwarded ? "127.0.0.1" : "host.docker.internal",
     };
-    const image = (await $`docker build -q ${root}`.text()).trim();
-    await $`docker run -d --rm --name ${container} -p 127.0.0.1::8787 --memory 4g --pids-limit 512 --cap-drop ALL --security-opt no-new-privileges -e HOMEWARD_TOKEN -e HOMEWARD_MODEL -e HOMEWARD_OLLAMA_HOST ${image}`
+    const image = (await $`docker build -q -f ${dockerfile} ${root}`.text()).trim();
+    await $`docker run -d --rm --name ${container} -p 127.0.0.1::8787 --memory 4g --pids-limit 512 --cap-drop ALL --security-opt no-new-privileges -e HOMEWARD_TOKEN -e HOMEWARD_MODEL ${image}`
       .env(environment)
       .quiet();
 
     try {
       const port = (await $`docker port ${container} 8787/tcp`.text()).trim().split(":").at(-1);
       const server = new Server(container, `http://127.0.0.1:${port}`, token);
-      if (forwarded) await server.forward(ollamaPort);
+      await server.forward(ollamaPort);
       await server.ready();
       return server;
     } catch (error) {
