@@ -1,0 +1,23 @@
+name: Settings look
+on:
+  push:
+    branches: [claude/project-thread-ygp38r]
+permissions:
+  contents: read
+jobs:
+  nerd:
+    runs-on: xcode-27
+    timeout-minutes: 20
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo xcode-select --switch "$(ls -d /Applications/Xcode_27.3*.app | sort | tail -1)"
+      - run: |
+          brew install cameroncooke/axe/axe oven-sh/bun/bun || true
+          sed -i '' 's/^  await check(device, folder);/  await Bun.sleep(120000); await check(device, folder);/' tests/apps/apple/nerd-mode.ts
+          grep -c 120000 tests/apps/apple/nerd-mode.ts
+          sed -i '' 's/^} catch (error) {/} catch (error) { await $`sips -Z 900 -s format jpeg ${folder}\/phone.png --out \/tmp\/p.jpg`.nothrow(); /' tests/apps/apple/nerd-mode.ts
+          bun run tests/apps/apple/nerd-mode.ts && echo NERD PASS || echo NERD FAIL
+          [ -f /tmp/p.jpg ] && echo "SHOT nerd-start $(base64 -i /tmp/p.jpg | tr -d '\n')"
