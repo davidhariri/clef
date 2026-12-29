@@ -76,7 +76,9 @@ const server = Bun.serve({
 record({
   started: basename(folder),
   context,
-  files: readdirSync(folder).sort(),
+  files: readdirSync(folder, {
+    recursive: true,
+  }).sort(),
 });
 console.log(
   JSON.stringify({

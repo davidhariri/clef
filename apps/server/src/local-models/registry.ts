@@ -63,6 +63,11 @@ export const registry: LocalModel[] = [
         sha256: "62d43537384d711cd4af06295524cb92e1f6d3f3df7fdfbcbcb2628ea5d0f08d",
       },
       {
+        name: "optiq/optiq_vision.safetensors",
+        size: 104_760_992,
+        sha256: "e8649d38ae7b79f19c0fb4d6a7b2dc2ab50da5c072a22bc7a49b1208246ccbd3",
+      },
+      {
         name: "processor_config.json",
         size: 868,
         sha256: "016a1db9c4f41ea0c61919c46855ea5e7c45c6e4ae4bfbedfb5b6bed79a2fe92",

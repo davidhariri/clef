@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { mkdir, open, rename, rm, stat, statfs } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { type LocalModel, type ModelFile, modelSize } from "./registry.ts";
 
 const spareSpace = 2_000_000_000;
@@ -34,9 +34,11 @@ export async function download(options: Download) {
   let finished = 0;
   for (const file of model.files) {
     const before = finished;
-    await fetchFile(options, file, join(partial, file.name), (bytes) =>
-      options.progress(before + bytes),
-    );
+    const path = join(partial, file.name);
+    await mkdir(dirname(path), {
+      recursive: true,
+    });
+    await fetchFile(options, file, path, (bytes) => options.progress(before + bytes));
     finished += file.size;
   }
   signal.throwIfAborted();
