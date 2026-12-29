@@ -65,17 +65,21 @@ const server = Bun.serve({
 });
 const folder = mkdtempSync(join(tmpdir(), "look-"));
 const shots = process.env.SCREENSHOTS;
-const device = (
-  await $`xcrun simctl create Look com.apple.CoreSimulator.SimDeviceType.iPhone-17`.text()
-).trim();
-await $`xcrun simctl boot ${device}`;
-await $`xcrun simctl bootstatus ${device}`.quiet();
-await Bun.sleep(60000);
-await $`xcrun simctl install ${device} ${process.env.APP}`;
-for (const look of [
-  "light",
-  "dark",
-]) {
+const { existsSync } = await import("node:fs");
+let device = "";
+async function boot() {
+  if (device) await $`xcrun simctl delete ${device}`.nothrow();
+  await $`killall -9 com.apple.CoreSimulator.CoreSimulatorService`.nothrow().quiet();
+  await Bun.sleep(5000);
+  device = (
+    await $`xcrun simctl create Look com.apple.CoreSimulator.SimDeviceType.iPhone-17`.text()
+  ).trim();
+  await $`xcrun simctl boot ${device}`;
+  await $`xcrun simctl bootstatus ${device}`.quiet();
+  await Bun.sleep(90000);
+  await $`xcrun simctl install ${device} ${process.env.APP}`;
+}
+async function test(look: string) {
   await $`xcrun simctl ui ${device} appearance ${look}`;
   await $`xcodebuild test -project tests/apps/apple/ShareTest.xcodeproj -scheme ShareTest -destination id=${device} -derivedDataPath ${folder}/test`
     .env({
@@ -86,6 +90,14 @@ for (const look of [
     })
     .nothrow();
 }
+for (const look of ["light", "dark"])
+  for (let attempt = 1; attempt <= 3 && !existsSync(`${shots}/6-failed-${look}.png`); attempt++)
+    try {
+      if (attempt > 1 || !device) await boot();
+      await test(look);
+    } catch (error) {
+      console.log(`ATTEMPT ${look} ${attempt} ${error}`);
+    }
 await $`xcrun simctl spawn ${device} log show --last 10m --info --predicate ${'category == "notifications"'}`.nothrow();
 if (process.env.MAC)
   for (const look of [
