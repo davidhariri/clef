@@ -226,20 +226,23 @@ struct NotificationSettings: View {
 
     var body: some View {
         Section {
-            LabeledContent("Reply notifications", value: notifications.status)
-            if notifications.permission == .notDetermined {
-                Button("Enable Notifications") { notifications.sent() }
-            } else if let url = systemSettings {
-                Button("Open Notification Settings") { openURL(url) }
+            LabeledContent {
+                if notifications.permission == .notDetermined {
+                    Button("Turn On") { notifications.sent() }
+                } else if let url = systemSettings {
+                    Button("Open Settings") { openURL(url) }
+                }
+            } label: {
+                SettingsRow(symbol: "bell.badge", title: Text("Reply notifications"), detail: Text(notifications.status))
             }
         } footer: {
             #if os(macOS)
-            Text("Homeward alerts you to replies while it’s open on this Mac. Alerts can show the agent’s name and part of the reply.")
+            Text("Alerts arrive while Homeward is open on this Mac. They can show the agent’s name and part of the reply.")
             #else
             if notifications.failed {
                 Text("iOS allows notifications, but Homeward couldn’t finish setup. Open Homeward again to retry.")
             } else {
-                Text("Alerts can show the agent’s name and part of the reply. Choose when to show previews in Settings → Notifications → Homeward → Show Previews.")
+                Text("Alerts can show the agent’s name and part of the reply. You can hide previews in iOS Settings.")
             }
             #endif
         }

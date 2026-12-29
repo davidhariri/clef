@@ -55,8 +55,7 @@ struct LinkSheet: View {
                     LinkSheetRow(page: page) { row(page) }
                 }
             }
-            .navigationTitle(links.count.capitalized)
-            .toolbarTitleDisplayMode(.inline)
+            .sheetTitle("\(links.count.capitalized)")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }

@@ -11,15 +11,21 @@ enum AgentSettingsPage: Hashable {
 }
 
 struct AgentSettingsView: View {
+    private struct Details {
+        var instructions = " "
+        var routines = " "
+        var secrets = " "
+    }
+
     let server: Server
     let api: ChatAPI
     let agentName: String
-    let lookChanged: (AgentSettings) -> Void
-    let finished: () -> Void
+    let changed: (AgentSettings) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var path: [AgentSettingsPage]
     @State private var saved: AgentSettings?
-    @State private var draft: AgentSettings?
+    @State private var pending: AgentSettings?
+    @State private var details = Details()
     @State private var saving = false
     @State private var loadFailed = false
     @State private var saveError: String?
@@ -28,57 +34,58 @@ struct AgentSettingsView: View {
     @State private var pickingLook = false
 
     init(server: Server, api: ChatAPI, agentName: String, path: [AgentSettingsPage] = [],
-         lookChanged: @escaping (AgentSettings) -> Void, finished: @escaping () -> Void) {
+         changed: @escaping (AgentSettings) -> Void) {
         self.server = server
         self.api = api
         self.agentName = agentName
-        self.lookChanged = lookChanged
-        self.finished = finished
+        self.changed = changed
         _path = State(initialValue: path)
     }
 
     var body: some View {
         NavigationStack(path: $path) {
             SettingsForm {
-                Section {
-                    NavigationLink("Custom instructions", value: AgentSettingsPage.instructions)
-                    NavigationLink("Routines", value: AgentSettingsPage.routines)
-                    if let saved { lookButton(saved) }
-                }
+                Section { header.bareRow() }
 
-                if let saved, let draft = Binding($draft) {
-                    modelChoices(draft, saved: saved).tint(Color.quiet)
-                    tools(draft)
-                    if let model = saved.imageModel, saved.provider == .openai,
-                       saved.selection == draft.wrappedValue.selection {
-                        Section {
-                            Button("Generate Image…", systemImage: "photo") { showingImageGenerator = true }
-                                .sheet(isPresented: $showingImageGenerator) {
-                                    ImageGenerator(api: api, model: model)
-                                }
+                if let saved {
+                    let settings = Binding { pending ?? saved } set: { request($0) }
+
+                    Section { modelChoices(settings, saved: saved) }
+                    Section {
+                        SettingsLink(value: AgentSettingsPage.instructions) {
+                            SettingsRow(symbol: "text.quote", title: Text("Instructions"), detail: Text(verbatim: details.instructions))
+                                .privacySensitive()
+                        }
+                        SettingsLink(value: AgentSettingsPage.routines) {
+                            SettingsRow(symbol: "calendar.badge.clock", title: Text("Routines"), detail: Text(verbatim: details.routines))
                         }
                     }
+                    access(settings)
+                    if let model = saved.imageModel, saved.provider == .openai { imageButton(model) }
                 } else if loadFailed {
-                    Button("Retry loading agent settings") { Task { await load() } }
+                    Section {
+                        Button("Try Again") { Task { await load() } }.rowAction()
+                    } footer: {
+                        Text("Homeward couldn’t load this agent’s settings.")
+                    }
                 } else {
-                    ProgressView("Loading agent settings")
+                    SettingsLoading(label: "Loading agent settings")
                 }
             }
             .disabled(saving)
-            .navigationTitle(agentName)
+            .navigationTitle("Agent Settings")
             .toolbarTitleDisplayMode(.inline)
+            #if os(macOS)
+            .toolbar(removing: .title)
+            #endif
             .navigationDestination(for: AgentSettingsPage.self) { destination($0) }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }.disabled(saving)
-                }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(saving ? "Saving…" : "Save", action: requestSave)
-                        .disabled(saving || draft == saved)
+                    Button("Done") { dismiss() }.disabled(saving)
                 }
             }
             .alert("Use \(recipient) for \(agentName)?", isPresented: $confirmSharing) {
-                Button("Cancel", role: .cancel) {}
+                Button("Cancel", role: .cancel) { pending = nil }
                 Button("Use \(recipient)") { saving = true }
             } message: {
                 Text("Future replies will send conversation history, including attachments and Apple data, and custom instructions to \(recipient).")
@@ -92,12 +99,52 @@ struct AgentSettingsView: View {
                 Text(saveError ?? "")
             }
             .task { await load() }
+            .task(id: path.isEmpty) {
+                if path.isEmpty { await loadDetails() }
+            }
             .task(id: saving) {
                 if saving { await save() }
             }
         }
         .sheetSize()
-        .interactiveDismissDisabled(saving || draft != saved)
+        .interactiveDismissDisabled(saving)
+    }
+
+    private var header: some View {
+        let look = saved?.look ?? server.agent(api.id)?.look ?? AgentLook()
+
+        return VStack(spacing: 8) {
+            Button { pickingLook = true } label: {
+                AgentIcon(look: look, size: 84)
+                    .overlay(alignment: .bottomTrailing) {
+                        Image(systemName: "pencil")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Color.ink)
+                            .frame(width: 28, height: 28)
+                            .modifier(GlassCircle())
+                    }
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(saved == nil)
+            .accessibilityLabel("Change look")
+            .accessibilityValue("\(look.color.label) \(look.shape.label)")
+
+            Text(verbatim: agentName)
+                .font(.title2.weight(.semibold))
+                .multilineTextAlignment(.center)
+                .accessibilityAddTraits(.isHeader)
+        }
+        .frame(maxWidth: .infinity)
+        .sheet(isPresented: $pickingLook) {
+            if let saved {
+                LookPicker(look: saved.look, choosesShape: saved.shape != nil) { look in
+                    let settings = try await api.settings(change: saved.change(to: look))
+                    self.saved?.copyLook(from: settings)
+                    changed(settings)
+                }
+            }
+        }
     }
 
     @ViewBuilder
@@ -113,86 +160,79 @@ struct AgentSettingsView: View {
         }
     }
 
-    private func lookButton(_ saved: AgentSettings) -> some View {
-        Button { pickingLook = true } label: {
-            HStack {
-                Text("Look").foregroundStyle(Color.ink)
-                Spacer()
-                AgentIcon(look: saved.look, size: 36)
-                Image(systemName: "chevron.forward")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Color.quiet)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Look")
-        .accessibilityValue("\(saved.look.color.label) \(saved.look.shape.label)")
-        .sheet(isPresented: $pickingLook) {
-            LookPicker(look: saved.look, choosesShape: saved.shape != nil) { look in
-                let settings = try await api.settings(change: saved.change(to: look))
-                self.saved?.copyLook(from: settings)
-                draft?.copyLook(from: settings)
-                lookChanged(settings)
-            }
-        }
-    }
-
-    private func tools(_ draft: Binding<AgentSettings>) -> some View {
+    private func access(_ settings: Binding<AgentSettings>) -> some View {
         Section {
-            NavigationLink("Connections", value: AgentSettingsPage.connections)
-            NavigationLink("Secrets", value: AgentSettingsPage.secrets)
-            NavigationLink("Apple data", value: AgentSettingsPage.appleData)
-            if let internet = Binding(draft.internet) { Toggle("Internet access", isOn: internet) }
+            SettingsLink(value: AgentSettingsPage.connections) {
+                SettingsRow(symbol: "powerplug", title: Text("Connections"), detail: Text(verbatim: connections))
+            }
+            SettingsLink(value: AgentSettingsPage.secrets) {
+                SettingsRow(symbol: "key", title: Text("Secrets"), detail: Text(verbatim: details.secrets))
+            }
+            SettingsLink(value: AgentSettingsPage.appleData) {
+                SettingsRow(symbol: "location", title: Text("Apple data"), detail: Text(verbatim: AppleData.summary))
+            }
+            if let internet = Binding(settings.internet) {
+                Toggle(isOn: internet) {
+                    SettingsRow(symbol: "globe", title: Text("Internet access"), detail: Text("Search, read pages and use connections"))
+                }
+            }
         } footer: {
-            if draft.wrappedValue.internet != nil {
-                Text("Internet access lets this agent search the web, read public pages and use its connections. Exa receives its searches. Your server reads pages directly, so sites can see its IP address.")
+            if settings.wrappedValue.internet != nil {
+                Text("Exa receives searches. Sites this agent reads can see your server’s IP address.")
             }
         }
     }
 
-    private func modelChoices(_ draft: Binding<AgentSettings>, saved: AgentSettings) -> some View {
-        let provider = draft.wrappedValue.provider
+    private var connections: String {
+        guard let services = server.connections(of: api.id) else { return " " }
+        return services.isEmpty ? "None" : services.map(\.name).formatted(.list(type: .and, width: .narrow))
+    }
+
+    private func imageButton(_ model: String) -> some View {
+        Section {
+            Button("Generate Image…", systemImage: "photo") { showingImageGenerator = true }
+                .rowAction()
+                .sheet(isPresented: $showingImageGenerator) { ImageGenerator(api: api, model: model) }
+        }
+    }
+
+    @ViewBuilder
+    private func modelChoices(_ settings: Binding<AgentSettings>, saved: AgentSettings) -> some View {
         let choices = [saved.selection] + saved.models.filter { $0 != saved.selection }
-        let providers = Set(choices.map(\.provider))
-        let models = choices.filter { $0.provider == provider }
+        let providers = Set(choices.map(\.provider)).sorted { $0.name < $1.name }
         let selection = Binding {
-            draft.wrappedValue.selection
+            settings.wrappedValue.selection
         } set: { model in
-            draft.wrappedValue.select(model, saved: saved)
+            var next = settings.wrappedValue
+            next.select(model, saved: saved)
+            settings.wrappedValue = next
         }
 
-        return Section {
-            if !saved.models.contains(draft.wrappedValue.selection) {
-                Text("This model is no longer available. Choose another to continue.")
-                    .foregroundStyle(Color.quiet)
-            }
-            if selection.wrappedValue.supportsTools == false {
-                Text("This model doesn’t support tools. Choose another model to chat.")
-                    .foregroundStyle(Color.quiet)
-            }
-            Picker("Provider", selection: Binding {
-                provider
-            } set: { next in
-                guard next != provider, let model = choices.first(where: { $0.provider == next && $0.supportsTools != false }) else { return }
-                selection.wrappedValue = model
-            }) {
-                ForEach(providers.sorted(by: { $0.name < $1.name }), id: \.self) { option in
-                    Text(option.name)
-                        .disabled(!choices.contains { $0.provider == option && $0.supportsTools != false })
+        SettingsPicker(title: "Model", value: selection.wrappedValue.displayName ?? selection.wrappedValue.model, selection: selection) {
+            ForEach(providers, id: \.self) { provider in
+                Section(provider.name) {
+                    ForEach(choices.filter { $0.provider == provider }, id: \.self) { model in
+                        let name = model.displayName ?? model.model
+                        Text(verbatim: model.supportsTools == false ? "\(name) (No tools)" : name)
+                            .disabled(model.supportsTools == false)
+                    }
                 }
-            }
-            Picker("Model", selection: selection) {
-                ForEach(models, id: \.self) { model in
-                    let name = model.displayName ?? model.model
-                    Text(verbatim: model.supportsTools == false ? "\(name) (No tools)" : name)
-                        .disabled(model.supportsTools == false)
-                }
-            }
-            if saved.models.contains(selection.wrappedValue), selection.wrappedValue.supportsTools != false {
-                thinkingPicker(draft, levels: selection.wrappedValue.thinkingLevels ?? [])
             }
         }
+
+        if !saved.models.contains(selection.wrappedValue) {
+            warning("This model is no longer available. Choose another to continue.")
+        } else if selection.wrappedValue.supportsTools == false {
+            warning("This model doesn’t support tools. Choose another model to chat.")
+        } else {
+            thinkingPicker(settings, levels: selection.wrappedValue.thinkingLevels ?? [])
+        }
+    }
+
+    private func warning(_ text: LocalizedStringKey) -> some View {
+        Label(text, systemImage: "exclamationmark.triangle")
+            .font(settingsDetail)
+            .foregroundStyle(Color.quiet)
     }
 
     @ViewBuilder
@@ -202,15 +242,17 @@ struct AgentSettingsView: View {
         let toggle = draft.wrappedValue.provider == .ollama && levels == ["off", "medium"]
 
         if !options.isEmpty || current != "off" {
-            Picker("Thinking", selection: Binding {
+            let base = levels.isEmpty || levels.contains("off") ? "Off" : "Model Default"
+            let name = { (level: String) in toggle ? "On" : level == "xhigh" ? "Extra High" : level.capitalized }
+            let value = current == "off" ? base : options.contains(current) ? name(current) : "Unavailable"
+
+            SettingsPicker(title: "Thinking", value: value, selection: Binding {
                 draft.wrappedValue.thinkingLevel ?? "off"
             } set: { level in
                 draft.wrappedValue.thinkingLevel = level
             }) {
-                Text(levels.isEmpty || levels.contains("off") ? "Off" : "Model Default").tag("off")
-                ForEach(options, id: \.self) { level in
-                    Text(toggle ? "On" : level == "xhigh" ? "Extra High" : level.capitalized)
-                }
+                Text(base).tag("off")
+                ForEach(options, id: \.self) { Text(name($0)).tag($0) }
                 if current != "off" && !options.contains(current) {
                     Text("Unavailable").tag(current).disabled(true)
                 }
@@ -219,11 +261,14 @@ struct AgentSettingsView: View {
     }
 
     private var recipient: String {
-        draft?.provider.recipient ?? ""
+        pending?.provider.recipient ?? ""
     }
 
-    private func requestSave() {
-        if draft?.provider.recipient != nil && draft?.selection != saved?.selection {
+    private func request(_ next: AgentSettings) {
+        guard let saved, next != saved, !saving else { return }
+
+        pending = next
+        if next.provider != saved.provider, next.provider.recipient != nil {
             confirmSharing = true
         } else {
             saving = true
@@ -239,22 +284,43 @@ struct AgentSettingsView: View {
             guard !Task.isCancelled else { return }
 
             saved = settings
-            draft = settings
         } catch {
             loadFailed = true
         }
     }
 
+    private func loadDetails() async {
+        async let instructions = api.customInstructions()
+        async let routines = api.routines()
+        async let secrets = api.secrets()
+        await server.refreshConnections(of: api.id)
+
+        if let text = try? await instructions {
+            details.instructions = text.split(whereSeparator: \.isNewline).lazy
+                .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "# ").union(.whitespaces)) }
+                .first { !$0.isEmpty } ?? "None"
+        }
+        if let items = try? await routines {
+            let running = items.filter { $0.nextAt != nil }.count
+            let counts = [running > 0 ? "\(running) on" : nil, items.count > running ? "\(items.count - running) paused" : nil]
+            details.routines = items.isEmpty ? "None" : counts.compactMap { $0 }.joined(separator: ", ")
+        }
+        if let items = try? await secrets { details.secrets = items.isEmpty ? "None" : "\(items.count) saved" }
+    }
+
     private func save() async {
-        defer { saving = false }
-        guard let saved, let draft, draft != saved else { return }
+        defer {
+            saving = false
+            pending = nil
+        }
+        guard let saved, let pending, pending != saved else { return }
 
         do {
-            let settings = try await api.settings(change: draft.changes(from: saved))
+            let settings = try await api.settings(change: pending.changes(from: saved))
             guard !Task.isCancelled else { return }
 
-            lookChanged(settings)
-            finished()
+            self.saved = settings
+            changed(settings)
         } catch {
             saveError = (error as? ChatError ?? .unavailable).localizedDescription
         }

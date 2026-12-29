@@ -22,47 +22,18 @@ struct ProviderSettings: View {
     var body: some View {
         SettingsForm {
             Section {
-                if let provider {
-                    controls(provider)
-                } else if action == .load {
-                    ProgressView("Checking connection")
-                } else if unsupported {
-                    Text(OpenAIError.unsupported.localizedDescription)
-                } else {
-                    Button("Reload") { action = .load }
-                }
+                account
+                ProviderKeyRow(connection: connection, provider: .anthropic)
+                ProviderKeyRow(connection: connection, provider: .google)
             } header: {
-                Text("OpenAI")
+                Text("Models")
             } footer: {
-                VStack(alignment: .leading, spacing: 8) {
-                    if let message { Text(message).foregroundStyle(.red) }
-                    if provider?.status == .disconnected || provider?.status == .connected {
-                        Text("Anyone connected to this server can use your ChatGPT plan or disconnect it.")
-                        if provider?.status == .connected {
-                            Text("Open an agent’s settings to choose an OpenAI model.")
-                        } else {
-                            Text("Signing in won’t change any agent’s model.")
-                        }
-                    }
-                }
+                Text("Pick a model in each agent’s settings. Anyone connected to this server can use or remove these accounts.")
             }
-            .disabled(action != nil)
 
-            ProviderKeySection(connection: connection, provider: .anthropic)
-            ProviderKeySection(connection: connection, provider: .google)
             if let offer = server.searchOffer {
                 SearchAccountSection(server: server, connection: connection, offer: offer)
             }
-
-            #if os(macOS)
-            if let cancelSignIn {
-                Section {
-                    LabeledContent("Finish signing in with your browser") {
-                        Button("Cancel", action: cancelSignIn)
-                    }
-                }
-            }
-            #endif
         }
         .navigationTitle("Providers")
         .toolbarTitleDisplayMode(.inline)
@@ -87,25 +58,56 @@ struct ProviderSettings: View {
         }
     }
 
+    private var account: some View {
+        ProviderRow(name: "ChatGPT", detail: detail, failure: message, working: working) {
+            #if os(macOS)
+            if let cancelSignIn {
+                Button("Cancel", action: cancelSignIn)
+            } else {
+                accountButton
+            }
+            #else
+            accountButton
+            #endif
+        }
+    }
+
     @ViewBuilder
-    private func controls(_ provider: OpenAIProvider) -> some View {
-        switch provider.status {
+    private var accountButton: some View {
+        switch provider?.status {
         case .disconnected:
-            Button(action == .signIn ? "Connecting…" : "Continue with ChatGPT") { action = .signIn }
+            Button("Sign In") { action = .signIn }
         case .connected:
-            LabeledContent("ChatGPT plan", value: "Connected")
-            if let email = provider.email {
-                Text(verbatim: email).privacySensitive()
+            ProviderMenu(name: "ChatGPT") {
+                Link("Manage Usage", destination: URL(string: "https://chatgpt.com/settings/usage")!)
+                Button("Disconnect…", role: .destructive) { confirmDisconnect = true }
             }
-            Link("Manage usage", destination: URL(string: "https://chatgpt.com/settings/usage")!)
-            Button(action == .disconnect ? "Disconnecting…" : "Disconnect ChatGPT", role: .destructive) {
-                confirmDisconnect = true
-            }
-            .destructiveText()
-        case .serverManaged:
-            Text("This server uses an OpenAI API key. Remove the key on the server to sign in with ChatGPT.")
-        case .unavailable:
-            Text("Set HOMEWARD_PROVIDER_KEY on the server to enable sign-in with ChatGPT.")
+        case .serverManaged, .unavailable:
+            EmptyView()
+        case nil:
+            if !unsupported { Button("Try Again") { action = .load } }
+        }
+    }
+
+    private var working: Bool {
+        #if os(macOS)
+        action != nil && cancelSignIn == nil
+        #else
+        action != nil
+        #endif
+    }
+
+    private var detail: Text {
+        #if os(macOS)
+        if cancelSignIn != nil { return Text("Finish signing in with your browser") }
+        #endif
+
+        switch provider?.status {
+        case .disconnected: return Text("Use the plan you already have")
+        case .connected: return Text(verbatim: provider?.email ?? "Connected")
+        case .serverManaged: return Text("This server uses an OpenAI API key. Remove the key on the server to sign in with ChatGPT.")
+        case .unavailable: return Text("Set HOMEWARD_PROVIDER_KEY on the server to sign in with ChatGPT.")
+        case nil: return Text(unsupported ? OpenAIError.unsupported.localizedDescription : action == nil ? "Couldn’t check" : "Checking…")
         }
     }
 

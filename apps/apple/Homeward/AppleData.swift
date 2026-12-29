@@ -16,6 +16,10 @@ enum AppleData: String, CaseIterable, Codable, Identifiable, Sendable {
         #endif
     }
 
+    static var summary: String {
+        available.map(\.title).formatted(.list(type: .and))
+    }
+
     var id: Self { self }
 
     var title: String {
@@ -33,10 +37,10 @@ enum AppleData: String, CaseIterable, Codable, Identifiable, Sendable {
 
     var icon: String {
         switch self {
-        case .location: "location.fill"
+        case .location: "location"
         case .calendar: "calendar"
         case .reminders: "checklist"
-        case .health: "heart.fill"
+        case .health: "heart"
         }
     }
 

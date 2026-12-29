@@ -17,7 +17,7 @@ struct AppleDataSettings: View {
                 Section {
                     ForEach(AppleData.available) { data in
                         Toggle(isOn: access(to: data, allowed)) {
-                            Label(data.title, systemImage: data.icon)
+                            SettingsRow(symbol: data.icon, title: Text(verbatim: data.title))
                         }
                     }
                 } footer: {
@@ -27,16 +27,15 @@ struct AppleDataSettings: View {
                 if let failure { Section { Text(failure).foregroundStyle(.red) } }
             } else if let failure {
                 Section {
-                    Button("Try Again") { Task { await load() } }
+                    Button("Try Again") { Task { await load() } }.rowAction()
                 } footer: {
                     Text(failure)
                 }
             } else {
-                ProgressView("Loading Apple data")
+                SettingsLoading(label: "Loading Apple data")
             }
         }
-        .navigationTitle("Apple data")
-        .toolbarTitleDisplayMode(.inline)
+        .sheetTitle("Apple data", back: true)
         .task { await load() }
         .alert("Let \(agentName) read your \(asking?.subject ?? "data")?", isPresented: isPresented($asking), presenting: asking) { data in
             Button("Cancel", role: .cancel) {}
