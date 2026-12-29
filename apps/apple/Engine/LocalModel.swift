@@ -52,6 +52,7 @@ actor LocalModel {
     init(folder: URL, context: Int) async throws {
         Memory.cacheLimit = Self.spareMemory
         let container = try await loadModelContainer(from: folder, using: ModelTokenizerLoader())
+        await container.update { $0.model = PictureReader($0.model) ?? $0.model }
         let configuration = await container.configuration
         self.container = container
         self.context = context
