@@ -47,7 +47,22 @@ jobs:
           path: built
           key: app-${{ hashFiles('apps/apple/**') }}
       - timeout-minutes: 20
-        run: mkdir -p "$RUNNER_TEMP/shots" && APP="$PWD/built/Homeward.app" SCREENSHOTS="$RUNNER_TEMP/shots" bun tests/apps/apple/share.ts; ls -t ~/Library/Logs/DiagnosticReports | head
+        run: mkdir -p "$RUNNER_TEMP/shots" && APP="$PWD/built/Homeward.app" SCREENSHOTS="$RUNNER_TEMP/shots" bun tests/apps/apple/share.ts
+      - if: always()
+        timeout-minutes: 2
+        run: |
+          ls -t ~/Library/Logs/DiagnosticReports | head
+          python3 - <<'P'
+          import glob,json,os
+          for path in glob.glob(os.path.expanduser('~/Library/Logs/DiagnosticReports/Homeward*.ips')):
+              head,body=open(path).read().split('\n',1); r=json.loads(body); images=r['usedImages']
+              print('CRASH',path.split('/')[-1],head[:400])
+              for key in ('captureTime','procLaunch','procRole','parentProc','exception','termination','asi','ktriageinfo'): print('CRASH',key,json.dumps(r.get(key))[:1500])
+              for t in r['threads']:
+                  if t.get('triggered') or t.get('queue')=='com.apple.main-thread':
+                      for f in t['frames'][:45]: print('CRASH frame',images[f['imageIndex']].get('name'),f.get('symbol'),f.get('sourceFile'),f.get('sourceLine'))
+              for f in r.get('lastExceptionBacktrace',[])[:30]: print('CRASH last',images[f['imageIndex']].get('name'),f.get('symbol'))
+          P
       - if: always()
         run: |
           cd "$RUNNER_TEMP/shots" && for f in *.png; do
