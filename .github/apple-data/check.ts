@@ -48,11 +48,11 @@ await $`xcrun simctl install ${device} ${process.env.APP}`;
 await $`xcodebuild test -project tests/apps/apple/ShareTest.xcodeproj -scheme ShareTest -destination id=${device} -derivedDataPath ${folder}/test`.env({ ...process.env, TEST_RUNNER_ADDRESS: address, TEST_RUNNER_SCREENSHOTS: process.env.SCREENSHOTS }).nothrow();
 clearInterval(asking);
 if (process.env.MAC) {
-  const mac = Bun.spawn([`${process.env.MAC}/Contents/MacOS/Homeward`, "-address", "http://127.0.0.1:1", "-direct", "YES", "-ApplePersistenceIgnoreState", "YES"], { stdout: "inherit", stderr: "inherit" });
-  await Bun.sleep(8000);
-  console.log("MAC", mac.exitCode, mac.signalCode);
+  Bun.serve({ port: 8799, fetch: (request) => Response.json(request.url.endsWith("/settings") ? settings : request.url.includes("/agents/") ? { capabilities: ["calendar"] } : { conversations: [] }) });
+  await $`open -n ${process.env.MAC} --args -address http://127.0.0.1:8799 -direct YES -ApplePersistenceIgnoreState YES`.nothrow();
+  await Bun.sleep(20000);
+  await $`osascript -e ${'tell application "System Events" to get name of windows of process "Homeward"'}`.nothrow();
   await $`screencapture -x ${process.env.SCREENSHOTS}/mac.png`.nothrow();
-  mac.kill();
 }
 await $`xcrun simctl delete ${device}`.nothrow();
 process.exit(0);

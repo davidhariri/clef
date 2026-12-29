@@ -27,6 +27,10 @@ enum AppleData: String, CaseIterable, Codable, Identifiable, Sendable {
         }
     }
 
+    var subject: String {
+        self == .health ? "Health data" : rawValue
+    }
+
     var icon: String {
         switch self {
         case .location: "location.fill"

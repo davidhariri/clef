@@ -46,7 +46,8 @@ final class ShareTest: XCTestCase {
         app.launchArguments = ["-address", settings["ADDRESS"]!, "-direct", "YES", "-AppleInterfaceStyle", "Dark"]
         XCUIDevice.shared.appearance = .dark
         app.launch()
-        sleep(5)
+        _ = app.switches["Calendar"].firstMatch.waitForExistence(timeout: 60)
+        sleep(2)
         capture("8-dark")
         app.switches["Calendar"].firstMatch.switches.firstMatch.tap()
         sleep(8)
@@ -57,7 +58,7 @@ final class ShareTest: XCTestCase {
     private func health(_ app: XCUIApplication, _ name: String) {
         let remote = XCUIApplication(bundleIdentifier: "com.apple.HealthPrivacyService")
         for holder in [app, remote] {
-            let all = holder.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'Turn On All'")).firstMatch
+            let all = holder.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Select All' OR label BEGINSWITH 'Turn On All'")).firstMatch
             guard all.waitForExistence(timeout: 20) else { continue }
             all.tap(); sleep(1); capture(name)
             holder.buttons["Allow"].firstMatch.tap()

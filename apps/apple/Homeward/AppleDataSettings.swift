@@ -38,7 +38,7 @@ struct AppleDataSettings: View {
         .navigationTitle("Apple data")
         .toolbarTitleDisplayMode(.inline)
         .task { await load() }
-        .alert("Let \(agentName) read \(asking?.title ?? "this")?", isPresented: isPresented($asking), presenting: asking) { data in
+        .alert("Let \(agentName) read your \(asking?.subject ?? "data")?", isPresented: isPresented($asking), presenting: asking) { data in
             Button("Cancel", role: .cancel) {}
             Button("Allow") { Task { await allow(data) } }
         } message: { data in
@@ -55,7 +55,7 @@ struct AppleDataSettings: View {
     private func explanation(_ data: AppleData) -> String {
         let model = recipient.map { "Answers go to your server and to \($0), which runs this agent’s model." }
             ?? "Answers go to your server and to this agent’s model on it."
-        return "\(agentName) can read \(data.contents). \(model) The agent can also use them with its other tools."
+        return "\(agentName) can read \(data.contents). \(model) The agent can also use this with its other tools."
     }
 
     private func access(to data: AppleData, _ allowed: Set<AppleData>) -> Binding<Bool> {
