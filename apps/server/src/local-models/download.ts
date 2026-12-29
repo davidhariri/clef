@@ -59,9 +59,10 @@ async function sizeOf(path: string) {
 async function checkSpace(model: LocalModel, partial: string) {
   const { bavail, bsize } = await statfs(partial);
   const saved = await Promise.all(model.files.map(({ name }) => sizeOf(join(partial, name))));
-  const needed = modelSize(model) - saved.reduce((total, size) => total + size, 0);
-  if (bavail * bsize < needed + spareSpace) {
-    const gigabytes = Math.ceil((needed + spareSpace) / 1_000_000_000);
+  const missing = modelSize(model) - saved.reduce((total, size) => total + size, 0);
+  const needed = missing + (model.temporarySpace ?? 0) + spareSpace;
+  if (bavail * bsize < needed) {
+    const gigabytes = Math.ceil(needed / 1_000_000_000);
     throw new DownloadError(`Free up space on this Mac. ${model.name} needs ${gigabytes} GB.`);
   }
 }
