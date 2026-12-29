@@ -1,5 +1,6 @@
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
-import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
+import { AgentEnvironment } from "./agent-environment.ts";
+import type { AgentProcess } from "./agent-process.ts";
 
 type Exec = ExecutionEnv["exec"];
 type Stream = "stdout" | "stderr";
@@ -27,13 +28,16 @@ function hideValues(values: string[]) {
   };
 }
 
-export class SecretExecutionEnv extends NodeExecutionEnv {
+export class SecretExecutionEnv extends AgentEnvironment {
   readonly #secrets: (command: string) => Record<string, string>;
 
-  constructor(cwd: string, secrets: (command: string) => Record<string, string>) {
-    super({
-      cwd,
-    });
+  constructor(
+    agent: string,
+    cwd: string,
+    process: AgentProcess,
+    secrets: (command: string) => Record<string, string>,
+  ) {
+    super(agent, cwd, process);
     this.#secrets = secrets;
   }
 

@@ -10,6 +10,7 @@ final class Server {
     private(set) var agents: [Conversation] = [] {
         didSet { showUnread() }
     }
+    private(set) var people: PeopleOverview?
     private(set) var searchOffer: ConnectionOffer?
     private var connections: [String?: [AgentConnection]] = [:]
     private(set) var paused = Connection.paused {
@@ -51,8 +52,14 @@ final class Server {
     }
 
     var recentAgents: [Conversation] {
-        agents.filter { $0.pinned == nil }
+        agents.filter { $0.pinned == nil && !$0.isShared }
     }
+
+    var sharedAgents: [Conversation] {
+        agents.filter { $0.pinned == nil && $0.isShared }
+    }
+
+    var isMine: Bool { people?.isMine ?? true }
 
     func agent(_ id: String?) -> Conversation? {
         agents.first { $0.id == id }
@@ -66,18 +73,46 @@ final class Server {
         if let connection, next != connection {
             stopDeliveries()
             if !paused { ReplyNotifications.shared.disconnect(connection) }
-            agents = []
-            connections = [:]
-            searchOffer = nil
-            loadID = nil
-            savingPins = nil
-            reached = false
-            reachable = false
+            clear()
         }
 
         error = nil
         connection = next
         paused = false
+    }
+
+    func move(to next: Connection) {
+        #if os(macOS)
+        let leaving = LocalServer.manages(connection) && !LocalServer.manages(next)
+        connect(next)
+        if leaving { Task { await LocalServer.stop() } }
+        #else
+        connect(next)
+        #endif
+    }
+
+    func leave() async throws {
+        guard let connection, let people else { return }
+
+        try await ChatAPI.removePerson(connection, id: people.you)
+        guard connection == self.connection else { return }
+        stopDeliveries()
+        ReplyNotifications.shared.disconnect(connection)
+        connection.forget()
+        clear()
+        error = nil
+        self.connection = nil
+    }
+
+    private func clear() {
+        agents = []
+        people = nil
+        connections = [:]
+        searchOffer = nil
+        loadID = nil
+        savingPins = nil
+        reached = false
+        reachable = false
     }
 
     func disconnect() {
@@ -175,6 +210,18 @@ final class Server {
         let agents = try await ChatAPI.conversations(connection)
         guard !Task.isCancelled, loadID == id else { return }
         receive(agents)
+    }
+
+    func refreshPeople() async throws {
+        guard let connection else { return }
+
+        let people = try await ChatAPI.people(connection)
+        guard connection == self.connection else { return }
+        receive(people)
+    }
+
+    func receive(_ people: PeopleOverview) {
+        if people != self.people { self.people = people }
     }
 
     func connections(of agent: String?) -> [AgentConnection]? {

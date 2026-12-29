@@ -8,6 +8,7 @@ import {
   section,
 } from "@earendil-works/pi-durable";
 import { HttpError, readJson, sendJson } from "../http/index.ts";
+import type { Viewer } from "../people/index.ts";
 import { type InstructionFiles, maximumBytes } from "./files.ts";
 
 export { type InstructionFiles, instructionFiles } from "./files.ts";
@@ -118,6 +119,7 @@ function instructionText(body: unknown) {
 
 export async function handleCustomInstructionsRequest(
   instructions: CustomInstructions,
+  viewer: Viewer,
   request: IncomingMessage,
   response: ServerResponse,
 ) {
@@ -127,6 +129,7 @@ export async function handleCustomInstructionsRequest(
   }
 
   response.setHeader("cache-control", "no-store");
+  viewer.require("manage", id);
   if (request.method === "GET") {
     sendJson(response, 200, {
       text: await instructions.get(id),

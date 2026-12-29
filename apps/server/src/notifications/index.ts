@@ -2,10 +2,11 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import type { Harness, Submission, SubmissionId } from "@earendil-works/pi-durable";
+import type { ConversationId, Harness, Submission, SubmissionId } from "@earendil-works/pi-durable";
 import { HttpError, readJson, sendEmpty } from "../http/index.ts";
 import { logWarning } from "../log/index.ts";
-import { encryptedPreview, type ReadPreview } from "./preview.ts";
+import { ownerId } from "../people/index.ts";
+import { encryptedPreview, type Preview, type ReadPreview } from "./preview.ts";
 
 const relay = "https://push-relay-production-23060c6a.up.railway.app/v1/notifications";
 const installationPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -18,12 +19,25 @@ type Device = {
   installation: string;
   handle: string;
   previewKey: string | null;
+  person: string;
+};
+
+type Audience = {
+  has(conversation: string): boolean;
+  isShared(conversation: string): boolean;
+  alerted(conversation: string): string[];
+  badge(person: string): Promise<number>;
+};
+
+type SignedIn = {
+  person: string;
+  device?: string | undefined;
 };
 
 export function notifications(
   directory: string,
   harness: Pick<Harness, "submission">,
-  hasConversation: (id: string) => boolean,
+  audience: Audience,
   readPreview: ReadPreview,
 ) {
   const db = new DatabaseSync(join(directory, "notifications.sqlite"));
@@ -46,6 +60,11 @@ export function notifications(
     db.exec("ALTER TABLE devices ADD COLUMN previewKey TEXT");
   }
 
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('devices') WHERE name = 'person'").get()) {
+    db.exec(`ALTER TABLE devices ADD COLUMN person TEXT NOT NULL DEFAULT '${ownerId}'`);
+    db.exec("ALTER TABLE devices ADD COLUMN signedIn TEXT");
+  }
+
   if (!db.prepare("SELECT 1 FROM pragma_table_info('deliveries') WHERE name = 'claimed'").get()) {
     db.exec("ALTER TABLE deliveries ADD COLUMN claimed INTEGER NOT NULL DEFAULT 0");
   }
@@ -58,20 +77,56 @@ export function notifications(
   const claim = db.prepare(
     "UPDATE deliveries SET claimed = 1 WHERE submission = ? AND claimed = 0",
   );
-  const targets = db.prepare(
-    `SELECT devices.installation, handle, previewKey FROM devices JOIN deliveries
-    ON deliveries.installation IN (devices.installation, '${everyDevice}') WHERE submission = ?`,
-  );
+  const target = db.prepare("SELECT installation FROM deliveries WHERE submission = ?");
+  const everyone = db.prepare("SELECT installation, handle, previewKey, person FROM devices");
   const claimAlert = db.prepare(
     "INSERT OR IGNORE INTO alerts (answer, installation) VALUES (?, ?)",
   );
   const registered = db.prepare("SELECT 1 FROM devices WHERE installation = ? AND handle = ?");
   const remove = db.prepare("DELETE FROM devices WHERE handle = ?");
   const save = db.prepare(
-    "INSERT OR REPLACE INTO devices (installation, handle, previewKey) VALUES (?, ?, ?)",
+    "INSERT OR REPLACE INTO devices (installation, handle, previewKey, person, signedIn) VALUES (?, ?, ?, ?, ?)",
   );
   const forget = db.prepare("DELETE FROM devices WHERE installation = ?");
+  const signOut = db.prepare("DELETE FROM devices WHERE signedIn = ?");
   let closed = false;
+
+  function devicesFor(conversation: string, installation: string | null) {
+    const people = audience.alerted(conversation);
+    const all = installation === everyDevice || audience.isShared(conversation);
+    return (everyone.all() as Device[]).filter(
+      (device) => people.includes(device.person) && (all || device.installation === installation),
+    );
+  }
+
+  async function alert(
+    devices: Device[],
+    conversation: ConversationId,
+    people: () => string[],
+    reply: Preview | null,
+  ) {
+    const badges = new Map<string, Promise<number>>();
+    await Promise.all(
+      devices.map(async ({ installation, handle, previewKey, person }) => {
+        const badge = badges.get(person) ?? audience.badge(person);
+        badges.set(person, badge);
+        const preview =
+          reply && previewKey
+            ? encryptedPreview(
+                {
+                  ...reply,
+                  badge: await badge,
+                },
+                conversation,
+                previewKey,
+              )
+            : undefined;
+        if (closed || !people().includes(person) || !registered.get(installation, handle)) return;
+
+        await send(handle, String(conversation), preview).catch(report);
+      }),
+    );
+  }
 
   async function deliver(submission: Submission) {
     const result = await submission.wait(BACKGROUND_CONTEXT);
@@ -80,13 +135,14 @@ export function notifications(
     }
 
     const conversationId = String(result.conversationId);
-    const devices = targets.all(submission.id) as Device[];
+    const installation = target.get(submission.id)?.installation as string | null | undefined;
+    const devices = installation ? devicesFor(conversationId, installation) : [];
     const claimed = claim.run(submission.id).changes;
     if (
       !claimed ||
       result.status !== "done" ||
       result.type !== "input" ||
-      !hasConversation(conversationId)
+      !audience.has(conversationId)
     ) {
       return;
     }
@@ -101,19 +157,8 @@ export function notifications(
     );
     if (reply === undefined) return;
 
-    await Promise.all(
-      unalerted.map(async ({ installation, handle, previewKey }) => {
-        const preview =
-          reply && previewKey
-            ? encryptedPreview(reply, result.conversationId, previewKey)
-            : undefined;
-        if (closed || !hasConversation(conversationId) || !registered.get(installation, handle)) {
-          return;
-        }
-
-        await send(handle, conversationId, preview).catch(report);
-      }),
-    );
+    const { conversationId: conversation } = result;
+    await alert(unalerted, conversation, () => audience.alerted(conversationId), reply);
   }
 
   async function send(handle: string, conversationId: string, preview: string | undefined) {
@@ -168,15 +213,30 @@ export function notifications(
   }
 
   return {
-    register(installation: string, handle: string | null, previewKey: string | null) {
+    register(
+      { person, device }: SignedIn,
+      installation: string,
+      handle: string | null,
+      previewKey: string | null,
+    ) {
       if (handle) {
-        save.run(installation, handle, previewKey);
+        save.run(installation, handle, previewKey, person, device ?? null);
       } else {
         forget.run(installation);
       }
     },
-    watch(submission: Submission, installation: string) {
-      watchDelivery(submission, installation);
+    signedOut(device: string) {
+      signOut.run(device);
+    },
+    watch(submission: Submission, conversation: string, installation: string | undefined) {
+      if (audience.isShared(conversation)) watchDelivery(submission, everyDevice);
+      else if (installation) watchDelivery(submission, installation);
+    },
+    announce(conversation: ConversationId, people: () => string[], message: Preview) {
+      const devices = (everyone.all() as Device[]).filter(({ person }) =>
+        people().includes(person),
+      );
+      void alert(devices, conversation, people, message).catch(report);
     },
     watchForEveryDevice(submission: Submission) {
       watchDelivery(submission, everyDevice);
@@ -201,6 +261,7 @@ export function installationID(value: unknown) {
 
 export async function handleNotificationRequest(
   push: Notifications,
+  signedIn: SignedIn,
   request: IncomingMessage,
   response: ServerResponse,
 ) {
@@ -227,7 +288,7 @@ export async function handleNotificationRequest(
     throw new HttpError(400, "invalid_preview_key", "Expected a 32-byte preview key");
   }
 
-  push.register(installationID(installation), handle, key);
+  push.register(signedIn, installationID(installation), handle, key);
   sendEmpty(response, 204);
   return true;
 }

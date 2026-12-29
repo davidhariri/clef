@@ -8,24 +8,31 @@ struct Connection: Codable, Hashable, Sendable {
     let token: String
 
     init(address: String, token: String) throws {
-        let address = address.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let url = URL(string: address, encodingInvalidCharacters: false),
-              url.scheme?.lowercased() == "https" || Self.isLoopback(url), url.host?.isEmpty == false,
-              url.user == nil, url.password == nil, url.query == nil, url.fragment == nil else {
-            throw ChatError.invalidAddress
-        }
-
-        self.server = url
+        server = try Self.server(at: address)
         self.token = token.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !self.token.isEmpty, !self.token.contains(where: \.isNewline) else {
             throw ChatError.unauthorized
         }
     }
 
+    static func server(at address: String) throws -> URL {
+        let address = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: address, encodingInvalidCharacters: false),
+              url.scheme?.lowercased() == "https" || Self.isLoopback(url), url.host?.isEmpty == false,
+              url.user == nil, url.password == nil, url.query == nil, url.fragment == nil else {
+            throw ChatError.invalidAddress
+        }
+        return url
+    }
+
     var isLocal: Bool { Self.isLoopback(server) }
 
+    var usesTailscale: Bool { Self.usesTailscale(server) }
+
+    static func usesTailscale(_ server: URL) -> Bool { server.host?.hasSuffix(".ts.net") == true }
+
     var unreachableAdvice: String? {
-        guard server.host?.hasSuffix(".ts.net") == true else { return nil }
+        guard usesTailscale else { return nil }
         return "Open Tailscale on this device and check that it’s connected. Your Mac also needs to be awake and connected to Tailscale."
     }
 
@@ -64,6 +71,12 @@ struct Connection: Codable, Hashable, Sendable {
     func save() throws {
         try KeychainItem.device.write(JSONEncoder().encode(self))
         UserDefaults.standard.set(true, forKey: "connectionPinned")
+    }
+
+    func forget() {
+        try? KeychainItem.device.delete()
+        if (try? Self.read(.lastUsed))?.connection == self { try? KeychainItem.lastUsed.delete() }
+        UserDefaults.standard.removeObject(forKey: "connectionPinned")
     }
 
     func remember() async {

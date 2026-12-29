@@ -5,6 +5,7 @@ struct RichReplyView: View {
     let draft: MessageDraft
     let message: Snapshot.Message
     let latest: Bool
+    let shared: Bool
     let api: ChatAPI?
 
     var body: some View {
@@ -14,7 +15,7 @@ struct RichReplyView: View {
             }
 
             if latest, !reply.options.isEmpty {
-                ReplyOptions(options: reply.options, draft: draft, api: api)
+                ReplyOptions(options: reply.options, replyTo: shared ? message.id : nil, draft: draft, api: api)
                     .padding(.trailing, bubbleGutter)
             }
         }
@@ -23,6 +24,7 @@ struct RichReplyView: View {
 
 private struct ReplyOptions: View {
     let options: [String]
+    let replyTo: String?
     let draft: MessageDraft
     let api: ChatAPI?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -44,7 +46,7 @@ private struct ReplyOptions: View {
         Button {
             guard let api else { return }
             withAnimation(reduceMotion ? nil : .messageMovement) {
-                try? draft.send(option: option, to: api)
+                try? draft.send(option: option, replyTo: replyTo, to: api)
             }
         } label: {
             HStack(spacing: 10) {

@@ -7,6 +7,7 @@ struct ConnectionView: View {
     @State private var token = ""
     @State private var checking = false
     @State private var error: String?
+    @State private var joining: ServerCode?
 
     var body: some View {
         SettingsForm {
@@ -63,6 +64,7 @@ struct ConnectionView: View {
         .disabled(checking)
         .navigationTitle(server == nil ? "Connect to Homeward" : "Change Server or Token")
         .toolbarTitleDisplayMode(.inline)
+        .sheet(item: $joining) { JoinView(code: $0, joined: connected).homewardSheet() }
         .onAppear {
             if address.isEmpty { address = server?.absoluteString ?? "" }
         }
@@ -74,6 +76,10 @@ struct ConnectionView: View {
     private var serverAddress: Binding<String> {
         Binding { address } set: { value in
             guard value != address else { return }
+            if let code = ServerCode(value) {
+                joining = code
+                return
+            }
             token = ""
             error = nil
             address = value
@@ -94,6 +100,10 @@ struct ConnectionView: View {
             let token: String
         }
 
+        if let code = ServerCode(value) {
+            joining = code
+            return
+        }
         guard let code = try? JSONDecoder().decode(Code.self, from: Data(value.utf8)),
               let connection = try? Connection(address: code.server, token: code.token) else {
             error = "This isn’t a Homeward connection code."

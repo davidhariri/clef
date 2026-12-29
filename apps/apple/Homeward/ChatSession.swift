@@ -32,6 +32,7 @@ final class ChatSession {
     private(set) var messages: [Snapshot.Message] = []
     private(set) var api: ChatAPI?
     private(set) var responding = false
+    private(set) var group: GroupMembers?
     private(set) var openingReply: String?
     private(set) var historyCount = 0
     private var backgroundWork: BackgroundWork?
@@ -59,6 +60,9 @@ final class ChatSession {
     var agent: Conversation? { server.agent(agentID) }
     var agentName: String { agent?.name ?? "Homeward" }
     var tint: AgentColor { agent?.tint ?? .teal }
+    var isShared: Bool { agent?.isShared == true }
+    var others: [Person] { isShared ? group?.others ?? [] : [] }
+    var subtitle: String? { status ?? (others.isEmpty ? nil : group?.members) }
     var status: String? { server.unreachable ? "Can’t reach server" : activeWork?.label }
     var activeWork: BackgroundWork? { api == nil ? nil : backgroundWork }
 
@@ -69,6 +73,14 @@ final class ChatSession {
 
     var openQuestion: String? {
         draft.pending.isEmpty ? messages.last { $0.isIncoming }?.id : nil
+    }
+
+    var mentionChoices: [MentionChoice] {
+        guard isShared else {
+            return server.agents.filter { $0.id != agentID && !$0.isShared }.map { MentionChoice($0) }
+        }
+        guard let agent else { return [] }
+        return [MentionChoice(agent, answersHere: true)] + others.map(MentionChoice.init)
     }
 
     func select(_ id: String, created: Bool = false) {
@@ -193,6 +205,7 @@ final class ChatSession {
         historyCount = max(0, messages.count - 3)
         openingReply = nil
         responding = false
+        group = nil
         backgroundWork = nil
         agentID = id
     }
@@ -234,6 +247,7 @@ final class ChatSession {
 
             if let opening { openingReply = opening }
             messages = snapshot.messages
+            group = snapshot.group
             draft.reconcile(snapshot.messages)
             responding = snapshot.status == "responding"
         } completion: { [self] in

@@ -16,6 +16,7 @@ enum ServerProcess {
             "HOMEWARD_HOME": LocalServerSettings.directory.path,
             "HOMEWARD_TOKEN": keys.token,
             "HOMEWARD_PROVIDER_KEY": keys.provider,
+            "HOMEWARD_SEPARATE_AGENTS": "1",
             "HOMEWARD_USER_HOME": NSHomeDirectory(),
             "HOME": NSHomeDirectory(),
             "USER": NSUserName(),

@@ -5,10 +5,10 @@ import {
   type EntryId,
   ToolResultEntry,
   type Tx,
-  UserEntry,
 } from "@earendil-works/pi-durable";
 import { HttpError } from "../http/index.ts";
 import { fileList } from "./attachments.ts";
+import { isFromPerson, senderOf } from "./group.ts";
 import { agentReaction } from "./reactions.ts";
 import { sentMessage, sentText } from "./send-message.ts";
 import { isHiddenInput, isReactionNote, messageText, privateNote, type Reply } from "./snapshot.ts";
@@ -46,10 +46,11 @@ export async function messageTarget(
       text: sentText(sent),
     };
 
-  if (message?.role === "user" && UserEntry.is(entry) && !isHiddenInput(message)) {
+  if (message?.role === "user" && isFromPerson(entry) && !isHiddenInput(message)) {
     return {
       id,
       role: message.role,
+      from: senderOf(entry)?.name,
       text:
         messageText(message) ||
         fileList(message)
@@ -109,7 +110,7 @@ async function answersUser(
     );
     const user = turn?.model?.[0];
     if (turn && user?.role === "user")
-      return UserEntry.is(turn) && (!isHiddenInput(user) || isReactionNote(user));
+      return isFromPerson(turn) && (!isHiddenInput(user) || isReactionNote(user));
     cursor = page.next;
   } while (cursor);
 

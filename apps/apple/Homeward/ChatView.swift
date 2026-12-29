@@ -56,7 +56,7 @@ struct ChatView: View {
             if let agent = chat.agent { AgentAvatar(agent: agent, size: 32) }
             VStack(alignment: .leading, spacing: 0) {
                 Text(verbatim: chat.agentName).font(.headline).lineLimit(1)
-                if let label = chat.status {
+                if let label = chat.subtitle {
                     Text(label).font(.caption).foregroundStyle(Color.quiet).lineLimit(1)
                 }
             }
@@ -85,7 +85,7 @@ struct ChatView: View {
                     Text(verbatim: chat.agentName)
                         .font(.headline)
                         .lineLimit(1)
-                    if let label = chat.status {
+                    if let label = chat.subtitle {
                         Text(label)
                             .font(.caption)
                             .foregroundStyle(Color.quiet)
@@ -101,7 +101,7 @@ struct ChatView: View {
         .buttonStyle(.plain)
         .disabled(chat.agent == nil || chat.server.unreachable)
         .accessibilityLabel("\(chat.agentName), agent settings")
-        .accessibilityValue(chat.status ?? "")
+        .accessibilityValue(chat.subtitle ?? "")
         .accessibilityAddTraits(.isHeader)
         .padding(.horizontal, 30)
         .overlay(alignment: .trailing) { activity.frame(width: 22) }
@@ -213,8 +213,8 @@ private struct ChatLayout: View {
         if chat.server.paused {
             Color.clear.frame(height: chat.motion.height)
         } else {
-            MessageComposer(draft: chat.draft, api: chat.api, waiting: chat.server.unreachable, agents: chat.server.agents.filter { $0.id != chat.agentID },
-                            tint: chat.tint, motion: $chat.motion)
+            MessageComposer(draft: chat.draft, api: chat.api, waiting: chat.server.unreachable, choices: chat.mentionChoices,
+                            groupAgent: chat.others.isEmpty ? nil : chat.agentName, tint: chat.tint, motion: $chat.motion)
                 .id(ObjectIdentifier(chat.draft))
                 .frame(maxWidth: readingWidth, alignment: .leading)
                 .frame(maxWidth: .infinity)

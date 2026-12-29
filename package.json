@@ -1,6 +1,6 @@
 {
   "name": "homeward",
-  "version": "0.1.0-alpha.90",
+  "version": "0.1.0-alpha.91",
   "private": true,
   "type": "module",
   "workspaces": [
@@ -13,7 +13,7 @@
   "scripts": {
     "dev": "bun --no-env-file --watch apps/server/src/main.ts",
     "start": "bun --no-env-file apps/server/src/main.ts",
-    "pack": "bun build apps/server/src/main.ts apps/server/src/web/worker.ts --target=bun --external=canvas --splitting --minify --entry-naming=[name].[ext] --outdir",
+    "pack": "bun build apps/server/src/main.ts apps/server/src/web/worker.ts apps/server/src/coding/agent-worker.ts --target=bun --external=canvas --splitting --minify --entry-naming=[name].[ext] --outdir",
     "format": "biome check --write .",
     "lint": "biome check .",
     "eval": "bun --no-env-file tests/apps/server/evals/run.ts",

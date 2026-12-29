@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type RunningServer, startServer } from "../../../apps/server/src/index.ts";
 import { mockOllama } from "./fixtures/ollama.ts";
+import { ownAgentSettings } from "./fixtures/settings.ts";
 
 const path = "/v1/conversations";
 const token = randomUUID();
@@ -1226,6 +1227,7 @@ test("settings require authentication and reject unknown fields, malformed color
     ],
     tint: null,
     shape: "home",
+    ...ownAgentSettings,
     internet: false,
   });
 
@@ -1375,6 +1377,7 @@ test("tint changes reach other regular and Nerd Mode clients without exposing th
       thinkingLevel: "off",
       tint,
       shape: "home",
+      ...ownAgentSettings,
       internet: false,
       models: [
         local,
@@ -1478,6 +1481,7 @@ test("agent model, tint and shape survive restarts, concurrent edits, creation r
     thinkingLevel: "off",
     tint: 123,
     shape: "mug",
+    ...ownAgentSettings,
     internet: false,
     models: [
       local,
@@ -1489,6 +1493,7 @@ test("agent model, tint and shape survive restarts, concurrent edits, creation r
     thinkingLevel: "off",
     tint: null,
     shape: "home",
+    ...ownAgentSettings,
     internet: false,
     models: [
       local,
@@ -1886,6 +1891,7 @@ test("only the selected approved provider gets the next request and only OpenAI 
       thinkingLevel: "off",
       tint: null,
       shape: "home",
+      ...ownAgentSettings,
       internet: false,
       models: [
         local,
@@ -1943,6 +1949,7 @@ test("a removed local model blocks new work until an explicit selection, never f
       thinkingLevel: "off",
       tint: 10,
       shape: "home",
+      ...ownAgentSettings,
       internet: false,
       models: [
         cloud,

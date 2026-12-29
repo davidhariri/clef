@@ -111,6 +111,7 @@ export function loadConfig() {
     additionalModelIds: extraModels.trim() ? extraModels.split(",").map((id) => id.trim()) : [],
     port,
     token,
+    separateAgents: environment.HOMEWARD_SEPARATE_AGENTS === "1",
     localModels: environment.HOMEWARD_ENGINE
       ? {
           engine: environment.HOMEWARD_ENGINE,

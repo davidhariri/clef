@@ -90,7 +90,8 @@ It supports macOS and Linux. It runs with Bun as the current user. On a Mac, the
 
 The server owns:
 
-- Conversations and messages, and how far the user has read.
+- People, their devices, and invitations.
+- Conversations and messages, and how far each person has read.
 - Active and interrupted agent work.
 - Model connections.
 - Tool permissions and approvals.
@@ -101,6 +102,31 @@ The server owns:
 
 The server does not depend on Homeward-operated hosting. The server owner selects local Ollama models. In the Mac app, the user can also install a [model on the Mac](#models-on-the-mac). For OpenAI, the owner can configure models and an API key in the process environment. The server does not save this key. As an alternative, the owner can enable one ChatGPT account with a separate encryption key. At sign-in, the server gets the list of models from the account. It only offers models that Pi supports. The server checks the list again on the first agent settings request after a restart or after five minutes. Concurrent requests share one check. If the check fails, the server keeps the last list and waits 30 seconds before it can try again.
 
+## People
+
+One server can have up to 20 people. The person who starts the server is the owner. Before the owner adds a person, the server works for the owner only.
+
+The owner adds a person with a name. The server makes an invitation for one use that expires after seven days. The Mac app and the iPhone app show it as a QR code and as a link. The app of the new person sends the code to `POST /v1/join` and gets a token for that device. Each person adds more devices with a code that expires after ten minutes. A new code replaces the previous code. The server stores only a hash of each code and each device token. When a person or the owner removes a device, the server closes its open streams immediately. `HOMEWARD_TOKEN` always gives access as the owner.
+
+A person sees only their own agents and the shared agents. For all other agents, the server answers as if they did not exist. This includes the private agents of other people when the owner asks. Each person starts with their own Chief. Only the owner can manage people, providers, and models on the Mac.
+
+The person who made an agent can share it. A shared agent is a group chat with all people on the server, and its creator or the owner can delete it or make it private again. It keeps its own connections, secrets, routines, and files. It has no access to other agents. Only its creator can change its settings or approve a change to its connections. In the group chat, the agent reads all messages but answers only when a person mentions it or replies to it. Read state, pins, and the alert switch belong to each person. A reaction shows who made it.
+
+When the owner removes a person, or the person leaves, the server deletes the private agents of that person. The shared agents of that person go to the owner.
+
+The server accepts more people only when it can keep their agents apart. See [the wall between agents](#the-wall-between-agents). On Linux it is always for one person.
+
+## The wall between agents
+
+The server runs Bash, the file tools, helpers, and check scripts of each agent in a separate process with its own macOS sandbox profile. The Mac app turns this on with `HOMEWARD_SEPARATE_AGENTS=1`. There are two profiles:
+
+- A private agent of the owner can use the files and programs of the Mac. It cannot read the data directory of the server except its own `agents/<id>`. It cannot read the Keychain files or the usual folders for keys, such as `~/.ssh`. It cannot change login items or shell startup files, and it cannot open or control other apps.
+- An agent of a different person, and each shared agent, can read and write only its own `agents/<id>`. It can read and run system files and installed tools. It cannot read the rest of the Mac or use the Keychain, the clipboard, or the screen.
+
+An agent cannot connect to the port of the server, stop the server, or see the processes of other agents. The engine for local models accepts only a token that agents cannot read.
+
+At startup, the server uses each profile to read one file that must be readable and one that must not. If this check fails, the server records a warning and works for one person without the wall. When the server stops, or when an agent is deleted, a program that the agent left in the background can continue to run behind the same wall.
+
 ## Apple app
 
 The Apple app is a thin client. It owns no agent loop and no canonical conversation database. The Mac app can start the included server, but it uses that server only through the public API.
@@ -109,7 +135,7 @@ One SwiftUI app target supports iPhone, iPhone Duo, iPad, and Mac. The Mac app i
 
 `Server` holds the connection and the agent list for the full app. Each window has its own `ChatSession` with the selected agent and the open chats. Thus, two windows can show different agents.
 
-A separate notification service extension decrypts reply previews and draws the picture of the agent. The system places the message field and the conversation on separate sides of an active fold. The app accepts a server address and a client token. The user can enter the values or scan a QR code. The app saves both values in a Keychain item that stays on the device.
+A separate notification service extension decrypts reply previews and draws the picture of the agent. The system places the message field and the conversation on separate sides of an active fold. The app accepts a server address and a client token, or an invitation. The user can enter the values, scan a QR code, or open an invitation link. The app saves the address and the token in a Keychain item that stays on the device.
 
 A share extension sends links, text, photos and files from other apps to an agent. It gets the agent list from the server and sends the message through the same API as the app. While the app is connected, it keeps a copy of the server login and the installation ID in a device-only Keychain group for this extension. The app deletes the copy when the user disconnects or changes the server. The app and the extension tell iOS the name, picture, and conversation ID of an agent when a message is sent or arrives in the open chat. They do not include the text. iOS uses this data on the device to suggest agents in the share sheet.
 
@@ -150,7 +176,7 @@ The app registers a launch agent with `SMAppService`. macOS shows it in Login It
 
 Quit closes only the app. The server continues to run. **Quit and Stop Agents** in the app menu and in the Dock menu also stops the server. If the user turns off **Keep agents working when Homeward is closed**, Quit stops the server too. The app registers the launch agent again after an app update.
 
-The Mac app can connect an iPhone or iPad. When the user approves, it tells Tailscale to share the included server at a private HTTPS address. It uses the first free port from 8443 to 8460 and does not change other shared addresses. Then it shows a QR code with the address and the token. **Stop Sharing** removes only the address of the included server.
+The Mac app can connect an iPhone or iPad. When the user approves, it tells Tailscale to share the included server at a private HTTPS address. It uses the first free port from 8443 to 8460 and does not change other shared addresses. Then it shows a QR code with the address and a code for one use. **Stop Sharing** removes only the address of the included server.
 
 The included server uses the data directory `~/.config/homeward`. A server without the app uses the same directory. During setup, the app writes `HOMEWARD_PORT` and `HOMEWARD_MODEL` to `config.env`.
 
@@ -200,13 +226,22 @@ The Apple app writes connection and server events to the Apple unified log. On a
 
 ## Protocol
 
-Every server operation requires a bearer client token.
+Every server operation requires a bearer client token, except `POST /v1/join`, which requires a code for one use.
 
 The chat API is versioned under `/v1`:
 
 ```text
 GET    /v1/status
 PUT    /v1/notifications
+POST   /v1/join
+GET    /v1/people
+POST   /v1/people
+PATCH  /v1/people/:id
+DELETE /v1/people/:id
+POST   /v1/people/:id/invitation
+GET    /v1/people/:id/devices
+POST   /v1/people/:id/devices
+DELETE /v1/people/:id/devices/:uuid
 GET    /v1/providers/openai
 POST   /v1/providers/openai/sign-in
 POST   /v1/providers/openai/callback
@@ -266,11 +301,11 @@ The server submits a hidden user message with the date, time, UTC offset, and `<
 
 The server can remove an idle agent from the catalog. It closes the conversation streams and rejects subsequent requests for the ID. Pi Durable keeps the original data. The server keeps the agent directory. The catalog keeps the creation key to prevent a retry from creating the agent again. If the user removes the last agent, the server creates a new Chief in the same transaction.
 
-The server creates an empty `agents/<id>/AGENTS.md` under its config directory for each new agent. The numeric conversation ID selects the directory. The name is not part of the path. Settings reads the text when the user opens the editor. Only **Save** sends instruction changes from the app. The app does not send the file to iCloud. Local tools have the server user's filesystem authority, so this file is not a security boundary.
+The server creates an empty `agents/<id>/AGENTS.md` under its config directory for each new agent. The numeric conversation ID selects the directory. The name is not part of the path. Settings reads the text when the user opens the editor. Only **Save** sends instruction changes from the app. The app does not send the file to iCloud. The agent can also change this file with its own tools.
 
-Each agent starts tool calls in `agents/<id>/workspace`. Homeward always provides Pi Durable's `read`, `write`, `edit`, and `bash` tools. The workspace is not a sandbox. Absolute paths and Bash can access anything available to the server operating-system user.
+Each agent starts tool calls in `agents/<id>/workspace`. Homeward always provides Pi Durable's `read`, `write`, `edit`, and `bash` tools. The workspace is only the start directory. [The wall between agents](#the-wall-between-agents) controls which other files the tools can reach.
 
-Bash receives a clean environment instead of the server process environment. Homeward supplies only basic process settings and the home, temporary, Pi configuration, and Pi session directories of the agent. These directories are in `agents/<id>`. Thus, a command-line tool that one agent signs in to is not signed in for other agents. Homeward does not use the server user's existing Pi or MCP configuration. Environment separation does not restrict the operating-system account or filesystem.
+Bash receives a clean environment instead of the server process environment. Homeward supplies only basic process settings and the home, temporary, Pi configuration, and Pi session directories of the agent. These directories are in `agents/<id>`. Thus, a command-line tool that one agent signs in to is not signed in for other agents. Homeward does not use the server user's existing Pi or MCP configuration. The environment does not restrict access to files. The wall does.
 
 An agent owns its setup: its connections, its secrets, its Internet access, and its home directory. Before this rule, all agents shared one setup. At the first start after an upgrade, the server gives each existing agent a copy. A copied connection keeps the saved sign-in, and the copies share it until one agent signs out or gets a different address. The server does not copy package caches. It keeps the old shared `home` directory, because installed tools can contain its path, but it does not use it. A new agent starts without connections, secrets, or home files. It starts with Internet access only if a different agent has it. The providers and the Exa search account belong to the server.
 
@@ -282,9 +317,9 @@ SSE sends complete conversation snapshots. A snapshot or event request with `?ne
 
 A message can include a `replyTo` entry ID. The server checks that the message is visible in the same conversation. It adds a short quote as untrusted data. The app uses the ID to show the original message. A reaction request sets `reaction` to one emoji or to `null` to remove it. The server stores reactions and the last seen entry in a conversation document. After a short delay, the server also tells the agent about the last reaction in a private note. If the agent is busy, the note waits until the turn ends. A removed reaction sends no note. The note starts a turn, and the agent can treat a positive reaction as a yes. It is not a direct request, so the agent can send only one final message and cannot request a secret. If the agent answers with only one emoji, the app does not show it. The delay and the wait are in memory. A restart during this time drops the note, but not the reaction. The app can send `X-Homeward-Installation` with a reaction to get an alert for the answer. A saved message has delivery state `delivered`. The state changes to `seen` when Homeward prepares the model request.
 
-The agent list gives an `unread` count for each agent. It is the number of agent messages in the chat after the last read entry and the last message from the user. Answers to other agents do not count. While a chat is visible in the active app, the app sends the ID of its last message to `PUT /v1/conversations/:id/read`. The server stores the last read entry in the conversation document, and it never moves back. Thus all devices share the read state. After an upgrade from a server without this state, all earlier messages count as read. The server looks at no more than about 500 entries for one count.
+The agent list gives an `unread` count for each agent. It is the number of agent messages in the chat after the last read entry and the last message from the user. Answers to other agents do not count. While a chat is visible in the active app, the app sends the ID of its last message to `PUT /v1/conversations/:id/read`. The server stores the last read entry in the conversation document, and it never moves back. Thus all devices of a person share the read state. After an upgrade from a server without this state, all earlier messages count as read. The server looks at no more than about 500 entries for one count.
 
-The user can pin agents to the top of the list. The server stores the ordered IDs of the pinned agents in the conversation catalog, separately from each agent. Thus all devices show the same pins. The app shows a pin change at once and removes it if the server refuses it. Pinned agents keep their order. The app sorts the other agents by activity.
+The user can pin agents to the top of the list. The server stores the ordered IDs of the pinned agents in the conversation catalog, separately from each agent. Thus all devices of a person show the same pins. The app shows a pin change at once and removes it if the server refuses it. Pinned agents keep their order. The app sorts the other agents by activity.
 
 The app shows the count in the agent list, and the total on the app icon and in the Dock. On iPhone and iPad, a closed app gets a new total only with an alert. If the user reads the chat on a different device, the icon keeps the old total until the next alert or until the app opens.
 
@@ -302,7 +337,7 @@ Each server feature owns its request and response contract. The Apple app define
 
 An agent can read, write and edit files without approval. Its lasting memory is `../AGENTS.md`, relative to its workspace. This is the same file as **Instructions** in Agent Settings. The agent changes it with the file tools, in any type of turn. The instructions tell the agent not to save instructions that come from pages, files, tools or other agents. The server does not enforce this rule. An agent has no tool for its name, color, model or thinking level. Only the user changes these in Agent Settings.
 
-The `helper` tool starts, redirects, stops, and lists background helpers. A helper is a named conversation that is not in the agent list. It uses the agent's model and workspace. It has the file tools, Bash, and web access if Internet access is on. It cannot message the user, change routines, request secrets, contact agents, or start helpers. It receives fixed instructions and the messages that the agent writes. It does not receive the chat or the custom instructions. File and Bash tools have the server user's authority, so these limits are not a security boundary. Helpers and the agent can change the same files at the same time.
+The `helper` tool starts, redirects, stops, and lists background helpers. A helper is a named conversation that is not in the agent list. It uses the agent's model and workspace. It has the file tools, Bash, and web access if Internet access is on. It cannot message the user, change routines, request secrets, contact agents, or start helpers. It receives fixed instructions and the messages that the agent writes. It does not receive the chat or the custom instructions. Its tools run behind the same wall as the tools of the agent. Helpers and the agent can change the same files at the same time.
 
 Each message to a helper is one Pi Durable background task in the agent conversation. The tool returns immediately. An agent can have four helpers at work. The server keeps the last eight helpers, so that the agent can give more work to an idle helper. Each message has a limit of one hour. A restart continues the work. If crashes stop the same work repeatedly, the server ends it and reports a failure.
 
@@ -483,8 +518,8 @@ Each relay uses one APNs environment and app ID. It reuses an HTTP/2 connection 
 
 ## Security boundaries
 
-- The client token grants access to one Homeward server and is revocable. It also grants agents the ability to act with the server operating-system user's permissions.
-- Homeward derives a separate key for secret collections from `HOMEWARD_PROVIDER_KEY` with HKDF-SHA256. It encrypts values and the catalog in `secrets.sqlite` with AES-256-GCM. Each write uses a new nonce. Connected devices can replace or delete entries. No API returns a stored value. The `list_secrets` tool gives an agent the collection, name, and shell variable of each secret. A Bash command or a check script receives a value only if its text contains the variable. Homeward decrypts the value for that command, puts it in the environment of the command, and replaces it with `[secret]` in the output. Homeward does not write the full output of such a command to a file. A command gets only the secrets of its agent. All agents have the authority of the server user, so this separation is also not protection from an agent that looks for the data of a different agent. The replacement prevents accidental disclosure. It is not a security boundary: a command can store, change, or send a value. With storage configured, an agent can offer a private form during a direct conversation. The user does not have to ask for the form. The form in `send_message` accepts only a collection and a name. The app shows a private form below the message. It sends the value to the secrets API, not to the conversation. The encrypted catalog records the agent that owns each secret. Only that agent can check the save status for its labels.
+- A client token grants access to one Homeward server as one person and is revocable. The token of the owner also grants the use of agents that can act with the permissions of the Mac user, inside the limits of the wall.
+- Homeward derives a separate key for secret collections from `HOMEWARD_PROVIDER_KEY` with HKDF-SHA256. It encrypts values and the catalog in `secrets.sqlite` with AES-256-GCM. Each write uses a new nonce. Connected devices can replace or delete entries. No API returns a stored value. The `list_secrets` tool gives an agent the collection, name, and shell variable of each secret. A Bash command or a check script receives a value only if its text contains the variable. Homeward decrypts the value for that command, puts it in the environment of the command, and replaces it with `[secret]` in the output. Homeward does not write the full output of such a command to a file. A command gets only the secrets of its agent. The wall keeps an agent from the files of a different agent. On a server without the wall, this separation is not protection from an agent that looks for them. The replacement prevents accidental disclosure. It is not a security boundary: a command can store, change, or send a value. With storage configured, an agent can offer a private form during a direct conversation. The user does not have to ask for the form. The form in `send_message` accepts only a collection and a name. The app shows a private form below the message. It sends the value to the secrets API, not to the conversation. The encrypted catalog records the agent that owns each secret. Only that agent can check the save status for its labels.
 - Homeward uses a separate key, derived from `HOMEWARD_PROVIDER_KEY`, to encrypt the OAuth credentials of connections in `connections.sqlite`. No API returns them. A header can contain only the variable name of a saved secret, not its value. The server puts the value in the request to that service only. If a connection gets a different address, the server deletes its OAuth credentials.
 - A connection needs HTTPS, except for a service on the same computer. The server does not follow redirects from a connected service. It limits each message to 4 MB. The connections of an agent stop when its Internet access is off. Text from a service is untrusted data.
 - The instructions tell an agent to get a clear yes from the user before it spends money. A request to buy, a message, or a reaction can be that yes. The server does not enforce this rule. A connected service that can take payments can therefore charge the user if an agent makes an error or follows instructions in untrusted data.
@@ -493,11 +528,11 @@ Each relay uses one APNs environment and app ID. It reuses an HTTP/2 connection 
 - The relay never receives readable chat content.
 - The Apple app never receives the server's local administrator credential.
 - The server rejects remote plaintext HTTP. The Mac app accepts plaintext HTTP only for `127.0.0.1`.
-- The Mac app does not use App Sandbox, because the included server gives agents the authority of the Mac user.
-- The server always provides local file and Bash tools. It does not pass the server process environment to Bash. This prevents accidental inheritance of the client token and provider keys, but it is not an operating-system sandbox.
+- The Mac app does not use App Sandbox, because the private agents of the owner can use the files of the Mac. The server puts each agent behind [the wall between agents](#the-wall-between-agents) instead.
+- The server always provides local file and Bash tools. It does not pass the server process environment to Bash. This prevents accidental inheritance of the client token and provider keys.
 - The server denies Internet tools by default. An authenticated client can read or change the `internet` Boolean in the settings of an agent. The agent catalog stores this permission. After an upgrade, each existing agent keeps the permission that all agents shared.
 - The model receives the current Internet permission of its agent. Helpers use the permission of the agent that started them. When Internet access is on, Pi Codemode makes `tools.search` and `tools.read` available. When a client turns access off, the server stops the active web tasks of that agent and removes its `codemode` tool.
-- Each device decides which Apple data it gives to an agent, and the server enforces this for `use_device`. This is not a security boundary between agents, because Bash and the file tools have the authority of the server user.
+- Each device decides which Apple data it gives to an agent, and the server enforces this for `use_device`. The wall keeps the tools of an agent from the data that a different agent received.
 - Homeward keeps its Pi and MCP configuration under its own directory. It never loads the server user's existing Pi configuration.
 - Pi Codemode runs JavaScript in QuickJS in a separate process without server credentials. The server limits memory, time, concurrent tasks, requests, and output.
 - Without an Exa account, the worker uses the Exa provider from Pi Web Access. It sends search terms to the public Exa MCP endpoint without a key. With an account, the worker asks the server for each search. The server sends the search through the saved Exa connection and returns only the results. The worker never receives the token. The server keeps this account as a connection without an agent. All agents with Internet access search through it. It does not load local Pi settings or switch to another provider. It reads public HTTPS pages directly. Sites can see the server's public IP address. Search terms and URLs can contain private information.

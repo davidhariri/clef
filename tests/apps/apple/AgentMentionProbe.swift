@@ -2,8 +2,8 @@ import Foundation
 
 @main @MainActor
 struct AgentMentionProbe {
-    static func agent(_ id: String, _ name: String) -> Conversation {
-        Conversation(id: id, title: name, status: "idle", lastMessage: nil, activity: nil)
+    static func agent(_ id: String, _ name: String) -> MentionChoice {
+        MentionChoice(Conversation(id: id, title: name, status: "idle", lastMessage: nil, activity: nil))
     }
 
     static func replace(_ draft: MessageDraft, _ range: NSRange, with replacement: String) {

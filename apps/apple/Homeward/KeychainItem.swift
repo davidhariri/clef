@@ -40,6 +40,11 @@ enum KeychainItem: String {
         return (data, self == .device && item[kSecAttrGeneric as String] == nil)
     }
 
+    func delete() throws {
+        let status = SecItemDelete(key as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw ChatError.keychain }
+    }
+
     func write(_ data: Data) throws {
         var values: [String: Any] = [
             kSecValueData as String: data,

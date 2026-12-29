@@ -1,15 +1,9 @@
-import {
-  AgentDoc,
-  type ConversationId,
-  defineExtension,
-  type Registry,
-  section,
-  type Tx,
-} from "@earendil-works/pi-durable";
+import { defineExtension, type Registry, section } from "@earendil-works/pi-durable";
 import type { ConnectionManager } from "../connections/index.ts";
 import type { AgentOf } from "../conversations/index.ts";
 import { HttpError } from "../http/index.ts";
-import { codeMode, codeModeName, runWebTask } from "./codemode.ts";
+import type { Wall } from "../wall/index.ts";
+import { codeMode, webTasks } from "./codemode.ts";
 import type { PicturedLink, WebPicture } from "./download.ts";
 import { openIcons } from "./icons.ts";
 
@@ -28,24 +22,13 @@ function instructions(enabled: boolean) {
 }
 
 export { searchAccount } from "./account.ts";
-export { cardsReminder } from "./codemode.ts";
+export { cardsReminder, codeModeName } from "./codemode.ts";
 export type { PicturedLink, WebPicture } from "./download.ts";
 export { allAgentsHadInternet } from "./former-permission.ts";
 
 export const webExtension = defineExtension({
   name: "web",
 });
-
-export async function offerWeb(tx: Tx, conversation: ConversationId, internet: boolean) {
-  const agent = await tx.doc(AgentDoc, conversation);
-  if (internet) delete agent.modelTools;
-  else
-    agent.modelTools = {
-      remove: [
-        codeModeName,
-      ],
-    };
-}
 
 function denied() {
   return new HttpError(
@@ -60,10 +43,12 @@ export function openWeb(
   allowed: (agent: string) => boolean,
   agentOf: AgentOf,
   connections: () => ConnectionManager,
+  isolate: Wall["isolate"],
 ) {
+  const runWebTask = webTasks(isolate);
   const closing = new AbortController();
   const active = new Map<string, AbortController>();
-  const icons = openIcons();
+  const icons = openIcons(runWebTask);
 
   function permission(agent: string | undefined) {
     if (agent === undefined) return closing.signal;
@@ -94,6 +79,7 @@ export function openWeb(
         codeMode(
           async (api, context) => permission(await agentOf(api, api.conversationId, context)),
           connections,
+          runWebTask,
         ),
       ],
     }),

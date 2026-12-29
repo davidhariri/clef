@@ -10,10 +10,10 @@ struct Transcript: View {
     var body: some View {
         let rows = chat.messages + chat.draft.pending.map(\.message)
         let receipt = chat.draft.pending.last { $0.delivery == .accepted || $0.delivery == .queued }?.message
-            ?? chat.messages.last { $0.role == "user" }
+            ?? chat.messages.last { $0.isMine }
 
         return ScrollViewReader { proxy in
-            history(rows, receipt: receipt)
+            history(rows, receipt: chat.isShared ? nil : receipt)
                 .task(id: chat.highlighted) {
                     guard let highlighted = chat.highlighted else { return }
                     withAnimation(reduceMotion ? nil : .smooth(duration: 0.3)) {
@@ -32,16 +32,17 @@ struct Transcript: View {
         #else
         let split = presented.firstIndex { $0.end > chat.historyCount } ?? presented.count
         #endif
+        let runs = AuthorRuns(chat.isShared ? rows : [])
         let typing = chat.responding && rows.last(where: \.isIncoming)?.isFinalReply != true
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 10) {
-                transcriptRows(presented.prefix(split), receipt: receipt)
+                transcriptRows(presented.prefix(split), receipt: receipt, runs: runs)
                 #if os(macOS)
-                if typing { typingRow }
+                if typing { typingRow(named: runs.last != .agent) }
                 #else
                 VStack(alignment: .leading, spacing: 10) {
-                    transcriptRows(presented.dropFirst(split), receipt: receipt)
-                    if typing { typingRow }
+                    transcriptRows(presented.dropFirst(split), receipt: receipt, runs: runs)
+                    if typing { typingRow(named: runs.last != .agent) }
                 }
                 #endif
             }
@@ -81,17 +82,23 @@ struct Transcript: View {
         .scrollDismissesKeyboard(.interactively)
     }
 
-    private var typingRow: some View {
-        Color.clear.frame(height: minimumReplyHeight)
-            .overlay(alignment: .leading) {
-                if chat.api != nil { TypingIndicator(agentName: chat.agentName) }
-            }
-            .transition(.identity)
+    private func typingRow(named: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if chat.isShared, named, chat.api != nil { AuthorName(name: chat.agentName) }
+            Color.clear.frame(height: minimumReplyHeight)
+                .overlay(alignment: .leading) {
+                    if chat.api != nil { TypingIndicator(agentName: chat.agentName) }
+                }
+        }
+        .modifier(AuthorColumn(shown: chat.isShared) {
+            if let agent = chat.agent, chat.api != nil { AgentAvatar(agent: agent, size: authorSize) }
+        })
+        .transition(.identity)
     }
 
-    private func transcriptRows(_ rows: ArraySlice<TranscriptRow>, receipt: Snapshot.Message?) -> some View {
+    private func transcriptRows(_ rows: ArraySlice<TranscriptRow>, receipt: Snapshot.Message?, runs: AuthorRuns) -> some View {
         ForEach(rows) { row in
-            VStack(alignment: .leading, spacing: 0) { content(row, receipt: receipt) }
+            VStack(alignment: .leading, spacing: 0) { content(row, receipt: receipt, runs: runs) }
                 #if os(macOS)
                 .geometryGroup()
                 #endif
@@ -105,11 +112,23 @@ struct Transcript: View {
     }
 
     @ViewBuilder
-    private func content(_ row: TranscriptRow, receipt: Snapshot.Message?) -> some View {
+    private func content(_ row: TranscriptRow, receipt: Snapshot.Message?, runs: AuthorRuns) -> some View {
         switch row {
         case .message(let message, _):
             if message.isChat {
-                chatRow(message, showReceipt: message.displayID == receipt?.displayID)
+                if chat.isShared, !message.isMine {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if runs.first.contains(message.displayID) {
+                            AuthorName(name: message.author(agent: chat.agentName))
+                        }
+                        chatRow(message, showReceipt: false)
+                    }
+                    .modifier(AuthorColumn(shown: true) {
+                        if runs.final.contains(message.displayID) { avatar(of: message) }
+                    })
+                } else {
+                    chatRow(message, showReceipt: message.displayID == receipt?.displayID)
+                }
             } else if message.isRoutine {
                 RoutineLabel(name: message.text) {
                     openAgentSettings(AgentSettingsPage.path(to: message.routineId))
@@ -137,12 +156,22 @@ struct Transcript: View {
         }
     }
 
+    @ViewBuilder
+    private func avatar(of message: Snapshot.Message) -> some View {
+        if let person = message.from {
+            PersonAvatar(name: person.name, size: authorSize)
+        } else if let agent = chat.agent {
+            AgentAvatar(agent: agent, size: authorSize)
+        }
+    }
+
     private func currentName(_ reference: AgentReference) -> AgentReference {
         AgentReference(id: reference.id, name: chat.server.agent(reference.id)?.name ?? reference.name)
     }
 
     private func chatRow(_ message: Snapshot.Message, showReceipt: Bool) -> some View {
-        let outgoing = message.role == "user"
+        let outgoing = message.isMine
+        let manages = chat.agent?.isManaged != false
 
         return VStack(alignment: outgoing ? .trailing : .leading, spacing: 4) {
             if let id = message.replyTo, let original = chat.messages.first(where: { $0.id == id && $0.isChat }) {
@@ -155,20 +184,21 @@ struct Transcript: View {
                           api: chat.api, highlighted: message.displayID == chat.highlighted, origin: chat.motion.departures[message.displayID]) { [chat] in chat.links = $0 }
 
             if let rich = message.rich, message.role == "assistant", message.state == "complete" {
-                RichReplyView(reply: rich, draft: chat.draft, message: message, latest: message.id == chat.openQuestion, api: chat.api)
+                RichReplyView(reply: rich, draft: chat.draft, message: message, latest: message.id == chat.openQuestion,
+                              shared: chat.isShared, api: chat.api)
             }
 
-            if let id = message.routineId, !outgoing, message.state == "complete" {
+            if let id = message.routineId, !outgoing, manages, message.state == "complete" {
                 RoutineReview(api: chat.api, id: id)
                     .padding(.trailing, bubbleGutter)
             }
 
-            if let request = message.secretRequest, !outgoing, message.state == "complete" {
+            if let request = message.secretRequest, !outgoing, manages, message.state == "complete" {
                 AddRequestedSecret(api: chat.api, request: request)
                     .padding(.trailing, bubbleGutter)
             }
 
-            if let offer = message.connection, !outgoing, message.state == "complete" {
+            if let offer = message.connection, !outgoing, manages, message.state == "complete" {
                 ConnectionCard(offer: offer, entry: message.id, agent: chat.agentID, api: chat.api, server: chat.server)
                     .padding(.trailing, bubbleGutter)
             }

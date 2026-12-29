@@ -1,12 +1,12 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { HttpError, readJson, sendIcon, sendJson } from "../http/index.ts";
+import { type Right, requireOwner, type Viewer } from "../people/index.ts";
 import { searchAccount } from "../web/index.ts";
 import { connectionEndpoint, connectionName, connectionSite } from "./input.ts";
 import type { ConnectionManager } from "./manager.ts";
 import type { SavedConnection } from "./store.ts";
 
 export type ConnectionRequests = ConnectionManager & {
-  agentName(id: string): string | undefined;
   resume(agent: string, connection: SavedConnection): void;
   icon(site: string, agent: string | undefined): Promise<Buffer>;
 };
@@ -32,22 +32,37 @@ function summary({ headers, client, agent, signIn, ...rest }: SavedConnection) {
   };
 }
 
-function requestingAgent(connections: ConnectionRequests, value: unknown) {
+function requestingAgent(viewer: Viewer, value: unknown, right: Right = "manage") {
   if (value === undefined) return;
-  if (typeof value !== "string" || connections.agentName(value) === undefined)
+  if (typeof value !== "string")
     throw new HttpError(404, "not_found", "Conversation was not found");
+  viewer.require(right, value);
   return value;
+}
+
+function visible(connections: ConnectionRequests, viewer: Viewer, id: string) {
+  const connection = connections.required(id);
+  if (connection.agent && !viewer.can("chat", connection.agent))
+    throw new HttpError(404, "connection_not_found", "Reload the connections and try again");
+  return connection;
+}
+
+function requireChange(connections: ConnectionRequests, viewer: Viewer, id: string) {
+  const { agent } = visible(connections, viewer, id);
+  if (agent) viewer.require("manage", agent);
+  else requireOwner(viewer.person);
 }
 
 async function handleSignIn(
   connections: ConnectionRequests,
+  viewer: Viewer,
   id: string,
   request: IncomingMessage,
 ): Promise<unknown> {
   if (request.method === "DELETE") return summary(await connections.signOut(id));
   if (request.method === "POST") {
     const { agent } = record(await readJson(request));
-    const requester = requestingAgent(connections, agent);
+    const requester = requestingAgent(viewer, agent);
     const resume = (connection: SavedConnection) => {
       if (requester && connection.status === "ready") connections.resume(requester, connection);
     };
@@ -67,7 +82,7 @@ async function handleSignIn(
   const { callback, agent } = record(await readJson(request));
   if (typeof callback !== "string")
     throw new HttpError(400, "invalid_connection", "Send the sign-in result");
-  const requester = requestingAgent(connections, agent);
+  const requester = requestingAgent(viewer, agent);
   const connection = await connections.finishSignIn(id, callback);
   if (requester && connection.status === "ready") connections.resume(requester, connection);
   return summary(connection);
@@ -104,12 +119,13 @@ async function handleConnection(
 
 async function handleList(
   connections: ConnectionRequests,
+  viewer: Viewer,
   owner: string | undefined,
   request: IncomingMessage,
 ): Promise<unknown> {
   if (request.method === "GET")
     return {
-      connections: connections.list(requestingAgent(connections, owner)).map(summary),
+      connections: connections.list(requestingAgent(viewer, owner, "chat")).map(summary),
       search: {
         ...searchAccount,
         site: connectionSite(searchAccount.url),
@@ -118,10 +134,12 @@ async function handleList(
   if (request.method !== "POST") throw methodNotAllowed();
 
   const { name, url, agent, signIn } = record(await readJson(request));
-  const requester = requestingAgent(connections, agent);
+  const requester = requestingAgent(viewer, agent);
+  const endpoint = connectionEndpoint(url);
+  if (endpoint.url === searchAccount.url) requireOwner(viewer.person);
   const connection = await connections.add(
-    requestingAgent(connections, owner) ?? requester,
-    connectionEndpoint(url),
+    requestingAgent(viewer, owner) ?? requester,
+    endpoint,
     connectionName(name),
   );
   const waits = signIn === true && connection.canSignIn && !connection.signedIn;
@@ -132,6 +150,7 @@ async function handleList(
 
 export async function handleConnectionRequest(
   connections: ConnectionRequests,
+  viewer: Viewer,
   request: IncomingMessage,
   response: ServerResponse,
 ) {
@@ -142,14 +161,15 @@ export async function handleConnectionRequest(
   const [, id, action, agent] = route;
   if (id && action === "/icon") {
     if (request.method !== "GET") throw methodNotAllowed();
-    const { url, agent } = connections.required(id);
+    const { url, agent } = visible(connections, viewer, id);
     sendIcon(response, await connections.icon(connectionSite(url), agent));
     return true;
   }
 
+  if (id) requireChange(connections, viewer, id);
   let result: unknown;
-  if (!id) result = await handleList(connections, agent, request);
-  else if (action) result = await handleSignIn(connections, id, request);
+  if (!id) result = await handleList(connections, viewer, agent, request);
+  else if (action) result = await handleSignIn(connections, viewer, id, request);
   else result = await handleConnection(connections, id, request);
   sendJson(response, 200, result);
   return true;

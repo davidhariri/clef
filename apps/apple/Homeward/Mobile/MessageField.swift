@@ -6,7 +6,7 @@ struct MessageField: UIViewRepresentable {
     let draft: MessageDraft
     let text: String
     let replyID: String?
-    let agents: [Conversation]
+    let choices: [MentionChoice]
     let submit: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var movement: Animation? { reduceMotion ? nil : .messageMovement }
@@ -78,7 +78,7 @@ struct MessageField: UIViewRepresentable {
             textColor = .ink
             textStorage.beginEditing()
             for mention in mentions where mention.range.upperBound <= textStorage.length {
-                let tint = field.agents.first { $0.id == mention.id }?.tint ?? .teal
+                let tint = field.choices.first { $0.id == mention.id }?.agent?.tint ?? .teal
                 textStorage.style(mention, size: bodyFont.pointSize, color: tint.name)
             }
             textStorage.endEditing()

@@ -115,7 +115,7 @@ struct AgentList: View {
                 Task { await save { try await server.delete(agent.id) } }
             }
         } message: { agent in
-            Text("This erases “\(agent.name)” with its chat, routines and files, on all devices. You can’t undo this.")
+            Text("This erases “\(agent.name)” with its chat, routines and files, on all devices\(agent.isShared ? " and for everyone" : ""). You can’t undo this.")
         }
         .alert("Couldn’t update agents", isPresented: Binding(
             get: { editor.error != nil },
@@ -131,6 +131,7 @@ struct AgentList: View {
     private var rows: some View {
         let pinned = server.pinnedAgents
         let recent = server.recentAgents
+        let shared = server.sharedAgents
 
         if pinned.isEmpty {
             ForEach(recent) { row($0) }
@@ -149,6 +150,14 @@ struct AgentList: View {
                 } header: {
                     heading("Recent")
                 }
+            }
+        }
+
+        if !shared.isEmpty {
+            Section {
+                ForEach(shared) { row($0) }
+            } header: {
+                heading("Shared")
             }
         }
     }
@@ -212,15 +221,15 @@ struct AgentList: View {
         .modifier(RowBackground(selected: selection == agent.id, compact: compact))
         .contextMenu {
             pinButton(agent)
-            renameButton(agent)
-            deleteButton(agent)
+            if agent.isManaged { renameButton(agent) }
+            if agent.isRemovable { deleteButton(agent) }
         }
         .swipeActions(edge: .leading) {
             pinButton(agent).tint(Color.brand)
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            deleteButton(agent).tint(.red)
-            renameButton(agent).tint(Color.brand)
+            if agent.isRemovable { deleteButton(agent).tint(.red) }
+            if agent.isManaged { renameButton(agent).tint(Color.brand) }
         }
     }
 
@@ -235,7 +244,8 @@ struct AgentList: View {
                     if agent.status == "responding" {
                         Text("Typing…")
                     } else if let preview = agent.lastMessage, !preview.isEmpty {
-                        Text(verbatim: String(AttributedString.reply(preview).characters)).lineLimit(previewLines)
+                        let text = String(AttributedString.reply(preview).characters)
+                        Text(verbatim: agent.sender.map { "\($0): \(text)" } ?? text).lineLimit(previewLines)
                     }
                 }
                 .foregroundStyle(unread > 0 ? Color.ink : Color.quiet)

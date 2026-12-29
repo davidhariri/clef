@@ -32,7 +32,7 @@ export function resumeConnected(
     );
     const state = await harness.snapshot(messageState, conversation.id, BACKGROUND_CONTEXT);
     const installation = state?.device?.installation;
-    if (submission && installation) push.watch(submission, installation);
+    if (submission) push.watch(submission, id, installation);
   }
 
   return (id, connection) => {

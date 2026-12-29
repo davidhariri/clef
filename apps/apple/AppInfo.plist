@@ -31,6 +31,17 @@
 	<string>Agents that you allow can read your activity, sleep, workouts, heart data and weight to answer your health and fitness questions.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Homeward only reads Health data and never changes it.</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>homeward</string>
+			</array>
+		</dict>
+	</array>
 	<key>NSUserActivityTypes</key>
 	<array>
 		<string>INSendMessageIntent</string>

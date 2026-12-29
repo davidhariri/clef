@@ -1,5 +1,4 @@
 #if os(macOS)
-import CoreImage.CIFilterBuiltins
 import SwiftUI
 
 struct PhonePairing: View {
@@ -9,8 +8,12 @@ struct PhonePairing: View {
         case code(URL)
     }
 
+    let server: Server
     let connection: Connection
+    var invited: Person?
     @Environment(\.dismiss) private var dismiss
+    @State private var source = CodeSource()
+    @State private var copied = false
     @State private var step = Step.checking
     @State private var starting = false
     @State private var stopping = false
@@ -18,7 +21,7 @@ struct PhonePairing: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Text("Connect an iPhone or iPad").font(.title2.bold()).padding(.top, 24)
+            Text(invited.map { "Invite \($0.name)" } ?? "Add a Device").font(.title2.bold()).padding(.top, 24)
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             if let error {
@@ -30,11 +33,14 @@ struct PhonePairing: View {
         }
         .padding(.horizontal, 40)
         .padding(.bottom, 24)
-        .frame(width: 520, height: 340)
+        .frame(width: 540, height: 380)
         .background(Color.surface)
         .task { await find() }
         .task(id: starting) {
             if starting { await share() }
+        }
+        .task(id: address) {
+            if let address { await source.follow(server, connection: connection, address: address, invited: invited) }
         }
         .task(id: stopping) {
             if stopping { await stopSharing() }
@@ -54,7 +60,7 @@ struct PhonePairing: View {
         case .signedOut:
             steps(["Open Tailscale on this Mac.", "Sign in, and check that it’s connected."])
         case .ready:
-            Text("Homeward uses Tailscale to give this Mac a private address. Only devices on your Tailscale network can reach it, and they also need your code.")
+            Text("Homeward uses Tailscale to give this Mac a private address. Only devices on your Tailscale network can reach it, and they also need a code.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Color.quiet)
         case .sharing(let approval):
@@ -66,23 +72,55 @@ struct PhonePairing: View {
                     .foregroundStyle(Color.quiet)
             }
         case .code(let address):
-            HStack(spacing: 28) {
-                PairingCode(address: address, token: connection.token)
-                VStack(alignment: .leading, spacing: 16) {
-                    steps([
-                        "On your iPhone or iPad, install Tailscale and sign in with the same account.",
-                        "Open Homeward and tap Scan QR Code."
-                    ])
-                    Text("Anyone who scans this code can use your agents. They answer while this Mac is awake.").font(.callout).foregroundStyle(Color.quiet)
+            if let code = source.code {
+                HStack(spacing: 28) {
+                    CodePicture(code: code, label: invited.map { "QR code to invite \($0.name)" } ?? "QR code to add a device")
+                        .frame(width: 192, height: 192)
+                    VStack(alignment: .leading, spacing: 16) {
+                        if let invited { invitation(invited, address) } else { ownDevice(address) }
+                    }
                 }
+            } else if let failure = source.failure {
+                Text(failure).multilineTextAlignment(.center).foregroundStyle(Color.quiet)
+            } else {
+                ProgressView()
             }
         }
+    }
+
+    @ViewBuilder
+    private func invitation(_ person: Person, _ address: URL) -> some View {
+        steps(["Open Homeward on \(person.name)’s iPhone, iPad or Mac.", "Tap **Scan QR Code**, or open the link you send."])
+        note("Works once, until \(source.lastDay). Whoever opens it joins as \(person.name), so send it only to them. Any earlier code stops working.")
+        if Connection.usesTailscale(address) { note(TailscaleNote.text(for: person)) }
+    }
+
+    @ViewBuilder
+    private func ownDevice(_ address: URL) -> some View {
+        steps(Connection.usesTailscale(address)
+              ? ["On your new device, install Tailscale and sign in with the same account.", "Open Homeward and tap **Scan QR Code**."]
+              : ["Open Homeward on your new device.", "Tap **Scan QR Code**."])
+        note("It works once, for ten minutes, and signs in as you.")
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(verbatim: text).font(.callout).foregroundStyle(Color.quiet).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var address: URL? {
+        if case .code(let address) = step { address } else { nil }
     }
 
     private var actions: some View {
         HStack {
             if case .code = step {
-                Button("Stop Sharing") { stopping = true }.disabled(stopping)
+                if invited == nil, connection.isLocal { Button("Stop Sharing") { stopping = true }.disabled(stopping) }
+                if let link = source.code?.link {
+                    Button(copied ? "Copied" : "Copy Link") {
+                        Clipboard.copy(link.absoluteString)
+                        copied = true
+                    }
+                }
                 Spacer()
                 Button("Done") { dismiss() }.prominentButton().keyboardShortcut(.defaultAction)
             } else {
@@ -117,6 +155,10 @@ struct PhonePairing: View {
     }
 
     private func find() async {
+        guard connection.isLocal else {
+            step = .code(connection.server)
+            return
+        }
         while !Task.isCancelled {
             switch await Tailscale.state() {
             case .missing: step = .missing
@@ -154,40 +196,6 @@ struct PhonePairing: View {
         } catch {
             self.error = "Tailscale couldn’t stop sharing Homeward. Try again."
         }
-    }
-}
-
-private struct PairingCode: View {
-    private struct Code: Encodable {
-        let server: String
-        let token: String
-    }
-
-    let address: URL
-    let token: String
-
-    var body: some View {
-        if let image {
-            Image(decorative: image, scale: 1)
-                .interpolation(.none)
-                .resizable()
-                .frame(width: 168, height: 168)
-                .padding(12)
-                .background(.white, in: .rect(cornerRadius: 14))
-                .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(.separator) }
-                .accessibilityElement()
-                .accessibilityLabel("QR code to connect an iPhone or iPad")
-                .privacySensitive()
-        }
-    }
-
-    private var image: CGImage? {
-        let code = Code(server: address.absoluteString, token: token)
-        guard let data = try? JSONEncoder().encode(code) else { return nil }
-
-        let filter = CIFilter.qrCodeGenerator()
-        filter.message = data
-        return filter.outputImage.flatMap { CIContext().createCGImage($0, from: $0.extent) }
     }
 }
 #endif

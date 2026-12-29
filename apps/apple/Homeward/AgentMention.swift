@@ -11,9 +11,15 @@ struct AgentMention: Encodable, Equatable, Sendable {
     let id: String
     let name: String
     let offset: Int
+    var numbered = true
+
+    private enum CodingKeys: CodingKey {
+        case id, name, offset
+    }
 
     var reference: AgentReference { AgentReference(id: id, name: name) }
-    var range: NSRange { NSRange(location: offset, length: reference.mention.utf16.count) }
+    var text: String { numbered ? reference.mention : "@\(name)" }
+    var range: NSRange { NSRange(location: offset, length: text.utf16.count) }
 
     func adjusted(for edit: NSRange, delta: Int, in text: String) -> Self? {
         let end = range.upperBound
@@ -21,11 +27,11 @@ struct AgentMention: Encodable, Equatable, Sendable {
 
         let start = edit.upperBound <= offset ? offset + delta : offset
         let moved = NSRange(location: start, length: end - offset)
-        guard let token = Range(moved, in: text), text[token].utf8.elementsEqual(reference.mention.utf8),
+        guard let token = Range(moved, in: text), text[token].utf8.elementsEqual(self.text.utf8),
               text[..<token.lowerBound].last?.blocksMention != true,
               text[token.upperBound...].first?.isMentionLetter != true else { return nil }
 
-        return Self(id: id, name: name, offset: start)
+        return Self(id: id, name: name, offset: start, numbered: numbered)
     }
 }
 
@@ -69,10 +75,10 @@ struct MentionQuery: Equatable {
         guard !mentions.contains(where: { $0.offset == range.location }) else { return nil }
     }
 
-    func completion(for agent: AgentReference, in text: String) -> (range: NSRange, replacement: String, caret: Int) {
+    func completion(for mention: AgentMention, in text: String) -> (range: NSRange, replacement: String, caret: Int) {
         let start = String.Index(utf16Offset: range.location, in: text)
         var end = String.Index(utf16Offset: range.upperBound, in: text)
-        for name in [agent.mention, "@\(agent.name) #\(agent.id)", "@\(agent.name)"] {
+        for name in [mention.text, "@\(mention.name) #\(mention.id)", "@\(mention.name)"] {
             guard let match = text[start...].range(of: name, options: [.anchored, .caseInsensitive]),
                   end <= match.upperBound, text[match.upperBound...].first?.isMentionLetter != true else { continue }
 
@@ -83,7 +89,7 @@ struct MentionQuery: Equatable {
         let following = text[end...].first
         let separated = following.map { $0.isWhitespace || ($0.isPunctuation && !$0.isMentionLetter) } ?? false
         let space = separated ? "" : " "
-        let replacement = "\(agent.mention)\(space)"
+        let replacement = "\(mention.text)\(space)"
         let caret = range.location + replacement.utf16.count + (following == " " ? 1 : 0)
 
         return (NSRange(start..<end, in: text), replacement, caret)
