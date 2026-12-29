@@ -30,7 +30,7 @@ struct SetupProbe {
         precondition(others.isEmpty)
         let replaced = try await api.secrets(change: .replace(added[0].id, value: "again"))
         precondition(replaced.count == 1)
-        let left = try await api.secrets(change: .delete(added[0].id))
+        let left = try await api.secrets(change: .delete(replaced[0].id))
         precondition(left.isEmpty)
         print("secrets ok")
 
