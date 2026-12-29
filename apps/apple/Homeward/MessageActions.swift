@@ -160,6 +160,7 @@ struct MessageActions: ViewModifier {
         .padding(2.5)
         .background(Color.surface, in: Capsule())
         .fixedSize()
+        .padding(.horizontal, max(0, (targetSize - reactionSize) / 2 - 2.5))
         .frame(minWidth: targetSize, minHeight: targetSize)
         .contentShape(Rectangle())
     }

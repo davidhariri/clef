@@ -127,23 +127,25 @@ struct AgentSettingsView: View {
         let look = saved?.look ?? server.agent(api.id)?.look ?? AgentLook()
 
         return VStack(spacing: 8) {
-            Button { pickingLook = true } label: {
-                AgentIcon(look: look, size: 84)
-                    .overlay(alignment: .bottomTrailing) {
-                        if managed {
+            if managed {
+                Button { pickingLook = true } label: {
+                    AgentIcon(look: look, size: 84)
+                        .overlay(alignment: .bottomTrailing) {
                             Image(systemName: "pencil")
                                 .font(.footnote.weight(.semibold))
                                 .foregroundStyle(Color.ink)
                                 .frame(width: 28, height: 28)
                                 .modifier(GlassCircle())
                         }
-                    }
-                    .contentShape(Rectangle())
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(saved == nil)
+                .accessibilityLabel("Change look")
+                .accessibilityValue("\(look.color.label) \(look.shape.label)")
+            } else {
+                AgentIcon(look: look, size: 84).accessibilityHidden(true)
             }
-            .buttonStyle(.plain)
-            .disabled(saved == nil || !managed)
-            .accessibilityLabel(managed ? "Change look" : "Look")
-            .accessibilityValue("\(look.color.label) \(look.shape.label)")
 
             Text(verbatim: agentName)
                 .font(.title2.weight(.semibold))

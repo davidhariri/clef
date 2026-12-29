@@ -92,7 +92,7 @@ struct Look: View {
         case "unshared": agent(demo.unshared, "Pantry")
         case "shared", "member": agent(demo.kitchen, "Kitchen")
         case "share":
-            ShareAgent(server: server, api: ChatAPI(connection: connection, id: demo.unshared), agentName: "Pantry", others: "Nora and Theo") {}
+            ShareAgent(server: server, api: ChatAPI(connection: connection, id: demo.unshared), agentName: "Pantry", others: ["Nora", "Theo"]) {}
         case "join":
             JoinView(code: ServerCode(server: connection.server, code: demo.invitation), joined: { _ in })
         case "signin":

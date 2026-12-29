@@ -11,15 +11,13 @@ struct AgentSharing: View {
     @State private var saving = false
     @State private var failure: String?
 
-    private var others: String {
-        (server.people?.others ?? []).map(\.name).formatted(.list(type: .and))
-    }
+    private var others: [String] { (server.people?.others ?? []).map(\.name) }
 
     var body: some View {
         Section {
             Toggle(isOn: shared) {
                 SettingsRow(symbol: "person.2", title: Text("Shared"),
-                            detail: Text(settings.isShared ? "\(others) can chat with it" : "Only you can see this agent"))
+                            detail: Text(settings.isShared ? "\(others.formatted(.list(type: .and))) can chat with it" : "Only you can see this agent"))
             }
             if settings.isShared {
                 AlertsToggle(on: settings.alerts != false) { save(["alerts": $0]) }
@@ -89,7 +87,7 @@ struct ShareAgent: View {
     let server: Server
     let api: ChatAPI
     let agentName: String
-    let others: String
+    let others: [String]
     let share: () async throws -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var secrets: [SecretMetadata] = []
@@ -102,7 +100,7 @@ struct ShareAgent: View {
         NavigationStack {
             SettingsForm {
                 Section {
-                    Text("\(others) and anyone you add later can chat with it.")
+                    Text("\((others + ["anyone you add later"]).formatted(.list(type: .and))) can chat with it.")
                         .multilineTextAlignment(.center)
                         .foregroundStyle(Color.quiet)
                         .frame(maxWidth: .infinity)
