@@ -23,5 +23,5 @@ jobs:
           bun .github/look/mock.ts & bun .github/look/serve.ts &
           xcodebuild -resolvePackageDependencies -project apps/apple/Homeward.xcodeproj -scheme Homeward -clonedSourcePackagesDirPath $RUNNER_TEMP/p >/dev/null 2>&1
           F=$(dirname "$(find $RUNNER_TEMP/p/artifacts -path '*macos-*' -name Sparkle.framework | head -1)")
-          xcrun --sdk macosx swiftc -parse-as-library -j 3 -swift-version 6 -target arm64-apple-macos26.0 -F "$F" -Xlinker -rpath -Xlinker "$F" $(find apps/apple/Homeward -name '*.swift' ! -name HomewardApp.swift) .github/look/SetupProbe.swift -o $RUNNER_TEMP/probe 2>&1 | grep -A6 error:
+          xcrun --sdk macosx swiftc -parse-as-library -j 3 -swift-version 6 -target arm64-apple-macos26.0 -F "$F" -Xlinker -rpath -Xlinker "$F" $(find apps/apple/Homeward -name '*.swift' ! -name HomewardApp.swift) .github/look/SetupProbe.swift -o $RUNNER_TEMP/probe 2>&1 | grep -A6 error: || true
           $RUNNER_TEMP/probe; echo "exit $?"
