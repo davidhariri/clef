@@ -1,0 +1,36 @@
+name: Setup try
+on:
+  push:
+    branches: [claude/project-thread-uizfio]
+concurrency:
+  group: setup-try
+  cancel-in-progress: true
+jobs:
+  setup:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo xcode-select --switch "$(ls -d /Applications/Xcode_27.3*.app | sort | tail -1)"
+      - run: npm install --global bun@1.5.0 && bun install --frozen-lockfile --ignore-scripts
+      - name: patch
+        run: |
+          python3 - <<'P'
+          import re
+          p='apps/apple/Homeward.xcodeproj/project.pbxproj';s=open(p).read()
+          i=lambda n:'CF%022d'%n
+          s=s.replace(', '+i(157)+')',')').replace(', '+i(156)+')',')');open(p,'w').write(s)
+          p='apps/apple/Homeward/KeychainItem.swift';s=open(p).read()
+          s=s.replace('        var query = key\n','        let file = URL(filePath: "/tmp/keychain-\\(rawValue)")\n        if true { return (try? Data(contentsOf: file)).map { ($0, false) } }\n        var query = key\n')
+          s=s.replace('        var values: [String: Any] = [\n            kSecValueData','        if true { return try data.write(to: URL(filePath: "/tmp/keychain-\\(rawValue)")) }\n        var values: [String: Any] = [\n            kSecValueData');open(p,'w').write(s)
+          p='apps/server/src/local-models/index.ts';s=open(p).read()
+          s=s.replace('import { totalmem } from "node:os";','import { readFileSync } from "node:fs";').replace('totalmem()','Number(readFileSync("/tmp/memory","utf8"))');open(p,'w').write(s)
+          P
+          git diff --stat
+      - run: |
+          xcodebuild build -project apps/apple/Homeward.xcodeproj -scheme Homeward -configuration Debug -destination 'platform=macOS,arch=arm64' -derivedDataPath /tmp/dd -packageAuthorizationProvider netrc CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- > /tmp/build.log 2>&1 || { grep -E 'error:' /tmp/build.log | sort -u | head -40; tail -20 /tmp/build.log; exit 1; }
+          ditto /tmp/dd/Build/Products/Debug/Homeward.app /Applications/Homeward.app
+      - run: bash setup-try.sh
+        timeout-minutes: 12
+      - if: always()
+        run: for f in shots/*.jpg; do echo "@@$f"; base64 -i "$f"; echo "@@end"; done
