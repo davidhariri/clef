@@ -10,7 +10,7 @@ struct ReplyFocus: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            Text(message.role == "user" ? "Replying to yourself" : "Replying to \(agentName)")
+            Text(message.isMine ? "Replying to yourself" : "Replying to \(message.author(agent: agentName))")
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(Color.quiet)
                 .lineLimit(1)
@@ -33,7 +33,7 @@ struct ReplyFocus: View {
             ScrollView {
                 MessageBody(message: message, agentName: agentName, tint: tint, draft: draft, api: api, origin: nil)
                     .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: message.role == "user" ? .trailing : .leading)
+                    .frame(maxWidth: .infinity, alignment: message.isMine ? .trailing : .leading)
                     .padding(.horizontal)
                     .padding(.vertical, 8)
             }
@@ -53,7 +53,7 @@ struct QuotedMessage: View {
     var body: some View {
         Button(action: jump) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: original.role == "user" ? "You" : agentName)
+                Text(verbatim: original.author(agent: agentName))
                     .font(.caption.weight(.semibold))
                     .lineLimit(1)
                 Text(verbatim: snippet)

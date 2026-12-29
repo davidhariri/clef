@@ -1,0 +1,32 @@
+name: Try the apps
+on:
+  push:
+    branches:
+      - claude/project-thread-ytc9kj
+    paths:
+      - .github/workflows/apps-try.yml
+      - apps/apple/**
+concurrency:
+  group: apps-try
+  cancel-in-progress: true
+jobs:
+  apps:
+    runs-on: xcode-27
+    continue-on-error: true
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo xcode-select --switch "$(ls -d /Applications/Xcode_27.3*.app | sort | tail -1)"
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Build for iPhone
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          xcodebuild build -project apps/apple/Homeward.xcodeproj -scheme Homeward -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO ARCHS=arm64 2>&1 | grep -E "(error|warning): |BUILD" | sort -u | head -80
+      - name: Check the Mac sources
+        continue-on-error: true
+        run: |
+          xcodebuild build -project apps/apple/Homeward.xcodeproj -scheme Homeward -destination 'generic/platform=macOS' -derivedDataPath build-mac CODE_SIGNING_ALLOWED=NO ARCHS=arm64 2>&1 | grep -E "(error|warning): |BUILD" | sort -u | head -80

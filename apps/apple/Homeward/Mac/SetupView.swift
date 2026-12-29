@@ -65,7 +65,7 @@ struct SetupView: View {
         page(current == nil ? "Welcome to Homeward" : "Change Server", detail: "Where should your agents run?") {
             SetupChoice(title: "On this Mac", detail: "Nothing else to install. Agents can use your files and run commands.",
                         selected: here) { here = true } icon: { Image(systemName: "desktopcomputer") }
-            SetupChoice(title: "On a server I already have", detail: "Connect with its address and token.",
+            SetupChoice(title: "On a server I already have", detail: "Paste an invitation link, or enter its address and token.",
                         selected: !here) { here = false } icon: { Image(systemName: "network") }
         } actions: {
             if let cancel { Button("Cancel", action: cancel).keyboardShortcut(.cancelAction) }

@@ -2,20 +2,21 @@ import Foundation
 
 enum ChatError: LocalizedError {
     case invalidAddress, unauthorized, unavailable, keychain, tooLong, missingChat, responding, modelBusy, modelUnavailable, invalidSettings
-    case mentionUnavailable, pinsUnsupported
+    case mentionUnavailable, pinsUnsupported, notAllowed
 
     var errorDescription: String? {
         switch self {
         case .invalidAddress: "Enter the HTTPS address of your Homeward server."
-        case .unauthorized: "Check the access token for this server."
+        case .unauthorized: "This server doesn’t know this device. Connect again with a new code or token."
+        case .notAllowed: "Only the person who made this agent can change it."
         case .unavailable: "Can’t reach Homeward. Check your connection."
         case .keychain: "Couldn’t save the connection in Keychain."
         case .tooLong: "This message is too long. Try a shorter one."
         case .missingChat: "This agent is no longer available."
-        case .mentionUnavailable: "A mentioned agent changed or is no longer available."
+        case .mentionUnavailable: "Someone you mentioned changed or is no longer available."
         case .pinsUnsupported: "Update Homeward on your server to pin agents."
         case .responding: "Wait for this agent to finish replying before deleting it."
-        case .modelBusy: "Wait for this agent to finish replying before changing its model or thinking level."
+        case .modelBusy: "Wait for this agent to finish replying before changing its settings."
         case .invalidSettings: "Reopen Agent Settings to see the available models and thinking levels."
         case .modelUnavailable: "Tap the agent’s name and choose an available model."
         }
@@ -62,7 +63,8 @@ struct ChatAPI: Sendable, Identifiable {
     static func check(_ response: URLResponse, expected: Int) throws {
         switch (response as? HTTPURLResponse)?.statusCode {
         case expected: return
-        case 401, 403: throw ChatError.unauthorized
+        case 401: throw ChatError.unauthorized
+        case 403: throw ChatError.notAllowed
         case 413: throw ChatError.tooLong
         default: throw ChatError.unavailable
         }

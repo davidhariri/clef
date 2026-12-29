@@ -44,7 +44,9 @@ struct HomewardCommands: Commands {
                 Button("Rename…", systemImage: "pencil") {
                     if let agent = chat?.agent { editor?.rename(agent) }
                 }
+                .disabled(chat?.agent?.isManaged == false)
                 Button("Delete…", systemImage: "trash") { editor?.deleting = chat?.agent }
+                    .disabled(chat?.agent?.isRemovable == false)
             }
             .disabled(editor == nil || chat?.agent == nil || chat?.server.readOnly != false)
 

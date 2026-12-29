@@ -12,11 +12,11 @@ struct MessageBubble: View {
     @Environment(\.layoutDirection) private var direction
 
     var body: some View {
-        let outgoing = message.role == "user"
+        let outgoing = message.isMine
         let item = outgoing ? draft.pending.first { $0.message.requestId == message.requestId } : nil
 
         MessageBody(message: message, agentName: agentName, tint: tint, draft: draft, api: api, origin: origin, showLinks: showLinks)
-            .modifier(MessageActions(message: message, draft: draft, api: api,
+            .modifier(MessageActions(message: message, agentName: agentName, draft: draft, api: api,
                                      highlighted: highlighted, pending: item != nil))
             .overlay(alignment: .bottomLeading) {
                 if let item, case .failed(let error) = item.delivery {
@@ -52,8 +52,8 @@ struct MessageBody: View {
     var showLinks: ((MessageLinks) -> Void)?
 
     var body: some View {
-        let outgoing = message.role == "user"
-        let content = outgoing ? message.userText : .reply(message.text)
+        let outgoing = message.isMine
+        let content = message.role == "user" ? message.userText : .reply(message.text)
 
         VStack(alignment: outgoing ? .trailing : .leading, spacing: 5) {
             if let items = message.attachments, !items.isEmpty {
@@ -81,7 +81,7 @@ struct MessageBody: View {
     }
 
     private func bubble(_ content: AttributedString, outgoing: Bool) -> some View {
-        let links = outgoing || message.state != "complete" || showLinks == nil ? nil : MessageLinks(entry: message.id, text: content)
+        let links = message.role == "user" || message.state != "complete" || showLinks == nil ? nil : MessageLinks(entry: message.id, text: content)
         let text = VStack(alignment: .leading, spacing: 4) {
             if !message.text.isEmpty {
                 if links == nil {
@@ -113,7 +113,7 @@ struct MessageBody: View {
         }
         .modifier(BubbleDestination(message: message, tint: tint, origin: origin))
         .accessibilityElement(children: links == nil ? .combine : .contain)
-        .accessibilityLabel(outgoing ? "You" : agentName)
+        .accessibilityLabel(message.author(agent: agentName))
         .accessibilityValue(Text((message.state == "error" ? failure + " " : "") + String(content.characters)))
     }
 }

@@ -29,6 +29,7 @@ private enum Reactions {
 
 struct MessageActions: ViewModifier {
     let message: Snapshot.Message
+    let agentName: String
     let draft: MessageDraft
     let api: ChatAPI?
     let highlighted: Bool
@@ -44,7 +45,7 @@ struct MessageActions: ViewModifier {
         var detail = ""
     }
 
-    private var outgoing: Bool { message.role == "user" }
+    private var outgoing: Bool { message.isMine }
     private var canReact: Bool { api != nil && !pending && !reacting }
 
     func body(content: Content) -> some View {
@@ -75,8 +76,8 @@ struct MessageActions: ViewModifier {
                 }
             }
             .overlay(alignment: outgoing ? .topLeading : .topTrailing) {
-                if let reaction = message.reaction {
-                    badge(reaction)
+                if hasBadge {
+                    badge
                         .transition(reactionTransition)
                         .frame(width: 0, alignment: outgoing ? .trailing : .leading)
                         .offset(x: outgoing == (direction == .leftToRight) ? reactionOffset.width : -reactionOffset.width,
@@ -91,12 +92,12 @@ struct MessageActions: ViewModifier {
                 }
             }
             #if os(iOS)
-            .contentShape(.contextMenuPreview, LiftedBubble(badge: message.reaction == nil ? nil : outgoing ? .leading : .trailing))
+            .contentShape(.contextMenuPreview, LiftedBubble(badge: !hasBadge ? nil : outgoing ? .leading : .trailing))
             #endif
             .contextMenu { menu }
             .menuOrder(.fixed)
             #if os(iOS)
-            .modifier(SwipeToReply(shift: outgoing && message.reaction != nil ? -targetSize : 0, enabled: !pending, reply: reply))
+            .modifier(SwipeToReply(shift: outgoing && hasBadge ? -targetSize : 0, enabled: !pending, reply: reply))
             #endif
             .background {
                 if let sharing { ShareSheet(files: sharing) { self.sharing = nil }.accessibilityHidden(true) }
@@ -110,21 +111,57 @@ struct MessageActions: ViewModifier {
             }
     }
 
-    private func badge(_ reaction: String) -> some View {
-        Button { react(nil) } label: {
-            Text(verbatim: reaction)
-                .font(.system(size: reactionSymbol))
-                .contentTransition(.identity)
-                .frame(width: reactionSize, height: reactionSize)
-                .background(Color.incomingBubble, in: Circle())
-                .padding(2.5)
-                .background(Color.surface, in: Circle())
-                .frame(width: targetSize, height: targetSize)
-                .contentShape(Rectangle())
+    private var hasBadge: Bool { message.reaction != nil || message.reactions?.isEmpty == false }
+
+    @ViewBuilder
+    private var badge: some View {
+        if let reactions = message.reactions {
+            Menu {
+                Section {
+                    ForEach(Array(reactions.enumerated()), id: \.offset) { _, reaction in
+                        Text(verbatim: "\(reaction.emoji) \(reaction.person?.name ?? agentName)")
+                    }
+                }
+                if let own = message.reaction {
+                    Button("Remove \(own)", systemImage: "xmark") { react(nil) }.disabled(!canReact)
+                }
+            } label: {
+                pill(emoji(in: reactions), count: reactions.count)
+            }
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .buttonStyle(.plain)
+            .accessibilityLabel(reactions.map { "\($0.emoji) from \($0.person?.name ?? agentName)" }.formatted())
+        } else if let reaction = message.reaction {
+            Button { react(nil) } label: { pill([reaction], count: 1) }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Remove \(reaction) reaction")
+                .disabled(pending || reacting)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Remove \(reaction) reaction")
-        .disabled(pending || reacting)
+    }
+
+    private func emoji(in reactions: [Snapshot.Reaction]) -> [String] {
+        reactions.reduce(into: []) { found, reaction in
+            if !found.contains(reaction.emoji), found.count < 3 { found.append(reaction.emoji) }
+        }
+    }
+
+    private func pill(_ emoji: [String], count: Int) -> some View {
+        HStack(spacing: 2) {
+            ForEach(emoji, id: \.self) { Text(verbatim: $0).font(.system(size: reactionSymbol)) }
+            if count > emoji.count {
+                Text(verbatim: "\(count)").font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(Color.quiet)
+            }
+        }
+        .contentTransition(.identity)
+        .padding(.horizontal, emoji.count == 1 && count == 1 ? 0 : 7)
+        .frame(minWidth: reactionSize, minHeight: reactionSize)
+        .background(Color.incomingBubble, in: Capsule())
+        .padding(2.5)
+        .background(Color.surface, in: Capsule())
+        .fixedSize()
+        .frame(minWidth: targetSize, minHeight: targetSize)
+        .contentShape(Rectangle())
     }
 
     private var reactionTransition: AnyTransition {

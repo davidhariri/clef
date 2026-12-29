@@ -27,13 +27,32 @@ struct SettingsWindow: View {
                 .frame(height: 480)
                 .pageBackground()
             }
-            Tab("Providers", systemImage: "sparkles") {
-                connected { ProviderSettings(server: server, connection: $0) }
-                    .frame(height: 480)
+            Tab("People", systemImage: "person.2") {
+                connected { people($0) }
+                    .frame(height: 560)
+            }
+            if server.isMine {
+                Tab("Providers", systemImage: "sparkles") {
+                    connected { ProviderSettings(server: server, connection: $0) }
+                        .frame(height: 480)
+                }
             }
         }
+        .task(id: server.connection) { try? await server.refreshPeople() }
         .frame(width: 560)
         .toolbarBackground(Color.surface, for: .windowToolbar)
+    }
+
+    private func people(_ connection: Connection) -> some View {
+        SettingsForm {
+            if server.isMine {
+                PeopleSection(server: server, connection: connection)
+            } else if let me = server.people?.me {
+                Section { LabeledContent("Signed in as") { Text(verbatim: me.name) } }
+            }
+            DevicesSection(server: server, connection: connection)
+            if !server.isMine { LeaveServer(server: server) }
+        }
     }
 
     @ViewBuilder
@@ -63,7 +82,7 @@ private struct ServerSettings: View {
                 remote
             }
         }
-        .sheet(isPresented: $pairing) { PhonePairing(connection: connection) }
+        .sheet(isPresented: $pairing) { PhonePairing(server: server, connection: connection) }
         .sheet(isPresented: $changing) {
             SetupView(current: connection, cancel: { changing = false }, connected: change)
         }
@@ -104,9 +123,7 @@ private struct ServerSettings: View {
 
     private func change(to next: Connection) {
         changing = false
-        let leaving = LocalServer.manages(connection) && !LocalServer.manages(next)
-        server.connect(next)
-        if leaving { Task { await LocalServer.stop() } }
+        server.move(to: next)
     }
 }
 #endif

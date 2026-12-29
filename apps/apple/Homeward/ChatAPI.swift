@@ -1,6 +1,11 @@
 import SwiftUI
 
 struct Snapshot: Decodable, Equatable, Sendable {
+    struct Reaction: Decodable, Equatable, Sendable {
+        let emoji: String
+        var person: Person? = nil
+    }
+
     struct Message: Decodable, Identifiable, Equatable, Sendable {
         let id: String
         let requestId: String?
@@ -29,7 +34,10 @@ struct Snapshot: Decodable, Equatable, Sendable {
         var agent: AgentReference? = nil
         var setting: String? = nil
         var mentions: [AgentReference]? = nil
+        var from: Person? = nil
+        var reactions: [Reaction]? = nil
 
+        var isMine: Bool { role == "user" && from == nil }
         var isFinalReply: Bool { role == "assistant" && interim != true }
         var isChat: Bool { role == "user" || role == "assistant" }
         var isRoutine: Bool { role == "routine" }
@@ -41,13 +49,18 @@ struct Snapshot: Decodable, Equatable, Sendable {
         var userText: AttributedString {
             var content = AttributedString(text)
             for mention in mentions ?? [] {
-                guard let range = content.range(of: mention.mention) else { continue }
+                guard let range = content.range(of: mention.mention) ?? content.range(of: "@\(mention.name)") else { continue }
 
                 var name = AttributedString(mention.name)
                 name.inlinePresentationIntent = .stronglyEmphasized
                 content.replaceSubrange(range, with: name)
             }
             return content
+        }
+
+        func author(agent: String) -> String {
+            guard role == "user" else { return agent }
+            return from?.name ?? "You"
         }
 
         var displayID: String {
@@ -77,6 +90,7 @@ struct Snapshot: Decodable, Equatable, Sendable {
     let status: String
     var helpers: Helpers? = nil
     var waiting: [AgentReference]? = nil
+    var group: GroupMembers? = nil
 
     var backgroundStatus: String? {
         let agents = waiting ?? []
@@ -126,6 +140,12 @@ struct AgentSettings: Decodable, Equatable, Sendable {
     var internet: Bool?
     let models: [Model]
     let imageModel: String?
+    private(set) var shared: Bool? = nil
+    private(set) var alerts: Bool? = nil
+    private(set) var creator: Person? = nil
+    private(set) var canManage: Bool? = nil
+    private(set) var canRemove: Bool? = nil
+    private(set) var canShare: Bool? = nil
 
     var selection: Model {
         models.first { $0.provider == provider && $0.model == model }
@@ -140,6 +160,7 @@ struct AgentSettings: Decodable, Equatable, Sendable {
         thinkingLevel = next == saved.selection ? saved.thinkingLevel : nil
     }
 
+    var isShared: Bool { shared == true }
     var look: AgentLook { AgentLook(shape: shape ?? .home, color: tint ?? .teal) }
 
     mutating func copyLook(from settings: AgentSettings) {
@@ -320,6 +341,10 @@ extension ChatAPI {
         }
 
         return try JSONDecoder().decode(KeyProviderStatus.self, from: data)
+    }
+
+    func share(_ change: [String: Bool]) async throws -> AgentSettings {
+        try await settings(change: JSONEncoder().encode(change))
     }
 
     func settings(change: Data? = nil) async throws -> AgentSettings {
