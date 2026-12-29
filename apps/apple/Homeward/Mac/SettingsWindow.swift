@@ -6,30 +6,33 @@ struct SettingsWindow: View {
 
     var body: some View {
         TabView {
-            Tab("Server", systemImage: "network") {
+            Tab("General", systemImage: "gearshape") {
                 SettingsForm {
-                    if let connection = server.connection {
-                        ServerSettings(server: server, connection: connection)
-                    } else {
-                        Text("Connect to a server in the main window.").foregroundStyle(Color.quiet)
-                    }
-                }
-            }
-            Tab("Providers", systemImage: "sparkles") {
-                connected { ProviderSettings(server: server, connection: $0) }
-            }
-            Tab("Alerts", systemImage: "bell.badge") {
-                SettingsForm { NotificationSettings() }
-            }
-            Tab("Advanced", systemImage: "gearshape.2") {
-                SettingsForm {
+                    NotificationSettings()
                     NerdModeSetting()
                     if let updater = Updates.updater { UpdateSettings(updater: updater) }
                 }
+                .frame(height: 340)
+            }
+            Tab("Server", systemImage: "macmini") {
+                Group {
+                    if let connection = server.connection {
+                        ServerSettings(server: server, connection: connection)
+                    } else {
+                        ContentUnavailableView("No Server", systemImage: "macmini",
+                                               description: Text("Connect to a server in the main window."))
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 480)
+                .pageBackground()
+            }
+            Tab("Providers", systemImage: "sparkles") {
+                connected { ProviderSettings(server: server, connection: $0) }
+                    .frame(height: 480)
             }
         }
-        .formStyle(.grouped)
-        .frame(width: 540, height: 380)
+        .frame(width: 560)
         .toolbarBackground(Color.surface, for: .windowToolbar)
     }
 
@@ -40,6 +43,8 @@ struct SettingsWindow: View {
         } else {
             ContentUnavailableView("Not Connected", systemImage: "network.slash",
                                    description: Text("Connect to your server to change this."))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .pageBackground()
         }
     }
 }
@@ -51,21 +56,9 @@ private struct ServerSettings: View {
     @State private var pairing = false
 
     var body: some View {
-        Group {
+        SettingsForm {
             if LocalServer.manages(connection) {
-                Section {
-                    LabeledContent("iPhone and iPad") {
-                        Button("Connect…") { pairing = true }.disabled(!server.reachable)
-                    }
-                } footer: {
-                    Text("Use your agents from your other devices with Tailscale.")
-                }
-                LocalServerControls(server: server)
-                Section {
-                    LabeledContent("Use a different server") {
-                        Button("Change…") { changing = true }
-                    }
-                }
+                LocalServerControls(server: server, pair: { pairing = true }, change: { changing = true })
             } else {
                 remote
             }
@@ -79,31 +72,34 @@ private struct ServerSettings: View {
     @ViewBuilder
     private var remote: some View {
         Section {
-            LabeledContent("Status", value: server.status)
+            LabeledContent {
+                if server.paused {
+                    Button("Reconnect", action: server.reconnect)
+                } else {
+                    Button("Disconnect", action: server.disconnect)
+                }
+            } label: {
+                ServerStatus(server: server, name: connection.server.host() ?? connection.server.absoluteString)
+            }
             LabeledContent("Address") {
                 Text(verbatim: connection.server.absoluteString).textSelection(.enabled)
             }
             LabeledContent("Access token") {
                 Text("••••••••").accessibilityLabel("Saved")
             }
-            LabeledContent("Connection") {
-                Button("Change…") { changing = true }
-                if server.paused {
-                    Button("Reconnect", action: server.reconnect)
-                } else {
-                    Button("Disconnect", action: server.disconnect)
-                }
-            }
-            .disabled(server.reconnecting)
         } footer: {
             if let error = server.error {
                 Text(error.localizedDescription).foregroundStyle(.red)
-            } else if server.paused {
-                Text("Your address and token are saved on this Mac.")
             } else {
                 Text("Disconnecting affects only this Mac. Your address and token stay saved.")
             }
         }
+        .disabled(server.reconnecting)
+
+        Section {
+            Button("Change Server or Token…") { changing = true }.rowAction()
+        }
+        .disabled(server.reconnecting)
     }
 
     private func change(to next: Connection) {

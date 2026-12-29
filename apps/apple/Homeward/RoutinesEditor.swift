@@ -20,23 +20,23 @@ struct NewRoutine: View {
                 TextField("What should the agent do?", text: $prompt, axis: .vertical)
                     .lineLimit(3...10)
                     .privacySensitive()
-                Picker("Repeat", selection: $minutes) {
+                SettingsPicker(title: "Repeat", value: minutes == 0 ? "Daily" : Routine.frequency(minutes), selection: $minutes) {
                     Text("Daily").tag(0)
                     ForEach([15, 30, 60, 180, 360, 720, 1440, 10080], id: \.self) { value in
                         Text(Routine.frequency(value)).tag(value)
                     }
                 }
-                .tint(Color.quiet)
                 if minutes == 0 {
-                    DatePicker("Time", selection: $time, displayedComponents: .hourAndMinute)
-                    LabeledContent("Time zone", value: TimeZone.current.identifier)
+                    LabeledContent("Time") {
+                        DatePicker("Time", selection: $time, displayedComponents: .hourAndMinute).labelsHidden()
+                    }
                 }
             } footer: {
-                Text("This routine starts paused. Open it after saving to turn it on.")
+                Text("It starts paused. Open it after saving to turn it on.")
             }
             Section {
                 TextField("Shell script (optional)", text: $script, axis: .vertical)
-                    .font(.body.monospaced())
+                    .font(.body).fontDesign(.monospaced)
                     .lineLimit(2...10)
                     #if os(iOS)
                     .keyboardType(.asciiCapable)
@@ -47,16 +47,14 @@ struct NewRoutine: View {
             } header: {
                 Text("Check script")
             } footer: {
-                Text("Runs first, to avoid using the model for no reason. Exit 0 to run the routine or 1 to skip it. The agent sees anything the script prints. Limits: 10 seconds and 16 KB. Don’t include secrets.")
+                Text("Runs first. Exit 0 to run the routine or 1 to skip it. The agent sees what it prints, up to 16 KB in 10 seconds. Don’t include secrets.")
             }
             if tooLong {
                 Text("Keep the name to 60 characters, and the instructions and script to 4,096 each.").foregroundStyle(Color.quiet)
             }
         }
         .disabled(saving)
-        .navigationTitle("New Routine")
-        .toolbarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(saving)
+        .sheetTitle("New Routine", back: !saving)
         .interactiveDismissDisabled(saving || !name.isEmpty || !prompt.isEmpty || !script.isEmpty)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {

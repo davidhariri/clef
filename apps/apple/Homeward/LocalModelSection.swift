@@ -43,31 +43,34 @@ struct LocalModelSection: View {
         Binding { removing != nil } set: { if !$0 { removing = nil } }
     }
 
-    @ViewBuilder
     private func row(_ model: LocalModel) -> some View {
-        switch model.state {
-        case .installing:
-            ProgressView(value: model.progress) {
-                Text(verbatim: model.name)
-            } currentValueLabel: {
-                Text(model.progressText)
-            }
-            Button("Cancel Download", role: .destructive) { action = .remove(model.id) }
-                .destructiveText()
-        case .installed:
-            LabeledContent(model.name, value: "Downloaded")
-            Button("Remove \(model.name)", role: .destructive) { removing = model }
-                .destructiveText()
-        case .available, .failed:
-            LabeledContent {
+        ProviderRow(name: model.name, detail: detail(model), failure: model.message, working: isChanging(model)) {
+            switch model.state {
+            case .installing:
+                Button("Cancel") { action = .remove(model.id) }
+                    .accessibilityLabel("Cancel \(model.name) download")
+            case .installed:
+                ProviderMenu(name: model.name) {
+                    Button("Remove…", role: .destructive) { removing = model }
+                }
+            case .available, .failed:
                 Button("Download") { action = .install(model.id) }
                     .disabled(!model.fits)
-            } label: {
-                Text(verbatim: model.name)
-                Text("\(model.downloadSize) download, needs \(model.neededMemory) of memory")
-                if let message = model.message { Text(verbatim: message).foregroundStyle(.red) }
+                    .accessibilityLabel("Download \(model.name)")
             }
         }
+    }
+
+    private func detail(_ model: LocalModel) -> Text {
+        switch model.state {
+        case .installing: Text(verbatim: model.progressText)
+        case .installed: Text("Downloaded")
+        case .available, .failed: Text("\(model.downloadSize) download, needs \(model.neededMemory) of memory")
+        }
+    }
+
+    private func isChanging(_ model: LocalModel) -> Bool {
+        action == .install(model.id) || action == .remove(model.id)
     }
 
     private func perform(_ action: Action) async {
