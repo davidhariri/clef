@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum AgentSettingsPage: Hashable {
-    case instructions, routines, newRoutine, connections, secrets
+    case instructions, routines, newRoutine, connections, secrets, appleData
     case routine(UUID)
 
     static func path(to routine: UUID?) -> [AgentSettingsPage] {
@@ -81,7 +81,7 @@ struct AgentSettingsView: View {
                 Button("Cancel", role: .cancel) {}
                 Button("Use \(recipient)") { saving = true }
             } message: {
-                Text("Future replies will send conversation history, including attachments, and custom instructions to \(recipient).")
+                Text("Future replies will send conversation history, including attachments and Apple data, and custom instructions to \(recipient).")
             }
             .alert("Couldn’t save agent settings", isPresented: Binding(
                 get: { saveError != nil },
@@ -108,6 +108,7 @@ struct AgentSettingsView: View {
         case .newRoutine: NewRoutine(api: api)
         case .connections: ConnectionSettings(server: server, api: api)
         case .secrets: SecretSettings(api: api)
+        case .appleData: AppleDataSettings(api: api, agentName: agentName)
         case .routine(let id): RoutineDetails(api: api, id: id)
         }
     }
@@ -141,6 +142,7 @@ struct AgentSettingsView: View {
         Section {
             NavigationLink("Connections", value: AgentSettingsPage.connections)
             NavigationLink("Secrets", value: AgentSettingsPage.secrets)
+            NavigationLink("Apple data", value: AgentSettingsPage.appleData)
             if let internet = Binding(draft.internet) { Toggle("Internet access", isOn: internet) }
         } footer: {
             if draft.wrappedValue.internet != nil {

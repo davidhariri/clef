@@ -33,6 +33,13 @@ struct HomewardApp: App {
         #endif
     }
 
+    private var linked: Connection? {
+        #if os(iOS)
+        if phase == .background { return nil }
+        #endif
+        return server.paused ? nil : server.connection
+    }
+
     var body: some Scene {
         WindowGroup(id: RootView.window) {
             RootView(server: server)
@@ -48,6 +55,7 @@ struct HomewardApp: App {
             .onChange(of: phase, initial: true) {
                 if phase == .active { Preferences.shared.refresh() }
             }
+            .onChange(of: linked, initial: true) { DeviceLink.shared.follow(linked) }
 
         #if os(macOS)
         Settings { SettingsWindow(server: server).homewardStyle().buttonBorderShape(.capsule) }

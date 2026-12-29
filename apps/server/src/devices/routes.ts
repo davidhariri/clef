@@ -5,7 +5,7 @@ import { type Capability, capabilities, type Device, deviceKinds } from "./store
 
 const uuid = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
 const path = new RegExp(
-  `^/v1/devices/(${uuid})(?:/agents/([1-9]\\d*)|/(events)|/requests/(${uuid}))?$`,
+  `^/v1/devices/(${uuid})(?:/agents/([1-9]\\d*)|/(events)|/requests/(${uuid}))$`,
 );
 const heartbeatMilliseconds = 15_000;
 
@@ -130,9 +130,8 @@ export async function handleDeviceRequest(
     return true;
   }
 
-  if (request.method !== (asked ? "POST" : "DELETE")) throw methodNotAllowed();
-  if (!asked) devices.remove(installation);
-  else if (!devices.answer(installation, asked, answerInput(await readJson(request))))
+  if (request.method !== "POST") throw methodNotAllowed();
+  if (!asked || !devices.answer(installation, asked, answerInput(await readJson(request))))
     throw new HttpError(404, "not_found", "This request has ended");
   sendEmpty(response, 204);
   return true;

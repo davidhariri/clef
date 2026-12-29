@@ -43,7 +43,6 @@ export function deviceStore(directory: string) {
 
   const save = db.prepare(`INSERT INTO devices (installation, name, kind) VALUES (?, ?, ?)
     ON CONFLICT (installation) DO UPDATE SET name = excluded.name, kind = excluded.kind`);
-  const removeDevice = db.prepare("DELETE FROM devices WHERE installation = ?");
   const removeUnused = db.prepare(
     "DELETE FROM devices WHERE installation NOT IN (SELECT installation FROM grants)",
   );
@@ -83,9 +82,6 @@ export function deviceStore(directory: string) {
       return agentGrants.all(agent) as (Device & {
         capability: Capability;
       })[];
-    },
-    remove(installation: string) {
-      removeDevice.run(installation);
     },
     forget(agent: string) {
       transaction(() => {

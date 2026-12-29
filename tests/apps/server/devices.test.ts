@@ -351,7 +351,7 @@ test("explains problems to the agent", async () => {
   ).toContain("at most 92 days");
 });
 
-test("keeps permissions after a restart and forgets removed devices and agents", async () => {
+test("keeps permissions after a restart and forgets deleted agents", async () => {
   const other = (
     await call("conversations", "POST", {
       title: "Other",
@@ -378,8 +378,9 @@ test("keeps permissions after a restart and forgets removed devices and agents",
 
   await call(`conversations/${other}`, "DELETE");
   expect((await call(`devices/${phone}/agents/${other}`)).status).toBe(404);
-  expect((await call(`devices/${phone}`, "DELETE")).status).toBe(204);
-  expect((await call(`devices/${phone}/agents/1`)).body.capabilities).toEqual([]);
+  expect((await call(`devices/${phone}/agents/1`)).body.capabilities).toEqual([
+    "calendar",
+  ]);
 });
 
 test("refuses bad devices", async () => {

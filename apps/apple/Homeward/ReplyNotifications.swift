@@ -27,10 +27,7 @@ final class ReplyNotifications {
     var target: String?
     var visibleChat: String?
 
-    #if os(macOS)
-    var installation: String? { nil }
-    #else
-    private let id: String = {
+    let installation: String = {
         let key = "pushInstallation"
         if let value = UserDefaults.standard.string(forKey: key) { return value }
 
@@ -38,11 +35,6 @@ final class ReplyNotifications {
         UserDefaults.standard.set(value, forKey: key)
         return value
     }()
-
-    var installation: String? {
-        permission == .denied ? nil : id
-    }
-    #endif
 
     var status: String {
         switch permission {

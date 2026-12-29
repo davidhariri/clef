@@ -198,10 +198,6 @@ export function openDevices(directory: string, isAgent: (id: string) => boolean,
       );
       return true;
     },
-    remove(installation: string) {
-      store.remove(installation);
-      listeners.get(installation)?.end();
-    },
     close() {
       for (const listener of listeners.values()) listener.end();
       store.close();
