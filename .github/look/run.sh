@@ -41,7 +41,8 @@ if [ $1 = phone ]; then
 phone phone com.apple.CoreSimulator.SimDeviceType.iPhone-17
 xcrun simctl launch --terminate-running-process $D app.homeward.LookProbe; sleep 6
 axe describe-ui --udid $D | grep -E '"AXLabel"|"AXFrame"' | head -40
-axe swipe --udid $D --start-x 60 --start-y 560 --end-x 190 --end-y 560 --duration 0.6; sleep 1; xcrun simctl io $D screenshot $W/shots/phone-swipe.png
+for n in 1 2 3 4 5 6; do axe swipe --udid $D --start-x 60 --start-y 560 --end-x 190 --end-y 560 --duration 0.6 && break; sleep 10; done; sleep 1; xcrun simctl io $D screenshot $W/shots/phone-swipe.png
+axe tap --udid $D -x 40 -y 560; sleep 0.4; xcrun simctl io $D screenshot $W/shots/phone-tapped.png
 xcrun simctl shutdown $D
 fi
 [ $1 = pad ] && phone pad "$(xcrun simctl list devicetypes | grep -oE 'com.apple.CoreSimulator.SimDeviceType.iPad-Pro-11[^)]*' | tail -1)" "-pad YES"

@@ -257,6 +257,11 @@ struct AgentList: View {
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(Color.quiet)
             .textCase(nil)
+            #if os(macOS)
+            .padding(.leading, 8)
+            #else
+            .listRowInsets(compact ? EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0) : nil)
+            #endif
     }
 
     private func movePins(from source: IndexSet, to destination: Int) {

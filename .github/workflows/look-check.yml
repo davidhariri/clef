@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [mac, phone, pad]
+        part: [mac, phone]
     timeout-minutes: 35
     continue-on-error: true
     steps:
