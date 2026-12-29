@@ -47,8 +47,7 @@ struct SecretSettings: View {
                 SettingsLoading(label: "Loading secrets")
             }
         }
-        .navigationTitle("Secrets")
-        .toolbarTitleDisplayMode(.inline)
+        .sheetTitle("Secrets", back: true)
         .task { await load() }
         .refreshable { await load() }
         .sheet(item: $editor) { editor in

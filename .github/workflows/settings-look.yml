@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        kind: [mac, before]
+        kind: [mac, phone, pad, nerd]
     runs-on: xcode-27
     timeout-minutes: 30
     continue-on-error: true
@@ -21,4 +21,9 @@ jobs:
         with:
           persist-credentials: false
       - run: sudo xcode-select --switch "$(ls -d /Applications/Xcode_27.3*.app | sort | tail -1)"
-      - run: bash .github/look/run.sh ${{ matrix.kind }} || true
+      - if: matrix.kind != 'nerd'
+        run: bash .github/look/run.sh ${{ matrix.kind }} || true
+      - if: matrix.kind == 'nerd'
+        run: |
+          brew install cameroncooke/axe/axe oven-sh/bun/bun || true
+          bun run tests/apps/apple/nerd-mode.ts && echo NERD PASS || echo NERD FAIL

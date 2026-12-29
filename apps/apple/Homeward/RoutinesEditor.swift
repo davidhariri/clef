@@ -36,7 +36,7 @@ struct NewRoutine: View {
             }
             Section {
                 TextField("Shell script (optional)", text: $script, axis: .vertical)
-                    .font(.body.monospaced())
+                    .font(.body).fontDesign(.monospaced)
                     .lineLimit(2...10)
                     #if os(iOS)
                     .keyboardType(.asciiCapable)
@@ -54,9 +54,7 @@ struct NewRoutine: View {
             }
         }
         .disabled(saving)
-        .navigationTitle("New Routine")
-        .toolbarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(saving)
+        .sheetTitle("New Routine", back: !saving)
         .interactiveDismissDisabled(saving || !name.isEmpty || !prompt.isEmpty || !script.isEmpty)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {

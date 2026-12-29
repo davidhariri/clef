@@ -25,8 +25,7 @@ struct ConnectionSettings: View {
                 SettingsLoading(label: "Loading connections")
             }
         }
-        .navigationTitle("Connections")
-        .toolbarTitleDisplayMode(.inline)
+        .sheetTitle("Connections", back: true)
         .task { await load() }
         .refreshable { await load() }
         .sheet(isPresented: $adding) { NewConnection(server: server, api: api) }
@@ -173,8 +172,7 @@ private struct ConnectionDetails: View {
             }
         }
         .disabled(action != nil)
-        .navigationTitle(current.name)
-        .toolbarTitleDisplayMode(.inline)
+        .sheetTitle("\(current.name)")
         .toolbar {
             if edited(current) {
                 ToolbarItem(placement: .confirmationAction) {
@@ -269,8 +267,7 @@ private struct NewConnection: View {
                 }
             }
             .disabled(adding != nil)
-            .navigationTitle("New Connection")
-            .toolbarTitleDisplayMode(.inline)
+            .sheetTitle("New Connection")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") {

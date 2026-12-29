@@ -12,7 +12,9 @@ struct ActivitySheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     if !calls.isEmpty { UsageSummary(usage: Usage(calls)) }
-                    if !steps.isEmpty {
+                    if steps.count == 1, let step = steps.first, let previous = step.previous, let cached = step.cached {
+                        CacheDrop(previous: previous, cached: cached)
+                    } else if !steps.isEmpty {
                         VStack(alignment: .leading, spacing: 0) {
                             ForEach(steps) { message in
                                 ActivityStep(message: message, last: message.id == steps.last?.id)
@@ -26,20 +28,25 @@ struct ActivitySheet: View {
             .scrollBounceBehavior(.basedOnSize)
             .pageBackground()
             .softTopEdge()
-            .navigationTitle(title(steps))
-            .toolbarTitleDisplayMode(.inline)
+            .sheetTitle(title(steps))
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
             }
         }
-        .sheetSize(height: steps.isEmpty ? 260 : steps.first?.role == "cacheBreak" ? 300 : 560)
+        .sheetSize(height: height(steps))
         #if os(iOS)
         .presentationDetents(steps.isEmpty || steps.first?.role == "cacheBreak" ? [.medium, .large] : [.large])
         .presentationDragIndicator(.visible)
         .presentationBackground(Color.surface)
         #endif
+    }
+
+    private func height(_ steps: [Snapshot.Message]) -> CGFloat {
+        if steps.isEmpty { return 200 }
+        if steps.count > 1 { return 560 }
+        return steps.first?.role == "cacheBreak" ? 236 : 380
     }
 
     private func title(_ steps: [Snapshot.Message]) -> String {
@@ -61,7 +68,8 @@ private struct UsageSummary: View {
             if let share = usage.cachedShare, let cached = usage.cached, let input = usage.input {
                 VStack(alignment: .leading, spacing: 7) {
                     ShareBar(share: share)
-                    Text("\(ActivityStats.count(cached)) of \(ActivityStats.count(input)) input tokens came from the cache")
+                    let source = usage.calls > 1 ? "from the cache in \(usage.calls) model calls" : "from the cache"
+                    Text("\(ActivityStats.count(cached)) of \(ActivityStats.count(input)) input tokens came \(source)")
                         .font(settingsDetail)
                         .foregroundStyle(Color.quiet)
                 }
@@ -79,7 +87,6 @@ private struct UsageSummary: View {
         if let speed = usage.speed { stat("Speed", speed) }
         if let output = usage.output { stat("Output", "\(ActivityStats.count(output)) tokens") }
         if let share = usage.cachedShare { stat("Cached", share.formatted(.percent.precision(.fractionLength(0...1)))) }
-        if usage.calls > 1 { stat("Model calls", "\(usage.calls)") }
     }
 
     private func stat(_ label: LocalizedStringKey, _ value: String) -> some View {
@@ -153,7 +160,7 @@ private struct ActivityStep: View {
             Text(verbatim: message.role == "toolCall" ? call.title : message.activityTitle).font(.headline)
             if message.role == "toolCall", let subject = call.subject {
                 Text(verbatim: subject)
-                    .font(.callout.monospaced())
+                    .font(.callout).fontDesign(.monospaced)
                     .foregroundStyle(Color.quiet)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -258,7 +265,7 @@ private struct FoldedText: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(verbatim: text)
-                .font(code ? .callout.monospaced() : .body)
+                .font(code ? .callout : .body).fontDesign(code ? .monospaced : .rounded)
                 .lineLimit(expanded ? nil : lines)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
@@ -267,7 +274,7 @@ private struct FoldedText: View {
                 .background(alignment: .top) {
                     if !expanded {
                         Text(verbatim: String(text.prefix(4000)))
-                            .font(code ? .callout.monospaced() : .body)
+                            .font(code ? .callout : .body).fontDesign(code ? .monospaced : .rounded)
                             .fixedSize(horizontal: false, vertical: true)
                             .hidden()
                             .accessibilityHidden(true)

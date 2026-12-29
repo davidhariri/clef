@@ -1,6 +1,7 @@
 W=$RUNNER_TEMP/look; mkdir -p $W/Mac.app/Contents/MacOS $W/Phone.app $W/shots
 . .github/look/screens
 if [ "$1" = mac ]; then PHONE=; PAD=; else MAC=; fi
+if [ "$1" = pad ]; then PHONE=; PAD="agent settings activity"; fi
 if [ "$1" = before ]; then git fetch -q --depth 1 origin 96599cef5ce67d29d04c55285f0d1db0ca8efb59; rm -r apps/apple/Homeward; git checkout -q FETCH_HEAD -- apps/apple; MAC="settings:0 settings:1 settings:2 settings:5 activity activity-call activity-usage"; PHONE=; PAD=; FLAGS="-D BEFORE"; fi
 defaults write com.apple.universalaccess reduceTransparency -bool false; killall cfprefsd
 python3 .github/look/server.py 8799 & 
@@ -10,7 +11,7 @@ s=s.replace('        var query = key\n','        let file = URL(filePath: NSTemp
 s=s.replace('        var values: [String: Any] = [\n            kSecValueData','        if true { return try data.write(to: URL(filePath: NSTemporaryDirectory() + "keychain-\\(rawValue)")) }\n        var values: [String: Any] = [\n            kSecValueData');open(p,'w').write(s)
 P
 SRC="$(find apps/apple/Homeward -name '*.swift' ! -name HomewardApp.swift) .github/look/LookProbe.swift"
-plist() { printf '{"CFBundleIdentifier":"app.homeward.LookProbe","CFBundleName":"LookProbe","CFBundleExecutable":"LookProbe","CFBundlePackageType":"APPL","NSHighResolutionCapable":true,"NSAppTransportSecurity":{"NSAllowsArbitraryLoads":true},"UIDeviceFamily":[1,2],"UILaunchScreen":{}}' > "$1"; plutil -convert binary1 "$1"; }
+plist() { printf '{"CFBundleIdentifier":"app.homeward.LookProbe","CFBundleName":"LookProbe","CFBundleExecutable":"LookProbe","CFBundlePackageType":"APPL","NSAccentColorName":"AccentColor","NSHighResolutionCapable":true,"NSAppTransportSecurity":{"NSAllowsArbitraryLoads":true},"UIDeviceFamily":[1,2],"UILaunchScreen":{}}' > "$1"; plutil -convert binary1 "$1"; }
 plist $W/Mac.app/Contents/Info.plist; plist $W/Phone.app/Info.plist
 if [ -n "$PHONE$PAD" ]; then
   xcrun --sdk iphonesimulator swiftc -parse-as-library -j 3 -swift-version 6 -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target arm64-apple-ios18.0-simulator $SRC -o $W/Phone.app/LookProbe 2>&1 | grep -A6 error: | head -80
@@ -40,6 +41,7 @@ sim() {
   xcrun simctl delete $D
 }
 [ -n "$PHONE" ] && sim phone com.apple.CoreSimulator.SimDeviceType.iPhone-17 "$PHONE"
+[ -n "$PAD" ] && SIZE=accessibility-large sim big com.apple.CoreSimulator.SimDeviceType.iPhone-17 "agent agent-connections settings activity activity-usage"
 [ -n "$PAD" ] && sim pad com.apple.CoreSimulator.SimDeviceType.iPad-Pro-11-inch-M5-12GB "$PAD"
 cd $W/shots; ls -la
-for f in *.png; do case $f in phone*|pad*) sips -Z 1300 $f >/dev/null;; esac; sips -s format jpeg -s formatOptions 82 $f --out ${f%.png}.jpg >/dev/null; echo "SHOT ${f%.png} $(base64 -i ${f%.png}.jpg | tr -d '\n')"; done
+for f in *.png; do case $f in phone*|pad*|big*) sips -Z 1300 $f >/dev/null;; esac; sips -s format jpeg -s formatOptions 82 $f --out ${f%.png}.jpg >/dev/null; echo "SHOT ${f%.png} $(base64 -i ${f%.png}.jpg | tr -d '\n')"; done

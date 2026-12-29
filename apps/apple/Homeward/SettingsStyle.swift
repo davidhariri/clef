@@ -167,6 +167,18 @@ extension View {
     }
 
     @ViewBuilder
+    func sheetTitle(_ title: LocalizedStringKey, back: Bool? = nil) -> some View {
+        #if os(macOS)
+        navigationTitle(title)
+            .toolbar(removing: .title)
+            .navigationBarBackButtonHidden(true)
+            .safeAreaInset(edge: .top, spacing: 0) { SheetHeader(title: title, back: back) }
+        #else
+        navigationTitle(title).toolbarTitleDisplayMode(.inline).navigationBarBackButtonHidden(back == false)
+        #endif
+    }
+
+    @ViewBuilder
     func softTopEdge() -> some View {
         #if os(macOS)
         toolbarBackgroundVisibility(.hidden, for: .windowToolbar).overlay(alignment: .top) { TopFade() }
@@ -198,6 +210,36 @@ private struct RowText: ViewModifier {
 
 #if os(macOS)
 private let rowInset = EdgeInsets(top: 9, leading: 14, bottom: 9, trailing: 14)
+
+private struct SheetHeader: View {
+    let title: LocalizedStringKey
+    let back: Bool?
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if let back {
+                Button { dismiss() } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Color.ink)
+                        .frame(width: 30, height: 30)
+                        .modifier(GlassCircle())
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut("[", modifiers: .command)
+                .disabled(!back)
+                .accessibilityLabel("Back")
+            }
+            Text(title).font(.title3.weight(.semibold)).lineLimit(1).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 8)
+        .frame(height: 48)
+    }
+}
 
 struct TopFade: View {
     var body: some View {

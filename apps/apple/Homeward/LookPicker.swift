@@ -44,8 +44,7 @@ struct LookPicker: View {
             .background(Color.surface)
             .disabled(saving)
             .softTopEdge()
-            .navigationTitle("Pick a Look")
-            .toolbarTitleDisplayMode(.inline)
+            .sheetTitle("Pick a Look")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }.disabled(saving)

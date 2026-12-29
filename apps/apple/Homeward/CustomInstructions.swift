@@ -35,9 +35,7 @@ struct CustomInstructions: View {
             }
         }
         .disabled(saving)
-        .navigationTitle("Instructions")
-        .toolbarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(saving)
+        .sheetTitle("Instructions", back: !saving)
         .interactiveDismissDisabled(saving || (saved != nil && draft != saved))
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {

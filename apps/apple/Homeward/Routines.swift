@@ -168,8 +168,7 @@ struct Routines: View {
                 SettingsLoading(label: "Loading routines")
             }
         }
-        .navigationTitle("Routines")
-        .toolbarTitleDisplayMode(.inline)
+        .sheetTitle("Routines", back: true)
         .task(id: phase) { if phase == .active { await load() } }
         .refreshable { await load() }
     }
@@ -293,9 +292,7 @@ struct RoutineDetails: View {
             }
         }
         .disabled(saving)
-        .navigationTitle("Routine")
-        .toolbarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(saving)
+        .sheetTitle("Routine", back: reviewing ? nil : !saving)
         .toolbar {
             if reviewing {
                 ToolbarItem(placement: .confirmationAction) {
@@ -333,7 +330,7 @@ struct RoutineDetails: View {
             }
             if let script = routine.script {
                 Section {
-                    Text(verbatim: script).font(.callout.monospaced()).textSelection(.enabled).privacySensitive()
+                    Text(verbatim: script).font(.callout).fontDesign(.monospaced).textSelection(.enabled).privacySensitive()
                 } header: {
                     Text("Check script")
                 } footer: {

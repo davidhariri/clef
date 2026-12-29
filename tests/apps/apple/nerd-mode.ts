@@ -289,8 +289,8 @@ let device = "";
 try {
   const deviceType = process.argv[2] ?? "com.apple.CoreSimulator.SimDeviceType.iPhone-17";
   device = (await $`xcrun simctl create NerdProbe ${deviceType}`.text()).trim();
-  await $`xcrun simctl boot ${device}`;
   const app = await build(folder);
+  await $`xcrun simctl boot ${device}`;
   await $`xcrun simctl bootstatus ${device}`.quiet();
   await $`xcrun simctl install ${device} ${app}`;
   await $`xcrun simctl launch ${device} app.homeward.NerdProbe ${JSON.stringify({

@@ -162,8 +162,7 @@ private struct NewProviderKey: View {
                 }
             }
             .disabled(saving)
-            .navigationTitle("Connect \(provider.name)")
-            .toolbarTitleDisplayMode(.inline)
+            .sheetTitle("Connect \(provider.name)")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }.disabled(saving)
