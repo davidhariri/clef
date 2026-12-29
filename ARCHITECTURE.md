@@ -262,6 +262,8 @@ A message can include a `replyTo` entry ID. The server checks that the message i
 
 The agent list gives an `unread` count for each agent. It is the number of agent messages in the chat after the last read entry and the last message from the user. Answers to other agents do not count. While a chat is visible in the active app, the app sends the ID of its last message to `PUT /v1/conversations/:id/read`. The server stores the last read entry in the conversation document, and it never moves back. Thus all devices share the read state. After an upgrade from a server without this state, all earlier messages count as read. The server looks at no more than about 500 entries for one count.
 
+The user can pin agents to the top of the list. The server stores the ordered IDs of the pinned agents in the conversation catalog, separately from each agent. Thus all devices show the same pins. The app shows a pin change at once and removes it if the server refuses it. Pinned agents keep their order. The app sorts the other agents by activity.
+
 The app shows the count in the agent list, and the total on the app icon and in the Dock. On iPhone and iPad, a closed app gets a new total only with an alert. If the user reads the chat on a different device, the icon keeps the old total until the next alert or until the app opens.
 
 A message can include up to four `attachments`. Each item has a file `name`, a media `type`, and Base64 `data`. The message request limit is 6 MiB. Text can be empty if the message includes a file. The server accepts JPEG images up to 1 MiB each and 1,600 pixels on the longest side. It accepts up to 32 KiB of UTF-8 plain text in all files together. The app extracts text from PDFs before upload.
