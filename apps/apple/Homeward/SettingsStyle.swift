@@ -23,6 +23,7 @@ struct SettingsRow<Accessory: View>: View {
     let title: Text
     var detail: Text?
     @ViewBuilder let accessory: Accessory
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         HStack(spacing: 12) {
@@ -30,7 +31,7 @@ struct SettingsRow<Accessory: View>: View {
             VStack(alignment: .leading, spacing: 1) {
                 title.foregroundStyle(Color.ink)
                 if let detail {
-                    detail.font(settingsDetail).foregroundStyle(Color.quiet).lineLimit(2)
+                    detail.font(settingsDetail).foregroundStyle(Color.quiet).lineLimit(textSize.isAccessibilitySize ? nil : 2)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
