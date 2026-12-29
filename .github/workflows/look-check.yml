@@ -1,0 +1,20 @@
+name: Look check
+on:
+  push:
+    branches: [claude/project-thread-sgh60n]
+permissions:
+  contents: read
+concurrency:
+  group: look-check-pins
+  cancel-in-progress: true
+jobs:
+  look:
+    runs-on: xcode-27
+    timeout-minutes: 35
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo xcode-select --switch "$(ls -d /Applications/Xcode_27.3*.app | sort | tail -1)"
+      - run: bash .github/look/run.sh || true
