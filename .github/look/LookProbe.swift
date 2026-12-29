@@ -1,8 +1,8 @@
 import SwiftUI
 
-private let defaults = UserDefaults.standard
-private let screen = defaults.string(forKey: "screen") ?? "chat"
-private let dark = defaults.bool(forKey: "dark")
+private var defaults: UserDefaults { .standard }
+private let screen = UserDefaults.standard.string(forKey: "screen") ?? "chat"
+private let dark = UserDefaults.standard.bool(forKey: "dark")
 private let agentID = "1"
 
 @main
@@ -33,8 +33,11 @@ struct LookProbe: App {
                 .buttonBorderShape(.capsule)
                 #endif
         }
+            #if os(macOS)
+            .defaultSize(width: 980, height: 680)
+            #endif
+
         #if os(macOS)
-        .defaultSize(width: 980, height: 680)
         Settings {
             SettingsWindow(server: server).homewardStyle().buttonBorderShape(.capsule).preferredColorScheme(dark ? .dark : .light)
         }
@@ -71,14 +74,14 @@ private struct Host: View {
         case "activity-usage": ActivitySheet(messages: messages.filter { $0.id == "u2" })
         case "activity-cache": ActivitySheet(messages: messages.filter { $0.id == "c1" })
         default:
-            #if os(iOS)
-            phone
-            #endif
+            other
         }
     }
 
-    #if os(iOS)
-    @ViewBuilder private var phone: some View {
+    #if os(macOS)
+    private var other: some View { EmptyView() }
+    #else
+    @ViewBuilder private var other: some View {
         switch screen {
         case "settings-providers": NavigationStack { ProviderSettings(server: server, connection: server.connection!) }
         case "settings-connections": NavigationStack { ConnectionSettings(server: server, connection: server.connection!) }
@@ -101,8 +104,7 @@ private struct Host: View {
             messages = try! JSONDecoder().decode([Snapshot.Message].self, from: data)
         }
         try? await Task.sleep(for: .seconds(1.5))
-        if screen == "chat" {
-        } else {
+        if screen != "chat" {
             #if os(macOS)
             if screen.hasPrefix("settings") {
                 openSettings()

@@ -12,12 +12,14 @@ plist() { printf '{"CFBundleIdentifier":"app.homeward.LookProbe","CFBundleName":
 plist $W/Mac.app/Contents/Info.plist; plist $W/Phone.app/Info.plist
 if [ -n "$PHONE$PAD" ]; then
   xcrun --sdk iphonesimulator swiftc -parse-as-library -j 3 -swift-version 6 -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target arm64-apple-ios18.0-simulator $SRC -o $W/Phone.app/LookProbe 2>&1 | grep -A6 error: | head -80
+  [ -f $W/Phone.app/LookProbe ] || exit 1
 fi
 if [ -n "$MAC" ]; then
   xcodebuild -resolvePackageDependencies -project apps/apple/Homeward.xcodeproj -scheme Homeward -clonedSourcePackagesDirPath $W/p >/dev/null 2>&1
   F=$(dirname "$(find $W/p/artifacts -path '*macos-*' -name Sparkle.framework | head -1)")
   mkdir -p $W/assets; xcrun actool apps/apple/Homeward/Assets.xcassets --compile $W/assets --platform macosx --minimum-deployment-target 26.0 --accent-color AccentColor --output-partial-info-plist $W/a.plist >/dev/null 2>&1; mkdir -p $W/Mac.app/Contents/Resources; cp -R $W/assets/ $W/Mac.app/Contents/Resources/
   xcrun --sdk macosx swiftc -parse-as-library -j 3 -swift-version 6 -target arm64-apple-macos26.0 -F "$F" -Xlinker -rpath -Xlinker "$F" $SRC -o $W/Mac.app/Contents/MacOS/LookProbe 2>&1 | grep -A6 error: | head -80
+  [ -f $W/Mac.app/Contents/MacOS/LookProbe ] || exit 1
   for d in NO YES; do for s in $MAC; do
     name=${s%%:*}; tab=${s##*:}; [ "$tab" = "$s" ] && tab=0
     rm -f /tmp/window $TMPDIR/keychain-*
