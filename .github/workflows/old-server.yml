@@ -1,0 +1,88 @@
+name: Try the app with an older server
+on:
+  push:
+    branches:
+      - claude/project-thread-ytc9kj
+    paths:
+      - .github/workflows/old-server.yml
+concurrency:
+  group: old-server
+  cancel-in-progress: true
+jobs:
+  try:
+    runs-on: xcode-27
+    continue-on-error: true
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: v0.1.0-alpha.89
+          path: old
+      - run: sudo xcode-select --switch "$(ls -d /Applications/Xcode_27.3*.app | sort | tail -1)"
+      - uses: oven-sh/setup-bun@v2
+      - run: cd old && bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          set -u
+          work=$RUNNER_TEMP/work; mkdir -p $work/Old.app/Contents/MacOS
+          cat > old/serve.ts <<'T'
+          import { startServer } from "./apps/server/src/index.ts";
+          import { mockOllama } from "./tests/apps/server/fixtures/ollama.ts";
+          const http = globalThis.fetch;
+          const answer = { choices: [{ index: 0, delta: { role: "assistant", content: "Hello there" }, finish_reason: "stop" }] };
+          globalThis.fetch = mockOllama(async () => new Response(`data: ${JSON.stringify(answer)}\n\ndata: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } }), http);
+          await startServer({ dataDirectory: process.env.RUNNER_TEMP + "/data", providerKey: "ab".repeat(32), host: "127.0.0.1", port: 8787, modelId: "ollama/example", token: "t".repeat(40) });
+          console.log("READY");
+          T
+          (cd old && bun serve.ts) & sleep 6
+          cat > $work/Probe.swift <<'S'
+          import Foundation
+          @main struct Probe {
+              @MainActor static func main() async throws {
+                  func say(_ name: String, _ ok: Bool) { print("OLD", ok ? "ok" : "FAILED", name) }
+                  let connection = try Connection(address: "http://127.0.0.1:8787", token: String(repeating: "t", count: 40))
+                  let server = Server(connection: connection)
+                  try await server.refresh()
+                  let id = server.agents[0].id
+                  say("agents", server.agents.count == 1 && server.sharedAgents.isEmpty && server.agents[0].isManaged)
+                  do { try await server.refreshPeople(); say("people", false) } catch { say("people are politely unsupported", error as? PeopleError == .unsupported && server.isMine) }
+                  let api = ChatAPI(connection: connection, id: id)
+                  let chat = ChatSession(server: server, connection: connection)
+                  chat.select(id)
+                  let follow = Task { await chat.follow(.init(agent: id, active: true, nerdMode: false, retries: 0)) }
+                  try await api.send(.init(text: "Hello", replyTo: nil, files: []), key: UUID(), installation: nil)
+                  for _ in 0..<80 where chat.messages.last?.text != "Hello there" { try await Task.sleep(for: .milliseconds(100)) }
+                  let messages = chat.messages
+                  say("live chat", messages.last?.text == "Hello there" && messages.first { $0.role == "user" }?.isMine == true && !chat.isShared && chat.subtitle == nil)
+                  try await api.react("👍", to: messages.last!.id, installation: nil)
+                  say("reaction", try await api.snapshot().messages.last { $0.id == messages.last!.id }?.reaction == "👍")
+                  let settings = try await api.settings()
+                  say("settings", !settings.isShared && settings.canShare != true)
+                  let changed = try await api.settings(change: settings.change(to: AgentLook(shape: .mug, color: .teal)))
+                  say("change look", changed.look.shape == .mug)
+                  let other = try await server.create("Garden")!.id
+                  try await server.pin([other])
+                  say("create and pin", server.pinnedAgents.map(\.id) == [other])
+                  let secrets = try await api.secrets(change: .add(collection: "Mail", name: "Token", value: "made up"))
+                  say("secrets", secrets.count == 1)
+                  try await server.loadConnections(of: id)
+                  say("connections", server.connections(of: id)?.isEmpty == true)
+                  try await server.delete(other)
+                  say("delete", server.agents.count == 1)
+                  follow.cancel()
+                  print("OLD finished"); exit(0)
+              }
+          }
+          S
+          cat > $work/Old.app/Contents/Info.plist <<P
+          <?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>app.homeward.old</string><key>CFBundleName</key><string>Old</string><key>CFBundleExecutable</key><string>Old</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleVersion</key><string>1</string><key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><true/></dict></dict></plist>
+          P
+          xcodebuild -resolvePackageDependencies -project apps/apple/Homeward.xcodeproj -scheme Homeward -derivedDataPath build | tail -1
+          frameworks=$(dirname "$(find build/SourcePackages/artifacts -path '*macos-*' -name Sparkle.framework | head -1)")
+          xcrun --sdk macosx swiftc -parse-as-library -Onone -swift-version 6 -target arm64-apple-macos26.0 -F "$frameworks" -Xlinker -rpath -Xlinker "$frameworks" $(find apps/apple/Homeward -name '*.swift' ! -name HomewardApp.swift) $work/Probe.swift -o $work/Old.app/Contents/MacOS/Old 2>&1 | grep -A4 error: | head -40
+          codesign --force --sign - $work/Old.app
+          perl -e 'alarm 90; exec @ARGV' $work/Old.app/Contents/MacOS/Old
+          kill %1; exit 0
