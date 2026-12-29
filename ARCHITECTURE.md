@@ -92,7 +92,7 @@ The server owns:
 - Agent workspaces and tool execution.
 - Homeward-specific Pi and MCP configuration.
 
-The server does not depend on Homeward-operated hosting. The server owner selects local Ollama models. For OpenAI, the owner can configure models and an API key in the process environment. The server does not save this key. As an alternative, the owner can enable one ChatGPT account with a separate encryption key. At sign-in, the server gets the list of models from the account. It only offers models that Pi supports. The server checks the list again on the first agent settings request after a restart or after five minutes. Concurrent requests share one check. If the check fails, the server keeps the last list and waits 30 seconds before it can try again.
+The server does not depend on Homeward-operated hosting. The server owner selects local Ollama models. In the Mac app, the user can also install a [model on the Mac](#models-on-the-mac). For OpenAI, the owner can configure models and an API key in the process environment. The server does not save this key. As an alternative, the owner can enable one ChatGPT account with a separate encryption key. At sign-in, the server gets the list of models from the account. It only offers models that Pi supports. The server checks the list again on the first agent settings request after a restart or after five minutes. Concurrent requests share one check. If the check fails, the server keeps the last list and waits 30 seconds before it can try again.
 
 ## Apple app
 
@@ -145,6 +145,25 @@ The Mac app can connect an iPhone or iPad. When the user approves, it tells Tail
 
 The included server uses the data directory `~/.config/homeward`. A server without the app uses the same directory. During setup, the app writes `HOMEWARD_PORT` and `HOMEWARD_MODEL` to `config.env`.
 
+### Models on the Mac
+
+```mermaid
+flowchart LR
+    server["Homeward server"] -->|"HTTP on 127.0.0.1"| engine["Homeward Engine"]
+    server -->|"Downloads"| hub["Hugging Face"]
+    engine --> gpu["Mac GPU"]
+```
+
+The server contains a list of models that passed the evals. Each entry has a pinned revision, the size and SHA-256 of each file, the context length, and the minimum memory. The list has the best model first. The server recommends the first model that fits in the memory of the Mac. If no model fits, the app recommends ChatGPT.
+
+The user starts each download. The server gets the files from Hugging Face without an account and saves them in `models` in the data directory. It checks each file before the model becomes available. It continues an interrupted download, also after a restart.
+
+The app bundle contains Homeward Engine, a small program that uses MLX, the machine learning library from Apple. The Mac app gives its location to the server in `HOMEWARD_ENGINE`. Without this value, the server offers no models of its own. MLX needs the GPU, which Docker on a Mac cannot use. Thus, a server in Docker can use Ollama but not these models.
+
+The server starts the engine for the first request. The engine listens on a free loopback port and accepts only the token that the server made for it. It has one model in memory and answers one request at a time. It keeps the state of the last two conversations, so that a reply reads only the new text. The server stops the engine after 30 minutes without a request. The engine also stops if the server ends.
+
+The context length is a fixed value for each model. The server gives Pi the same compaction settings as for an Ollama model with that context.
+
 ### Mac app updates
 
 ```mermaid
@@ -186,6 +205,9 @@ DELETE /v1/providers/openai
 GET    /v1/providers/:provider
 PUT    /v1/providers/:provider
 DELETE /v1/providers/:provider
+GET    /v1/local-models
+PUT    /v1/local-models/:id
+DELETE /v1/local-models/:id
 GET    /v1/secrets
 POST   /v1/secrets
 PUT    /v1/secrets/:uuid
