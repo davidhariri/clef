@@ -61,6 +61,8 @@ final class ShareTest: XCTestCase {
     @MainActor
     private func openShareSheet(for page: URL) {
         safari.open(page)
+        find("Harbour walks", in: safari)
+        _ = safari.buttons["StopButton"].waitForNonExistence(timeout: 60)
         tap("Page Menu", in: safari)
         tap("Share", in: safari)
     }
