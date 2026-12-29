@@ -1,0 +1,12 @@
+{
+  "name": "homeward-site",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-28",
+  "workers_dev": false,
+  "routes": [
+    {
+      "pattern": "homeward.dhariri.com",
+      "custom_domain": true
+    }
+  ]
+}
