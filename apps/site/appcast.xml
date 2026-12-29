@@ -5,22 +5,21 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>Homeward</title>
         <sparkle:bundleIdentifier>app.clef.chat</sparkle:bundleIdentifier>
         <item>
-            <title>0.1.92</title>
-            <pubDate>Tue, 29 Dec 2026 22:48:36 +0000</pubDate>
-            <sparkle:version>76</sparkle:version>
-            <sparkle:shortVersionString>0.1.92</sparkle:shortVersionString>
+            <title>0.1.93</title>
+            <pubDate>Tue, 29 Dec 2026 23:21:36 +0000</pubDate>
+            <sparkle:version>77</sparkle:version>
+            <sparkle:shortVersionString>0.1.93</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="markdown"><![CDATA[- Switching between agents is faster with the model that runs on your Mac, because it keeps more chats ready.
-- On a Mac with 64 GB of memory or more, Homeward can download and run Qwen4 35B itself. The download is about 32 GB.
-- Your own agents can no longer use Docker or scheduled jobs to get to the files of other agents. This also means that they can't run Docker commands on the Mac.
+            <description sparkle:format="markdown"><![CDATA[- A server can now start new agents with a model that Homeward runs itself, instead of Ollama or OpenAI. For example, set `HOMEWARD_MODEL=local/qwen4-35b-a3b` in `config.env` and restart Homeward on that Mac.
+- Nothing changed in the iPhone and iPad app.
 
 
 ]]></description>
-            <enclosure url="https://github.com/davidhariri/homeward/releases/download/v0.1.0-alpha.92/Homeward.zip" length="83450220" type="application/octet-stream" sparkle:edSignature="YlfP1Tz3KJxMArm+OqDXjP8iLXFUTxP+C57i2I+mhwmJhR4SgVa2nkVakik1Dlyc5YlgK4EIL/ak8cBpr3ZQBw=="></enclosure>
+            <enclosure url="https://github.com/davidhariri/homeward/releases/download/v0.1.0-alpha.93/Homeward.zip" length="83631083" type="application/octet-stream" sparkle:edSignature="1HTxMuBpHC/UO392zUPZZJN8w8p6H2//s+Hi1vXn4gjUubjvKgCpOmvRDnjCI5k18vEfLKWVEQRzxpnI5fs5BQ=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: bB3YP37L2/oOd6LkOJixcUsxrf/+9NU20xQa/QOJ8F3xQy+asQ7z+l38H4EjEX7dtl7RYuXX6MyTPDCDjQxtCw==
-length: 1675
+edSignature: qlnagzCcF9aZLEQDrXO9zN6lXH2Rjy2kcVdEFHnFy66wxONNw9yQvo5n3UW1F+GNd4WK7AWroT4sK29tlr0QDA==
+length: 1540
 -->
