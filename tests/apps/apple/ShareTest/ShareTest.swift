@@ -22,8 +22,7 @@ final class ShareTest: XCTestCase {
         find("Send to Agent", in: safari)
         capture("homeward")
         tap("Chief", in: safari)
-        tap("Add a message", in: safari)
-        safari.typeText("Plan this")
+        type("Plan this", into: "Add a message", in: safari)
         capture("ready")
         tap("Send", in: safari)
         XCTAssertTrue(element("Send to Agent", in: safari).waitForNonExistence(timeout: 30))
@@ -36,20 +35,20 @@ final class ShareTest: XCTestCase {
 
     @MainActor
     private func connect(_ homeward: XCUIApplication, to address: String) {
-        tap("Server address", in: homeward)
-        homeward.typeText(address)
-        tap("Access token", in: homeward)
-        homeward.typeText("fixture")
+        type(address, into: "Server address", in: homeward)
+        type("fixture", into: "Access token", in: homeward)
         tap("Connect", in: homeward)
         find("Ready when you are.", in: homeward)
         let refusal = homeward.buttons["Not Now"]
-        if refusal.waitForExistence(timeout: 60) { refusal.tap() }
+        if refusal.waitForExistence(timeout: 60) {
+            refusal.tap()
+            _ = refusal.waitForNonExistence(timeout: 30)
+        }
     }
 
     @MainActor
     private func chat(_ homeward: XCUIApplication) {
-        tap("Message", in: homeward)
-        homeward.typeText("Hello")
+        type("Hello", into: "Message", in: homeward)
         tap("Send", in: homeward)
 
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
@@ -85,6 +84,13 @@ final class ShareTest: XCTestCase {
     @MainActor
     private func tap(_ label: String, in app: XCUIApplication) {
         find(label, in: app).tap()
+    }
+
+    @MainActor
+    private func type(_ text: String, into label: String, in app: XCUIApplication) {
+        tap(label, in: app)
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 10) { tap(label, in: app) }
+        app.typeText(text)
     }
 
     @MainActor
