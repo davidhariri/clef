@@ -29,6 +29,8 @@ actor PushRelay {
         let challenge: String
     }
 
+    private struct IdentityRejected: Error {}
+
     private struct Registration: Encodable {
         let deviceToken: String
         let challenge: String
@@ -46,6 +48,20 @@ actor PushRelay {
         }
 
         guard service.isSupported else { throw ChatError.unavailable }
+        let value: Handle
+        do {
+            value = try await handle(for: token)
+        } catch is IdentityRejected {
+            Log.notifications.notice("Replacing the rejected push identity")
+            try KeychainItem.pushIdentity.write(Data())
+            value = try await handle(for: token)
+        }
+
+        try KeychainItem.pushHandle.write(JSONEncoder().encode(Cache(digest: digest, value: value)))
+        return value
+    }
+
+    private func handle(for token: Data) async throws -> Handle {
         let challenge = try await fetch(Challenge.self, URLRequest(url: base.appending(path: "challenge"))).challenge
         let identity = try await identity(challenge)
         let deviceToken = token.map { String(format: "%02x", $0) }.joined()
@@ -53,11 +69,8 @@ actor PushRelay {
         let assertion: Data
         do {
             assertion = try await service.generateAssertion(identity.keyId, clientDataHash: Data(hash))
-        } catch {
-            if (error as? DCError)?.code == .invalidKey {
-                try? KeychainItem.pushIdentity.write(Data())
-            }
-            throw error
+        } catch let error as DCError where error.code == .invalidKey {
+            throw IdentityRejected()
         }
 
         let input = Registration(deviceToken: deviceToken, challenge: challenge, keyId: identity.keyId,
@@ -66,9 +79,7 @@ actor PushRelay {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(input)
-        let value = try await fetch(Handle.self, request)
-        try KeychainItem.pushHandle.write(JSONEncoder().encode(Cache(digest: digest, value: value)))
-        return value
+        return try await fetch(Handle.self, request)
     }
 
     private func identity(_ challenge: String) async throws -> Identity {
@@ -90,7 +101,9 @@ actor PushRelay {
 
     private func fetch<Value: Decodable>(_ type: Value.Type, _ request: URLRequest) async throws -> Value {
         let (data, response) = try await session.data(for: request)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw ChatError.unavailable }
+        let status = (response as? HTTPURLResponse)?.statusCode
+        if status == 401 { throw IdentityRejected() }
+        guard status == 200 else { throw ChatError.unavailable }
 
         return try JSONDecoder().decode(type, from: data)
     }

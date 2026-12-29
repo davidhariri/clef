@@ -10,6 +10,9 @@ typealias PlatformApplicationDelegate = UIApplicationDelegate
 @MainActor @Observable
 final class ReplyNotifications {
     static let shared = ReplyNotifications()
+    #if os(iOS)
+    private static let retries: [Duration] = [.seconds(2), .seconds(10)]
+    #endif
     private static let options: UNAuthorizationOptions = [.alert, .sound, .badge]
     private let center = UNUserNotificationCenter.current()
     private var asking = false
@@ -38,13 +41,21 @@ final class ReplyNotifications {
 
     var status: String {
         switch permission {
-        case .authorized: failed ? "Setup incomplete" : "On"
+        case .authorized: failed ? "Couldn’t finish setup" : settingUp ? "Setting up…" : "On"
         case .denied: "Off"
         case .notDetermined: "Not requested"
         case .provisional: "Quiet delivery"
         case .ephemeral: "Temporary"
         default: "Checking…"
         }
+    }
+
+    private var settingUp: Bool {
+        #if os(iOS)
+        update != nil && readyUntil == 0
+        #else
+        false
+        #endif
     }
 
     func sent() {
@@ -140,7 +151,16 @@ final class ReplyNotifications {
         subscribe()
     }
 
-    func registrationFailed() {
+    func retry() async {
+        update?.cancel()
+        update = nil
+        readyUntil = 0
+        failed = false
+        await refresh()
+    }
+
+    func registrationFailed(_ error: Error) {
+        Log.notifications.error("Apple push registration failed: \((error as NSError).domain, privacy: .public) \((error as NSError).code)")
         if connection != nil, permission != .denied { failed = true }
     }
 
@@ -160,18 +180,30 @@ final class ReplyNotifications {
 
         update = Task {
             defer { if !Task.isCancelled { update = nil } }
-            do {
-                let handle = try await PushRelay.shared.register(token)
-                try Task.checkCancellation()
-                let key = try? PreviewKey.register(connection, installation: installation)
-                try await setSubscription(connection, handle: handle.handle, previewKey: key).value
-                try Task.checkCancellation()
-                readyUntil = key == nil ? 0 : handle.expiresAt
-                failed = false
-            } catch {
-                if !Task.isCancelled { failed = true }
+            for delay in Self.retries.map(Optional.some) + [nil] {
+                do {
+                    try await register(token, with: connection)
+                    return
+                } catch {
+                    guard !Task.isCancelled else { return }
+
+                    Log.notifications.error("Reply notification setup failed: \((error as NSError).domain, privacy: .public) \((error as NSError).code)")
+                    guard let delay else { break }
+                    do { try await Task.sleep(for: delay) } catch { return }
+                }
             }
+            failed = true
         }
+    }
+
+    private func register(_ token: Data, with connection: Connection) async throws {
+        let handle = try await PushRelay.shared.register(token)
+        try Task.checkCancellation()
+        let key = try? PreviewKey.register(connection, installation: installation)
+        try await setSubscription(connection, handle: handle.handle, previewKey: key).value
+        try Task.checkCancellation()
+        readyUntil = key == nil ? 0 : handle.expiresAt
+        failed = false
     }
     #endif
 }
@@ -192,7 +224,7 @@ final class NotificationDelegate: NSObject, PlatformApplicationDelegate, UNUserN
     }
 
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
-        ReplyNotifications.shared.registrationFailed()
+        ReplyNotifications.shared.registrationFailed(error)
     }
     #endif
 
@@ -226,27 +258,40 @@ struct NotificationSettings: View {
 
     var body: some View {
         Section {
-            LabeledContent {
-                if notifications.permission == .notDetermined {
-                    Button("Turn On") { notifications.sent() }
-                } else if let url = systemSettings {
-                    Button("Open Settings") { openURL(url) }
-                }
-            } label: {
-                SettingsRow(symbol: "bell.badge", title: Text("Reply notifications"), detail: Text(notifications.status))
-            }
+            #if os(macOS)
+            LabeledContent { action } label: { summary }
+            #else
+            summary
+            action.rowAction()
+            #endif
         } footer: {
             #if os(macOS)
             Text("Alerts arrive while Homeward is open on this Mac. They can show the agent’s name and part of the reply.")
             #else
             if notifications.failed {
-                Text("iOS allows notifications, but Homeward couldn’t finish setup. Open Homeward again to retry.")
+                Text("iOS allows notifications, but Homeward couldn’t finish setting them up. Check your connection, then try again.")
             } else {
                 Text("Alerts can show the agent’s name and part of the reply. You can hide previews in iOS Settings.")
             }
             #endif
         }
         .task { await notifications.refresh() }
+    }
+
+    private var summary: some View {
+        SettingsRow(symbol: "bell.badge", title: Text("Reply notifications"), detail: Text(notifications.status))
+    }
+
+    @ViewBuilder private var action: some View {
+        if notifications.permission == .notDetermined {
+            Button("Turn On") { notifications.sent() }
+        } else if notifications.failed {
+            #if os(iOS)
+            Button("Try Again") { Task { await notifications.retry() } }
+            #endif
+        } else if let url = systemSettings {
+            Button("Open Settings") { openURL(url) }
+        }
     }
 
     private var systemSettings: URL? {
