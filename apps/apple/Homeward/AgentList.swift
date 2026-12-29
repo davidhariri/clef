@@ -59,31 +59,11 @@ struct AgentList: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let pinned = server.pinnedAgents
-        let recent = server.recentAgents
-
         List(selection: $selection) {
-            if pinned.isEmpty {
-                ForEach(recent, content: row)
-            } else {
-                Section {
-                    ForEach(pinned, content: row)
-                        .onMove(perform: server.readOnly ? nil : movePins)
-                } header: {
-                    heading("Pinned")
-                }
-
-                if !recent.isEmpty {
-                    Section {
-                        ForEach(recent, content: row)
-                    } header: {
-                        heading("Recent")
-                    }
-                }
-            }
+            rows
         }
         .listStyle(.sidebar)
-        .animation(reduceMotion ? nil : .default, value: pinned.map(\.id))
+        .animation(reduceMotion ? nil : .default, value: server.pinnedAgents.map(\.id))
         .scrollContentBackground(.hidden)
         .pageBackground(compact ? .surface : .sidebar)
         .disabled(server.saving)
@@ -144,6 +124,32 @@ struct AgentList: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(editor.error ?? "")
+        }
+    }
+
+    @ViewBuilder
+    private var rows: some View {
+        let pinned = server.pinnedAgents
+        let recent = server.recentAgents
+
+        if pinned.isEmpty {
+            ForEach(recent) { row($0) }
+        } else {
+            Section {
+                ForEach(pinned) { row($0) }
+                    .onMove { movePins(from: $0, to: $1) }
+                    .moveDisabled(server.readOnly)
+            } header: {
+                heading("Pinned")
+            }
+
+            if !recent.isEmpty {
+                Section {
+                    ForEach(recent) { row($0) }
+                } header: {
+                    heading("Recent")
+                }
+            }
         }
     }
 

@@ -6,12 +6,13 @@ xcodebuild -resolvePackageDependencies -project apps/apple/Homeward.xcodeproj -s
 F=$(dirname "$(find $W/p/artifacts -path '*macos-*' -name Sparkle.framework | head -1)")
 if [ $1 = mac ]; then
 xcrun --sdk macosx swiftc -parse-as-library -j 3 -swift-version 6 -target arm64-apple-macos26.0 -F "$F" -Xlinker -rpath -Xlinker "$F" $SRC -o $W/Mac.app/Contents/MacOS/LookProbe 2>&1 | grep -A4 error:
+[ -x $W/Mac.app/Contents/MacOS/LookProbe ] || exit 1
 swiftc .github/look/mouse.swift -o $W/mouse
-command -v bun || { npm i -g bun@1.5.0 >/dev/null 2>&1 || brew install bun >/dev/null; }
+which bun npm node; command -v bun || { npm i -g bun@1.5.0 >/dev/null 2>&1 || brew install bun >/dev/null; }
 bun install --frozen-lockfile >/dev/null 2>&1
-HOMEWARD_HOME=$W/home HOMEWARD_TOKEN=look HOMEWARD_PORT=8799 HOMEWARD_MODEL=ollama/example bun --no-env-file apps/server/src/main.ts > $W/server.log 2>&1 & S=$!
-sleep 5; tail -3 $W/server.log
-api() { curl -s -X "$1" -H "authorization: Bearer look" -H "content-type: application/json" -H "idempotency-key: $(uuidgen)" "http://127.0.0.1:8799/v1/conversations$2" ${3:+-d "$3"}; }
+HOMEWARD_HOME=$W/home HOMEWARD_TOKEN=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef HOMEWARD_PORT=8799 HOMEWARD_MODEL=ollama/example bun --no-env-file apps/server/src/main.ts > $W/server.log 2>&1 & S=$!
+sleep 5; cat $W/server.log; bun --version
+api() { curl -s -X "$1" -H "authorization: Bearer 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" -H "content-type: application/json" -H "idempotency-key: $(uuidgen)" "http://127.0.0.1:8799/v1/conversations$2" ${3:+-d "$3"}; }
 for t in Shopper Research "Trip planning" Garden; do api POST "" "{\"title\":\"$t\"}" >/dev/null; done
 state() { echo "STATE $1 $(api GET "" | python3 -c 'import json,sys; print([(c["title"],c["pinned"]) for c in json.load(sys.stdin)["conversations"]])')"; }
 ids() { api GET "" | python3 -c 'import json,sys; d={c["title"]:c["id"] for c in json.load(sys.stdin)["conversations"]}; print(json.dumps({"ids":[d[t] for t in sys.argv[1:]]}))' "$@"; }
@@ -32,6 +33,7 @@ kill $P; sleep 1; $W/Mac.app/Contents/MacOS/LookProbe -dark YES & P=$!
 sleep 10; shot mac-dark; kill $P; kill $S
 else
 xcrun --sdk iphonesimulator swiftc -parse-as-library -j 3 -swift-version 6 -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target arm64-apple-ios18.0-simulator $SRC -o $W/Phone.app/LookProbe 2>&1 | grep -A4 error:
+[ -x $W/Phone.app/LookProbe ] || exit 1
 command -v axe || brew install cameroncooke/axe/axe >/dev/null 2>&1
 phone() { D=$(xcrun simctl create Look$1 "$2"); xcrun simctl boot $D; xcrun simctl bootstatus $D >/dev/null; sleep 45; xcrun simctl install $D $W/Phone.app
   for d in NO YES; do xcrun simctl launch --terminate-running-process $D app.homeward.LookProbe -dark $d $3; sleep 8; xcrun simctl io $D screenshot $W/shots/$1-$d.png; done; }

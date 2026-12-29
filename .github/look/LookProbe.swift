@@ -8,7 +8,7 @@ struct LookProbe: App {
     private let pad = UserDefaults.standard.bool(forKey: "pad")
     init() {
         #if os(macOS)
-        _server = State(initialValue: Server(connection: try! Connection(address: "http://127.0.0.1:8799", token: "look")))
+        _server = State(initialValue: Server(connection: try! Connection(address: "http://127.0.0.1:8799", token: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")))
         #else
         let server = Server(connection: nil)
         let rows = [("Chief", "Your week looks clear until Thursday."), ("Shopper", "Found two that ship by Friday."), ("Research", "Three papers are worth a read."), ("Trip planning", "The 9:40 train is the better choice."), ("Garden", "Water the tomatoes tonight.")]
