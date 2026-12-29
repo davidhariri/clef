@@ -229,6 +229,10 @@ POST   /v1/connections/:uuid/sign-in
 PUT    /v1/connections/:uuid/sign-in
 DELETE /v1/connections/:uuid/sign-in
 GET    /v1/connections/:uuid/icon
+GET    /v1/devices/:installation/agents/:id
+PUT    /v1/devices/:installation/agents/:id
+GET    /v1/devices/:installation/events
+POST   /v1/devices/:installation/requests/:uuid
 GET    /v1/conversations/:id/routines
 POST   /v1/conversations/:id/routines
 PATCH  /v1/conversations/:id/routines/:uuid
@@ -375,6 +379,32 @@ An optional check script runs before the model. It runs in the agent workspace w
 
 Image generation requires an approved image model, an API key, and confirmation for each request. A Pi task calls the image provider. A session document records each request ID to prevent a second charge on replay. The prompt and JPEG stay in memory. The server does not restart image generation after interruption.
 
+## Apple data
+
+An agent can read data that Apple keeps on the devices of the user: the current location, calendar events, open reminders, and Health. The `use_device` tool only reads. A device answers while Homeward is open on it. The push relay has no part in this.
+
+```mermaid
+sequenceDiagram
+    participant A as Agent
+    participant S as Homeward server
+    participant D as Homeward on the device
+    participant F as Apple frameworks
+    D->>S: Open the request stream of this device
+    A->>S: use_device
+    S->>S: Check the permission of this agent on this device
+    S->>D: Request with an ID, the data type, and the days
+    D->>F: Read
+    F-->>D: Data
+    D->>S: Answer with the ID
+    S-->>A: Data
+```
+
+The user turns on each type of data for one agent on one device, in **Agent Settings → Apple data**. The app names the data and the model provider that gets it. Then iOS or macOS asks for its own permission. The server stores the permissions and the device names in `devices.sqlite`. It does not store the data there. An answer is a tool result, so it stays in the conversation, and the model provider of the agent gets it. When the user turns off a type, later requests fail. Old answers stay in the conversation.
+
+An app that shares no Apple data does not open the request stream. The server first asks the device that sent the last message, then other devices with the permission. If a device disconnects before it answers, the server sends the request again to a device that is connected. A request ends after 30 seconds. The server checks the permission again when an answer arrives. An answer can be at most 64 KB.
+
+The app sends at most 200 events or reminders. For Health, it sends the steps, active energy, sleep, resting heart rate, heart rate variability, and weight as one row for each day, or for each week if the period is longer than 31 days. It also sends a list of workouts. It never sends single measurements. iOS does not tell an app that the user refused a type of Health data, so missing data can mean a refusal. Health is not available on a Mac or on a locked device. Helpers can use the tool with the permissions of their agent.
+
 ## ChatGPT connection
 
 All authenticated devices can manage the connection. The server reports the connection state and the account email if available. It does not return saved credentials.
@@ -467,6 +497,7 @@ Each relay uses one APNs environment and app ID. It reuses an HTTP/2 connection 
 - The server always provides local file and Bash tools. It does not pass the server process environment to Bash. This prevents accidental inheritance of the client token and provider keys, but it is not an operating-system sandbox.
 - The server denies Internet tools by default. An authenticated client can read or change the `internet` Boolean in the settings of an agent. The agent catalog stores this permission. After an upgrade, each existing agent keeps the permission that all agents shared.
 - The model receives the current Internet permission of its agent. Helpers use the permission of the agent that started them. When Internet access is on, Pi Codemode makes `tools.search` and `tools.read` available. When a client turns access off, the server stops the active web tasks of that agent and removes its `codemode` tool.
+- Each device decides which Apple data it gives to an agent, and the server enforces this for `use_device`. This is not a security boundary between agents, because Bash and the file tools have the authority of the server user.
 - Homeward keeps its Pi and MCP configuration under its own directory. It never loads the server user's existing Pi configuration.
 - Pi Codemode runs JavaScript in QuickJS in a separate process without server credentials. The server limits memory, time, concurrent tasks, requests, and output.
 - Without an Exa account, the worker uses the Exa provider from Pi Web Access. It sends search terms to the public Exa MCP endpoint without a key. With an account, the worker asks the server for each search. The server sends the search through the saved Exa connection and returns only the results. The worker never receives the token. The server keeps this account as a connection without an agent. All agents with Internet access search through it. It does not load local Pi settings or switch to another provider. It reads public HTTPS pages directly. Sites can see the server's public IP address. Search terms and URLs can contain private information.

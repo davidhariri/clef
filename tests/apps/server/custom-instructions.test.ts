@@ -475,6 +475,7 @@ test("each model request uses the latest user guidance without exposing it in ch
     "codemode",
     "use_connection",
     "manage_connections",
+    "use_device",
     "helper",
     "list_agents",
     "message_agent",

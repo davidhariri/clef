@@ -803,6 +803,7 @@ test("a greeting starts a timed turn and blocks unsolicited tool calls even with
     "codemode",
     "use_connection",
     "manage_connections",
+    "use_device",
     "helper",
     "list_agents",
     "message_agent",

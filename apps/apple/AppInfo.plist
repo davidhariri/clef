@@ -19,6 +19,18 @@
 	<true/>
 	<key>SURequireSignedFeed</key>
 	<true/>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Agents that you allow can ask where you are, for example to find places nearby.</string>
+	<key>NSLocationUsageDescription</key>
+	<string>Agents that you allow can ask where you are, for example to find places nearby.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Agents that you allow can read your events, for example to plan your day. Homeward does not change them.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Agents that you allow can read your open reminders. Homeward does not change them.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Agents that you allow can read your activity, sleep, workouts, heart data and weight to answer your health and fitness questions.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Homeward only reads Health data and never changes it.</string>
 	<key>NSUserActivityTypes</key>
 	<array>
 		<string>INSendMessageIntent</string>

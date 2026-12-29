@@ -197,6 +197,10 @@ Set `HOMEWARD_PROVIDER_KEY` as described above. Each agent has its own secrets. 
 
 An agent can use its saved secrets in its commands and check scripts. The variable is the collection and the name in capitals: `GitHub` and `Token` become `$GITHUB_TOKEN`. A command gets only the secrets it names, and Homeward replaces their values with `[secret]` in its output. This prevents accidents, not misuse: a command can still save, change, or send a value it receives. Save only keys that you trust the agent with, and prefer keys with limited access. If two secrets have the same variable, neither is available until you delete one. You can save it again under another name.
 
+### Apple data
+
+An agent can read your location, calendar, reminders, and Health data. In **Agent Settings → Apple data**, turn on what this device shares with that agent. Health needs an iPhone or iPad. Homeward has to be open on the device when the agent asks, so routines usually can't use it. Answers stay in the chat and go to the agent's model provider.
+
 ### Connections
 
 Ask an agent to connect a service, such as “Connect Linear”. It finds the address, connects, and uses the service at once. An agent can also suggest a service. Nothing connects until you tap the button on its card. If the service needs an account, sign in on the service’s own page. Your agents never see your password.
