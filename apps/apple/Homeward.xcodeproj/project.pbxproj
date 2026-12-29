@@ -80,9 +80,9 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
-				CURRENT_PROJECT_VERSION = 76;
+				CURRENT_PROJECT_VERSION = 77;
 				MARKETING_VERSION = 0.1.0;
-				"MARKETING_VERSION[sdk=macosx*]" = 0.1.92;
+				"MARKETING_VERSION[sdk=macosx*]" = 0.1.93;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
 				SDKROOT = auto;
@@ -99,9 +99,9 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
-				CURRENT_PROJECT_VERSION = 76;
+				CURRENT_PROJECT_VERSION = 77;
 				MARKETING_VERSION = 0.1.0;
-				"MARKETING_VERSION[sdk=macosx*]" = 0.1.92;
+				"MARKETING_VERSION[sdk=macosx*]" = 0.1.93;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
 				SDKROOT = auto;
