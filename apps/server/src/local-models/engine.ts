@@ -3,8 +3,8 @@ import { randomBytes } from "node:crypto";
 import { createInterface } from "node:readline";
 import { logInfo, logWarning } from "../log/index.ts";
 
-const idleTime = 30 * 60_000;
-const startTime = 5 * 60_000;
+const minute = 60_000;
+const startTime = 5 * minute;
 
 export type EngineAddress = {
   baseUrl: string;
@@ -13,6 +13,7 @@ export type EngineAddress = {
 
 type Running = {
   id: string;
+  idleTime: number;
   process: ChildProcess;
   address: Promise<EngineAddress>;
 };
@@ -24,7 +25,7 @@ export function modelEngine(path: string) {
   let turn: Promise<unknown> = Promise.resolve();
   const waiting: (() => void)[] = [];
 
-  function start(id: string, folder: string, context: number): Running {
+  function start(id: string, folder: string, context: number, roomy: boolean): Running {
     const token = randomBytes(32).toString("hex");
     const child = spawn(
       path,
@@ -70,6 +71,7 @@ export function modelEngine(path: string) {
     address.catch(() => ended(child));
     return {
       id,
+      idleTime: (roomy ? 12 * 60 : 30) * minute,
       process: child,
       address,
     };
@@ -96,7 +98,8 @@ export function modelEngine(path: string) {
     users -= 1;
     if (users) return;
     for (const resolve of waiting.splice(0)) resolve();
-    idle = setTimeout(() => void stop(), idleTime);
+    if (!running) return;
+    idle = setTimeout(() => void stop(), running.idleTime);
     idle.unref();
   }
 
@@ -104,11 +107,11 @@ export function modelEngine(path: string) {
     while (users) await new Promise<void>((resolve) => waiting.push(resolve));
   }
 
-  async function claim(id: string, folder: string, context: number) {
+  async function claim(id: string, folder: string, context: number, roomy: boolean) {
     if (running?.id !== id) {
       await free();
       await stop();
-      running = start(id, folder, context);
+      running = start(id, folder, context, roomy);
     }
     clearTimeout(idle);
     users += 1;
@@ -116,8 +119,8 @@ export function modelEngine(path: string) {
   }
 
   return {
-    async use(id: string, folder: string, context: number) {
-      const claimed = turn.then(() => claim(id, folder, context));
+    async use(id: string, folder: string, context: number, roomy: boolean) {
+      const claimed = turn.then(() => claim(id, folder, context, roomy));
       turn = claimed.catch(() => undefined);
       const { address } = await claimed;
       try {
