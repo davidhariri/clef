@@ -41,6 +41,8 @@ function hubServer() {
     port: 0,
     async fetch(request) {
       const { pathname } = new URL(request.url);
+      if (pathname === "/makers/shared/resolve/def456/processor.json")
+        return new Response(settings);
       if (!pathname.includes("/resolve/abc123/"))
         return new Response(null, {
           status: 404,
@@ -85,6 +87,15 @@ function model(id: string, minimumMemoryGB: number): LocalModel {
         name: "model.safetensors",
         size: weights.length,
         sha256: createHash("sha256").update(weights).digest("hex"),
+      },
+      {
+        name: "processor.json",
+        size: settings.length,
+        sha256: createHash("sha256").update(settings).digest("hex"),
+        from: {
+          repository: "makers/shared",
+          revision: "def456",
+        },
       },
     ],
   };
@@ -284,6 +295,7 @@ test("installs a model that new agents then use", async () => {
       files: [
         "config.json",
         "model.safetensors",
+        "processor.json",
       ],
     },
   ]);

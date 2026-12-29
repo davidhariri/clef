@@ -111,19 +111,17 @@ async function receive(
 ) {
   const stall = new AbortController();
   const timer = setTimeout(() => stall.abort(), stalled);
-  const response = await fetch(
-    `${source}/${model.repository}/resolve/${model.revision}/${file.name}`,
-    {
-      headers: {
-        "accept-encoding": "identity",
-        range: `bytes=${saved}-`,
-      },
-      signal: AbortSignal.any([
-        signal,
-        stall.signal,
-      ]),
+  const { repository, revision } = file.from ?? model;
+  const response = await fetch(`${source}/${repository}/resolve/${revision}/${file.name}`, {
+    headers: {
+      "accept-encoding": "identity",
+      range: `bytes=${saved}-`,
     },
-  );
+    signal: AbortSignal.any([
+      signal,
+      stall.signal,
+    ]),
+  });
   if (!response.ok || !response.body) {
     clearTimeout(timer);
     throw new Error(`Download answered ${response.status}`);

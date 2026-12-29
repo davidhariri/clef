@@ -15,6 +15,12 @@ struct ModelTokenizerLoader: MLXLMCommon.TokenizerLoader {
 
 private struct ModelTokenizer: MLXLMCommon.Tokenizer {
     let source: any Tokenizers.Tokenizer
+    private let emptyThought: EmptyThought?
+
+    init(source: any Tokenizers.Tokenizer) {
+        self.source = source
+        emptyThought = EmptyThought(source)
+    }
 
     var bosToken: String? { source.bosToken }
     var eosToken: String? { source.eosToken }
@@ -41,6 +47,35 @@ private struct ModelTokenizer: MLXLMCommon.Tokenizer {
         tools: [[String: any Sendable]]?,
         additionalContext: [String: any Sendable]?
     ) throws -> [Int] {
-        try source.applyChatTemplate(messages: messages, tools: tools, additionalContext: additionalContext)
+        let prompt = try source.applyChatTemplate(messages: messages, tools: tools, additionalContext: additionalContext)
+        guard let emptyThought, additionalContext?["enable_thinking"] as? Bool == false else { return prompt }
+        return emptyThought.restored(in: prompt)
+    }
+}
+
+private struct EmptyThought {
+    private let turn: [Int]
+    private let thought: [Int]
+
+    init?(_ tokenizer: any Tokenizers.Tokenizer) {
+        guard tokenizer.convertTokenToId("<|turn>") != nil, tokenizer.convertTokenToId("<|channel>") != nil else { return nil }
+        turn = tokenizer.encode(text: "<|turn>model\n", addSpecialTokens: false)
+        thought = tokenizer.encode(text: "<|channel>thought\n<channel|>", addSpecialTokens: false)
+    }
+
+    func restored(in prompt: [Int]) -> [Int] {
+        var result: [Int] = []
+        var rest = prompt[...]
+        while let token = rest.first {
+            guard rest.starts(with: turn) else {
+                result.append(token)
+                rest = rest.dropFirst()
+                continue
+            }
+            rest = rest.dropFirst(turn.count)
+            result += turn + thought
+            if rest.starts(with: thought) { rest = rest.dropFirst(thought.count) }
+        }
+        return result
     }
 }
