@@ -67,6 +67,10 @@ struct Look: View {
         content
             .task {
                 if screen == "window" { return }
+                if screen == "flow" {
+                    do { try await flow() } catch { print("FLOW FAILED", error) }
+                    exit(0)
+                }
                 do {
                     try await server.refresh()
                     try await server.refreshPeople()
@@ -127,4 +131,86 @@ struct Look: View {
         AgentSettingsView(server: server, api: ChatAPI(connection: connection, id: id), agentName: name) { _ in }
             .id(server.agents.count)
     }
+}
+
+@MainActor
+func flow() async throws {
+    func eventually(_ name: String, _ check: () async throws -> Bool) async throws {
+        for _ in 0..<60 {
+            if try await check() { return print("FLOW ok", name) }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        print("FLOW FAILED", name)
+    }
+    func fails(_ expected: PeopleError, _ work: () async throws -> Void) async -> Bool {
+        do { try await work() } catch { return error as? PeopleError == expected }
+        return false
+    }
+
+    let mine = try Connection(address: Demo.shared.url, token: Demo.shared.owner)
+    let sam = Server(connection: mine)
+    try await sam.refresh()
+    try await sam.refreshPeople()
+
+    try await ChatAPI.addPerson(mine, name: "Lea")
+    try await sam.refreshPeople()
+    let person = sam.people!.others.first { $0.name == "Lea" }!
+    let invitation = try await ChatAPI.invite(mine, id: person.id)
+    let link = ServerCode(server: mine.server, code: invitation.code).link
+    let opened = URL(string: link.absoluteString.replacingOccurrences(of: "https://homeward.dhariri.com/join/#", with: "homeward://join?"))!
+    let code = ServerCode(opened.absoluteString)!
+    try await eventually("link and app address give the same code") { ServerCode(link.absoluteString) == code && person.isInvited }
+    try await eventually("the same name is refused") { await fails(.duplicate) { try await ChatAPI.addPerson(mine, name: "lea") } }
+
+    let details = try await ChatAPI.invitation(code)
+    let hers = try await ChatAPI.join(code, device: "iPhone")
+    try await eventually("invitation details") { details.name == "Lea" && details.owner == "Sam" && details.kind == .person }
+    try await eventually("a code works once") { await fails(.expired) { _ = try await ChatAPI.join(code, device: "iPhone") } }
+
+    let lea = Server(connection: hers)
+    try await lea.refresh()
+    try await lea.refreshPeople()
+    try await eventually("she has her own Chief and the shared agents") {
+        lea.recentAgents.map(\.name) == ["Chief"] && Set(lea.sharedAgents.map(\.name)) == ["Kitchen", "Trips"] && !lea.isMine
+    }
+
+    let garden = try await lea.create("Balcony")!.id
+    let api = ChatAPI(connection: hers, id: garden)
+    let settings = try await api.share(["shared": true])
+    try await eventually("sharing her agent shows it to Sam, who can't change it") {
+        try await sam.refresh()
+        let seen = sam.sharedAgents.first { $0.id == garden }
+        return settings.isShared && seen?.isManaged == false && seen?.isRemovable == true
+    }
+
+    let reader = ChatAPI(connection: mine, id: garden)
+    try await api.send(.init(text: "Anyone home?", replyTo: nil, files: []), key: UUID(), installation: nil)
+    try await eventually("her message has her name for Sam and none for her") {
+        let his = try await reader.snapshot().messages.last
+        let own = try await api.snapshot().messages.last
+        return his?.from?.name == "Lea" && own?.isMine == true && own?.role == "user"
+    }
+    try await sam.refresh()
+    print("FLOW", sam.agent(garden)?.unread == 1 ? "ok" : "FAILED", "one unread message for Sam")
+
+    let mention = AgentMention(id: garden, name: "Balcony", offset: 0, numbered: false)
+    try await reader.send(.init(text: "@Balcony what is ripe?", replyTo: nil, files: [], mentions: [mention]), key: UUID(), installation: nil)
+    try await eventually("the agent answers a mention") { try await api.snapshot().messages.last?.role == "assistant" }
+
+    let extra = try await ChatAPI.deviceCode(hers, for: person.id)
+    let tablet = try await ChatAPI.join(ServerCode(server: hers.server, code: extra.code), device: "iPad")
+    let devices = try await ChatAPI.devices(tablet, of: person.id)
+    try await eventually("a second device") { devices.count == 2 && devices.first(where: \.current)?.name == "iPad" }
+    try await ChatAPI.removeDevice(mine, devices.first { $0.name == "iPad" }!.id, of: person.id)
+    try await eventually("a removed device is signed out") {
+        do { _ = try await ChatAPI.people(tablet); return false } catch { return true }
+    }
+
+    try await ChatAPI.removePerson(mine, id: person.id)
+    try await eventually("removing her keeps the shared agent for Sam") {
+        try await sam.refresh()
+        try await sam.refreshPeople()
+        return sam.sharedAgents.first { $0.id == garden }?.isManaged == true && !sam.people!.others.contains { $0.name == "Lea" }
+    }
+    print("FLOW finished")
 }

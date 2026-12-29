@@ -56,6 +56,7 @@ within 600 xcrun --sdk macosx swiftc -Onone -j 3 -parse-as-library -swift-versio
 stamp compiled; ls $mac/MacOS
 within 60 codesign --force --sign - $work/LookMac.app
 defaults write com.apple.universalaccess reduceTransparency -bool false; killall cfprefsd; stamp start
+LOOK=flow within 90 $mac/MacOS/Look 2>&1 | grep FLOW
 for name in window mention unshared share shared member people person join adddevice; do
   LOOK=$name $mac/MacOS/Look > $work/mac-$name.log 2>&1 & pid=$!
   sleep 8
