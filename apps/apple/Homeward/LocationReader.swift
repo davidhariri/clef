@@ -11,6 +11,8 @@ final class LocationReader: NSObject, CLLocationManagerDelegate {
         let place: String?
     }
 
+    private static let recentSeconds: TimeInterval = 60
+    private static let usefulAccuracy: CLLocationAccuracy = 200
     private let manager = CLLocationManager()
     private var permissionWaiters: [CheckedContinuation<Void, Never>] = []
     private var locationWaiters: [CheckedContinuation<CLLocation, Error>] = []
@@ -34,10 +36,7 @@ final class LocationReader: NSObject, CLLocationManagerDelegate {
     func read() async throws -> Place {
         guard allowed else { throw AppleDataError.denied }
 
-        let location = try await withCheckedThrowingContinuation { waiter in
-            locationWaiters.append(waiter)
-            if locationWaiters.count == 1 { manager.requestLocation() }
-        }
+        let location = if let recent { recent } else { try await current() }
         return Place(
             latitude: location.coordinate.latitude,
             longitude: location.coordinate.longitude,
@@ -45,6 +44,19 @@ final class LocationReader: NSObject, CLLocationManagerDelegate {
             measuredAt: location.timestamp.timeText,
             place: await Self.address(of: location)
         )
+    }
+
+    private var recent: CLLocation? {
+        guard let location = manager.location, (0...Self.usefulAccuracy).contains(location.horizontalAccuracy),
+              location.timestamp.timeIntervalSinceNow > -Self.recentSeconds else { return nil }
+        return location
+    }
+
+    private func current() async throws -> CLLocation {
+        try await withCheckedThrowingContinuation { waiter in
+            locationWaiters.append(waiter)
+            if locationWaiters.count == 1 { manager.requestLocation() }
+        }
     }
 
     private var allowed: Bool {

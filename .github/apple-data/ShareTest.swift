@@ -61,7 +61,13 @@ final class ShareTest: XCTestCase {
             let all = holder.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Select All' OR label BEGINSWITH 'Turn On All'")).firstMatch
             guard all.waitForExistence(timeout: 20) else { continue }
             all.tap(); sleep(1); capture(name)
-            holder.buttons["Allow"].firstMatch.tap()
+            for _ in 0..<4 {
+                let button = holder.buttons.matching(NSPredicate(format: "label IN {'Allow', 'Share', 'Continue', 'Done', 'Next'}")).firstMatch
+                if button.exists, button.isHittable { button.tap(); break }
+                holder.swipeUp()
+            }
+            sleep(2); capture(name + "-after")
+            if all.exists || holder.navigationBars["Health Access"].exists { print("HEALTH \(holder.debugDescription)") }
             return
         }
         capture(name)
