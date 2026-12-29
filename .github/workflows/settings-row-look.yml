@@ -17,7 +17,7 @@ jobs:
         with:
           persist-credentials: false
       - run: sudo xcode-select --switch "$(ls -d /Applications/Xcode_27.3*.app | sort | tail -1)"
-      - run: xcodebuild -downloadComponent MetalToolchain
+      - run: for n in 1 2 3 4 5; do xcodebuild -downloadComponent MetalToolchain && exit 0; sleep 45; done; exit 1
       - run: npm install --global bun@1.5.0
       - run: bun install --frozen-lockfile --ignore-scripts
       - run: bash .github/look/run.sh
