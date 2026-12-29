@@ -128,7 +128,7 @@ afterEach(async () => {
   });
 });
 
-async function start(memory = 24, local = true) {
+async function start(memory = 24, local = true, modelId?: string) {
   await server?.close();
   server = undefined;
   server = await startServer({
@@ -137,6 +137,7 @@ async function start(memory = 24, local = true) {
     port: 0,
     token,
     providerKey,
+    modelId,
     ...(local && {
       localModels: {
         engine,
@@ -303,6 +304,19 @@ test("installs a model that new agents then use", async () => {
   expect(log.find(({ request }) => request)).toMatchObject({
     effort: "none",
   });
+});
+
+test("starts new agents with the chosen model", async () => {
+  await start(64, true, "local/small");
+  await install("large");
+  await install("small");
+  const agent = await newAgent();
+  expect((await say(agent, "Hello")).text).toBe("Hello from small");
+  const { models: offered } = await (await request(`conversations/${agent}/settings`)).json();
+  expect(offered.map(({ model }: { model: string }) => model).sort()).toEqual([
+    "large",
+    "small",
+  ]);
 });
 
 test("starts the engine again after it stops", async () => {
