@@ -83,7 +83,7 @@ struct AlertsToggle: View {
     }
 }
 
-struct ShareAgent: View {
+private struct ShareAgent: View {
     let server: Server
     let api: ChatAPI
     let agentName: String

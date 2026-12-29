@@ -54,7 +54,7 @@ function closedPort(port: number) {
   return port ? `(deny network-outbound (remote ip "localhost:${port}"))` : "";
 }
 
-export function computerProfile(port: number) {
+function computerProfile(port: number) {
   return `(version 1)
 (allow default)
 (deny file-read* file-write* ${inHome(keyFolders)})
@@ -67,7 +67,7 @@ ${closedPort(port)}
 ${ownProcesses}`;
 }
 
-export function ownProfile(port: number) {
+function ownProfile(port: number) {
   return `(version 1)
 (deny default)
 (import "system.sb")
