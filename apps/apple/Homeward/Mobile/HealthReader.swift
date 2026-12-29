@@ -137,7 +137,9 @@ struct HealthReader: Sendable {
     private func sleep(_ periods: [Period], calendar: Calendar) async throws -> [Double?] {
         guard let first = periods.first?.start, let last = periods.last?.end else { return [] }
 
-        let asleep = HKCategoryValueSleepAnalysis.predicateForSamples(.allAsleepValues)
+        let asleep = HKCategoryValueSleepAnalysis.predicateForSamples(
+            equalTo: HKCategoryValueSleepAnalysis.allAsleepValues
+        )
         let range = HKQuery.predicateForSamples(
             withStart: first.addingTimeInterval(-Self.eveningOffset),
             end: last.addingTimeInterval(-Self.eveningOffset), options: .strictStartDate
