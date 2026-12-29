@@ -1,2 +1,2 @@
-MAC="chat agent agent-routines agent-routine agent-instructions activity activity-call activity-usage activity-cache settings:0 settings:1 settings:2 settings:3 settings:4 settings:5"
-PHONE="chat agent agent-routine activity activity-call activity-usage settings settings-providers settings-connections"
+MAC="chat agent agent-routines agent-routine agent-connections agent-secrets agent-instructions agent-new-routine activity activity-call activity-usage activity-cache settings:0 settings:1 settings:2 settings-remote:1"
+PHONE="agent agent-routines agent-routine agent-connections activity activity-usage activity-cache settings settings-providers"

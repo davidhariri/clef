@@ -4,6 +4,8 @@ import SwiftUI
 
 struct LocalServerControls: View {
     let server: Server
+    let pair: () -> Void
+    let change: () -> Void
     @AppStorage(LocalServer.keepsRunningKey) private var keepsRunning = true
     @State private var copied = false
     @State private var restarting = false
@@ -11,23 +13,20 @@ struct LocalServerControls: View {
 
     var body: some View {
         Section {
-            LabeledContent("Status") {
-                Text(restarting ? "Restarting…" : summary)
+            LabeledContent {
                 Button("Restart") { restarting = true }.disabled(restarting)
+            } label: {
+                ServerStatus(server: server, name: "This Mac", status: restarting ? "Restarting…" : summary)
             }
             if LocalServer.isBlocked {
-                Button("Open Login Items…") { SMAppService.openSystemSettingsLoginItems() }
+                Button("Open Login Items…") { SMAppService.openSystemSettingsLoginItems() }.rowAction()
             }
             Toggle("Keep agents working when Homeward is closed", isOn: $keepsRunning)
-            LabeledContent("Data") {
-                Text(verbatim: (LocalServer.directory.path as NSString).abbreviatingWithTildeInPath)
-                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([LocalServer.directory]) }
-            }
         } footer: {
             if let error {
                 Text(error).foregroundStyle(.red)
             } else {
-                Text("Homeward runs on this Mac and works while it’s awake. Agents can use your files and run commands.")
+                Text("Agents work while this Mac is awake. They can use your files and run commands.")
             }
         }
         .task(id: restarting) {
@@ -35,11 +34,30 @@ struct LocalServerControls: View {
         }
 
         Section {
-            LabeledContent("Server keys") {
-                Button(copied ? "Copied" : "Copy", action: copyKeys)
+            LabeledContent {
+                Button("Connect…", action: pair).disabled(!server.reachable)
+            } label: {
+                SettingsRow(symbol: "ipad.and.iphone", title: Text("iPhone and iPad"),
+                            detail: Text("Use your agents anywhere with Tailscale"))
             }
-        } footer: {
-            Text("To run this server without the app, use its data folder and these keys. Anyone with them can use your agents.")
+        }
+
+        Section("Advanced") {
+            LabeledContent {
+                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([LocalServer.directory]) }
+            } label: {
+                SettingsRow(title: Text("Data folder"),
+                            detail: Text(verbatim: (LocalServer.directory.path as NSString).abbreviatingWithTildeInPath))
+            }
+            LabeledContent {
+                Button(copied ? "Copied" : "Copy", action: copyKeys)
+            } label: {
+                SettingsRow(title: Text("Server keys"),
+                            detail: Text("For running this server without the app. Anyone with them can use your agents."))
+            }
+            LabeledContent("Use a different server") {
+                Button("Change…", action: change)
+            }
         }
     }
 

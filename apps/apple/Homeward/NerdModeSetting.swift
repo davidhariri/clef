@@ -5,13 +5,10 @@ struct NerdModeSetting: View {
 
     var body: some View {
         Section {
-            Toggle("Nerd Mode", isOn: $preferences.nerdMode)
-        } header: {
-            #if os(iOS)
-            Text("Advanced")
-            #endif
-        } footer: {
-            Text("Show tool calls, results, available thinking blocks, and token and cache usage. Nerd Mode syncs with iCloud.")
+            Toggle(isOn: $preferences.nerdMode) {
+                SettingsRow(symbol: "eyeglasses", title: Text("Nerd Mode"),
+                            detail: Text("Show tool calls, thinking and token use in chats"))
+            }
         }
     }
 }

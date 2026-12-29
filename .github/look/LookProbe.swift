@@ -67,6 +67,8 @@ private struct Host: View {
         case "agent-instructions": settings([.instructions])
         case "agent-routines": settings([.routines])
         case "agent-routine": settings([.routines, .routine(UUID(uuidString: "00000000-0000-4000-8000-000000000001")!)])
+        case "agent-connections": settings([.connections])
+        case "agent-secrets": settings([.secrets])
         case "agent-new-routine": settings([.routines, .newRoutine])
         case "activity": ActivitySheet(messages: messages.filter { $0.id.hasPrefix("a") })
         case "activity-call": ActivitySheet(messages: messages.filter { $0.id == "a2" })
@@ -84,15 +86,13 @@ private struct Host: View {
     @ViewBuilder private var other: some View {
         switch screen {
         case "settings-providers": NavigationStack { ProviderSettings(server: server, connection: server.connection!) }
-        case "settings-connections": NavigationStack { ConnectionSettings(server: server, connection: server.connection!) }
-        case "settings-secrets": NavigationStack { SecretSettings(connection: server.connection!) }
         default: SettingsView(server: server)
         }
     }
     #endif
 
     private func settings(_ path: [AgentSettingsPage]) -> some View {
-        AgentSettingsView(api: api, agentName: "Harbour", path: path) { _ in } finished: {}
+        AgentSettingsView(server: server, api: api, agentName: "Harbour", path: path) { _ in }
     }
 
     private func run() async {

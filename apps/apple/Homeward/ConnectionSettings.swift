@@ -17,12 +17,12 @@ struct ConnectionSettings: View {
                 addConnection(first: services.isEmpty)
             } else if let failure {
                 Section {
-                    Button("Try Again") { Task { await load() } }
+                    Button("Try Again") { Task { await load() } }.rowAction()
                 } footer: {
                     Text(failure)
                 }
             } else {
-                ProgressView("Loading connections")
+                SettingsLoading(label: "Loading connections")
             }
         }
         .navigationTitle("Connections")
@@ -38,7 +38,7 @@ struct ConnectionSettings: View {
                         ToolbarItem(placement: .cancellationAction) { Button("Done") { selected = nil } }
                     }
             }
-            .sheetSize(height: 380)
+            .sheetSize(height: 400)
         }
         #endif
     }
@@ -47,12 +47,16 @@ struct ConnectionSettings: View {
         Section {
             ForEach(services) { service in
                 #if os(macOS)
-                HStack {
-                    ConnectionLabel(service: service, connection: api.connection)
-                    Spacer()
-                    status(service)
-                    Button("Edit…") { selected = service }.accessibilityLabel("Edit \(service.name)")
+                Button { selected = service } label: {
+                    DisclosureRow {
+                        HStack {
+                            ConnectionLabel(service: service, connection: api.connection)
+                            Spacer()
+                            status(service)
+                        }
+                    }
                 }
+                .rowButton()
                 #else
                 NavigationLink {
                     ConnectionDetails(server: server, api: api, service: service)
@@ -66,7 +70,7 @@ struct ConnectionSettings: View {
                 #endif
             }
         } footer: {
-            Text("Only this agent can use these. It can add, change and remove them. It always checks with you before buying anything.")
+            Text("Only this agent can use, add or change these. It checks with you before buying anything.")
         }
     }
 
@@ -77,10 +81,10 @@ struct ConnectionSettings: View {
 
     private func addConnection(first: Bool) -> some View {
         Section {
-            Button("Add Connection") { adding = true }
+            Button("Add Connection…", systemImage: "plus") { adding = true }.rowAction()
         } footer: {
             if first {
-                Text("Connections let this agent use other services, such as your tasks or your calendar. You can also just ask it to connect one.")
+                Text("Let this agent use other services, such as your tasks or calendar. You can also ask it to connect one.")
             }
         }
     }
@@ -152,9 +156,9 @@ private struct ConnectionDetails: View {
 
                 Section {
                     if signedIn {
-                        Button("Sign Out") { perform(.signOut) }
+                        Button("Sign Out") { perform(.signOut) }.rowAction()
                     } else {
-                        Button("Sign In") { perform(.signIn) }
+                        Button("Sign In") { perform(.signIn) }.rowAction()
                     }
                 } footer: {
                     Text(signedIn

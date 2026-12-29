@@ -32,7 +32,7 @@ agents = [
     agent("4", "Workshop", 0xBA471B, "suitcase", "The shelf needs two 60 cm boards."),
 ]
 model = lambda p, m, d, t: {"provider": p, "model": m, "displayName": d, "thinkingLevels": t, "supportsTools": True}
-settings = {"tint": 0x00728B, "shape": "home", "provider": "openai", "model": "gpt-6", "thinkingLevel": "medium", "imageModel": None,
+settings = {"tint": 0x00728B, "shape": "home", "provider": "openai", "model": "gpt-6", "thinkingLevel": "medium", "imageModel": None, "internet": True,
             "models": [model("openai", "gpt-6", "GPT-6", ["off", "low", "medium", "high", "xhigh"]), model("openai", "gpt-6-mini", "GPT-6 mini", ["off", "low"]), model("ollama", "qwen4:35b-a3b", "Qwen4 35B", ["off", "medium"])]}
 uid = lambda n: f"00000000-0000-4000-8000-{n:012d}"
 routines = [
@@ -51,6 +51,7 @@ routes = {
     "/v1/permissions": {"internet": True},
     "/v1/secrets": {"secrets": [{"id": uid(21), "collection": "Weather", "name": "API key"}, {"id": uid(22), "collection": "GitHub", "name": "Token"}, {"id": uid(23), "collection": "GitHub", "name": "Webhook secret"}]},
     "/v1/connections": {"connections": [link(11, "Tasks", "tasks.example.com", "ready", True, True), link(12, "Calendar", "calendar.example.com", "signIn", True, False), link(13, "Library", "library.example.com", "error", False, False)], "search": {"name": "Exa", "url": "https://mcp.exa.ai/mcp", "site": "exa.ai"}},
+    "/v1/search-only": {"connections": [], "search": {"name": "Exa", "url": "https://mcp.exa.ai/mcp", "site": "exa.ai"}},
     "/v1/providers/openai": {"status": "connected", "email": "sam@example.com"},
     "/v1/providers/anthropic": {"status": "disconnected"},
     "/v1/providers/google": {"status": "connected"},
@@ -65,6 +66,7 @@ class Handler(BaseHTTPRequestHandler):
         size = int(self.headers.get("Content-Length") or 0)
         if size: self.rfile.read(size)
         path = self.path.split("?")[0]
+        if path == "/v1/connections" and "agent=" not in self.path: path = "/v1/search-only"
         if path == "/v1/conversations/1/events":
             self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.send_header("Connection", "close"); self.end_headers()
             self.wfile.write(("data: " + json.dumps({**agents[0], "messages": messages}) + "\n\n").encode()); self.wfile.flush()

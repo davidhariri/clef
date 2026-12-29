@@ -6,6 +6,7 @@ struct Routine: Decodable, Identifiable, Sendable {
         let status: String
 
         var outcome: String { Routine.outcome(status) }
+        var failed: Bool { Routine.failed(status) }
     }
 
     let id: UUID
@@ -30,6 +31,9 @@ struct Routine: Decodable, Identifiable, Sendable {
     }
 
     var latest: String { Self.outcome(status) }
+    var failed: Bool { Self.failed(status) }
+
+    static func failed(_ status: String?) -> Bool { outcome(status).hasPrefix("Failed") }
 
     static func outcome(_ status: String?) -> String {
         switch status {
@@ -136,42 +140,37 @@ struct Routines: View {
             if let items {
                 Section {
                     ForEach(items) { item in
-                        NavigationLink(value: AgentSettingsPage.routine(item.id)) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(verbatim: item.title).lineLimit(2).privacySensitive()
-                                Text(summary(item)).font(.subheadline).foregroundStyle(Color.quiet)
-                            }
-                            .accessibilityElement(children: .combine)
+                        SettingsLink(value: AgentSettingsPage.routine(item.id)) {
+                            RoutineRow(routine: item)
                         }
                     }
-                    NavigationLink(value: AgentSettingsPage.newRoutine) {
-                        Label("New Routine", systemImage: "plus").foregroundStyle(Color.brand)
+                    if items.count < 16 {
+                        SettingsLink(value: AgentSettingsPage.newRoutine) {
+                            Label("New Routine…", systemImage: "plus").foregroundStyle(Color.brand)
+                        }
                     }
-                    .disabled(items.count >= 16)
                 } footer: {
                     if items.count >= 16 {
                         Text("Each agent can have up to 16 routines. Delete one to add another.")
                     } else {
-                        Text("Ask \(agentName) in chat to set up or change a routine, or add one here.")
+                        Text("You can also ask \(agentName) in chat to set up or change a routine.")
                     }
                 }
             }
             if failed {
-                Button("Retry loading routines") { Task { await load() } }
+                Section {
+                    Button("Try Again") { Task { await load() } }.rowAction()
+                } footer: {
+                    Text("Homeward couldn’t load the routines.")
+                }
             } else if items == nil {
-                ProgressView("Loading routines")
+                SettingsLoading(label: "Loading routines")
             }
         }
         .navigationTitle("Routines")
         .toolbarTitleDisplayMode(.inline)
         .task(id: phase) { if phase == .active { await load() } }
         .refreshable { await load() }
-    }
-
-    private func summary(_ item: Routine) -> String {
-        let frequency = item.frequency
-        if item.nextAt == nil { return item.needsApproval == true ? "Needs approval · \(frequency)" : "Paused · \(frequency)" }
-        return item.lastAt == nil ? frequency : "\(frequency) · \(item.latest)"
     }
 
     private func load() async {
@@ -183,6 +182,31 @@ struct Routines: View {
         } catch {
             if !Task.isCancelled { failed = true }
         }
+    }
+}
+
+private struct RoutineRow: View {
+    let routine: Routine
+
+    var body: some View {
+        SettingsRow(title: Text(verbatim: routine.title), detail: Text(verbatim: routine.frequency)) {
+            if let state {
+                Text(state)
+                    .font(settingsDetail.weight(.medium))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Color.incomingBubble, in: Capsule())
+                    .fixedSize()
+            }
+        }
+        .privacySensitive()
+        .accessibilityElement(children: .combine)
+    }
+
+    private var state: LocalizedStringKey? {
+        if routine.isRunning { return "Running" }
+        if routine.nextAt == nil { return routine.needsApproval == true ? "Needs approval" : "Paused" }
+        return routine.failed ? "Failed" : nil
     }
 }
 
@@ -259,12 +283,12 @@ struct RoutineDetails: View {
                 details(routine)
             } else if let loadError {
                 Section {
-                    Button("Try Again") { Task { await refresh() } }
+                    Button("Try Again") { Task { await refresh() } }.rowAction()
                 } footer: {
                     Text(loadError)
                 }
             } else {
-                ProgressView("Loading routine")
+                SettingsLoading(label: "Loading routine")
             }
         }
         .disabled(saving)
@@ -297,27 +321,29 @@ struct RoutineDetails: View {
                 Text(verbatim: routine.prompt).textSelection(.enabled).privacySensitive()
             }
             Section {
-                LabeledContent("Repeat", value: routine.frequency)
-                if routine.dailyTime != nil {
-                    LabeledContent("Time zone", value: routine.timeZone ?? TimeZone.current.identifier)
+                Toggle(isOn: enabled(routine)) {
+                    SettingsRow(title: Text(verbatim: routine.frequency), detail: schedule(routine))
                 }
-                Toggle("Enabled", isOn: enabled(routine))
-                if let next = routine.nextAt {
-                    LabeledContent("Next", value: next.formatted(date: .abbreviated, time: .shortened))
-                }
-                Button("Test Now") { change(.test(routine.id)) }
+                Button("Run Once Now", systemImage: "play") { change(.test(routine.id)) }
+                    .rowAction()
                     .disabled(routine.needsApproval == true || routine.isRunning)
             } footer: {
-                Text("Runs use the current model and tools and may incur charges. If the agent is busy, a run waits its turn. Only one missed run starts after downtime. A test does the real job once. Reply alerts go to the device that enables the routine, if allowed.")
+                Text("Each run does the real job and can cost money with a paid model. Reply alerts go to the device that turns the routine on.")
             }
             if let script = routine.script {
-                Section("Check script") {
-                    Text(verbatim: script).font(.body.monospaced()).textSelection(.enabled).privacySensitive()
+                Section {
+                    Text(verbatim: script).font(.callout.monospaced()).textSelection(.enabled).privacySensitive()
+                } header: {
+                    Text("Check script")
+                } footer: {
+                    Text("Runs first and decides if the agent is needed.")
                 }
             }
             history(routine)
-            Button("Delete Routine", role: .destructive) { confirmDelete = true }
-                .destructiveText()
+            Section {
+                Button("Delete Routine…", role: .destructive) { confirmDelete = true }
+                    .destructiveText()
+            }
         }
         .alert("Run this script on your server?", isPresented: Binding(get: { reviewed != nil }, set: { if !$0 { reviewed = nil } }), presenting: reviewed) { routine in
             Button("Cancel", role: .cancel) {}
@@ -333,21 +359,35 @@ struct RoutineDetails: View {
         }
     }
 
+    private func schedule(_ routine: Routine) -> Text {
+        let next = routine.nextAt.map { "Next \($0.formatted(date: .abbreviated, time: .shortened))" } ?? "Paused"
+        let zone = routine.dailyTime == nil || routine.timeZone == TimeZone.current.identifier ? nil : routine.timeZone
+        return Text(verbatim: [next, zone].compactMap { $0 }.joined(separator: ", "))
+    }
+
     @ViewBuilder
     private func history(_ routine: Routine) -> some View {
         let runs = routine.history ?? []
         if routine.isRunning || !runs.isEmpty {
             Section("Recent runs") {
-                if routine.isRunning, let started = routine.lastAt { run(started, routine.latest) }
-                ForEach(Array(runs.enumerated()), id: \.offset) { _, item in run(item.at, item.outcome) }
+                if routine.isRunning, let started = routine.lastAt { run(started, routine.latest, symbol: "ellipsis") }
+                ForEach(Array(runs.enumerated()), id: \.offset) { _, item in
+                    run(item.at, item.outcome, symbol: item.failed ? "exclamationmark.triangle" : item.status == "done" ? "checkmark" : "minus")
+                }
             }
         }
     }
 
-    private func run(_ date: Date, _ outcome: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+    private func run(_ date: Date, _ outcome: String, symbol: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: symbol)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Color.quiet)
+                .frame(width: 18)
+                .accessibilityHidden(true)
             Text(outcome)
-            Text(date.formatted(date: .abbreviated, time: .shortened)).font(.footnote).foregroundStyle(Color.quiet)
+            Spacer(minLength: 0)
+            Text(date.formatted(date: .abbreviated, time: .shortened)).font(settingsDetail).foregroundStyle(Color.quiet)
         }
         .accessibilityElement(children: .combine)
     }

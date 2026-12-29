@@ -12,30 +12,30 @@ struct CustomInstructions: View {
 
     var body: some View {
         SettingsForm {
-            Section {
-                if saved != nil {
+            if saved != nil {
+                Section {
                     TextEditor(text: $draft)
                         .font(.body)
                         .scrollContentBackground(.hidden)
-                        .frame(minHeight: 180, maxHeight: 240)
+                        .frame(minHeight: 260, maxHeight: 360)
+                        .padding(.horizontal, -5)
                         .accessibilityLabel("Custom instructions for \(agentName)")
                         .privacySensitive()
-                    Button("Clear", role: .destructive) { draft = "" }
-                        .destructiveText()
-                        .disabled(draft.isEmpty)
-                } else if loadFailed {
-                    Button("Retry loading custom instructions") { Task { await load() } }
-                } else {
-                    ProgressView("Loading custom instructions")
+                } footer: {
+                    Text("\(agentName) follows these in every chat and can edit them too. Saved as AGENTS.md in its folder on your server.")
                 }
-            } header: {
-                Text(verbatim: agentName).textCase(nil)
-            } footer: {
-                Text("Saved in AGENTS.md in this agent’s folder on your server.")
+            } else if loadFailed {
+                Section {
+                    Button("Try Again") { Task { await load() } }.rowAction()
+                } footer: {
+                    Text("Homeward couldn’t load the instructions.")
+                }
+            } else {
+                SettingsLoading(label: "Loading instructions")
             }
         }
         .disabled(saving)
-        .navigationTitle("Custom instructions")
+        .navigationTitle("Instructions")
         .toolbarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(saving)
         .interactiveDismissDisabled(saving || (saved != nil && draft != saved))

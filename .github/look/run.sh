@@ -1,5 +1,6 @@
 W=$RUNNER_TEMP/look; mkdir -p $W/Mac.app/Contents/MacOS $W/Phone.app $W/shots
 . .github/look/screens
+if [ "$1" = mac ]; then PHONE=; PAD=; else MAC=; fi
 defaults write com.apple.universalaccess reduceTransparency -bool false; killall cfprefsd
 python3 .github/look/server.py 8799 & 
 python3 - <<'P'

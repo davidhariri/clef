@@ -16,29 +16,19 @@ struct SearchAccountSection: View {
 
     var body: some View {
         Section {
-            if let account, account.signedIn, account.status == .ready {
-                LabeledContent("\(offer.name) account", value: "Connected")
-                Link("Manage usage", destination: URL(string: "https://dashboard.exa.ai/billing")!)
-                Button(action == .disconnect ? "Disconnecting…" : "Disconnect \(offer.name)", role: .destructive) {
-                    confirmDisconnect = true
+            ProviderRow(name: offer.name, detail: detail, failure: message, working: action != nil) {
+                if signedIn {
+                    ProviderMenu(name: offer.name) {
+                        Link("Manage Usage", destination: URL(string: "https://dashboard.exa.ai/billing")!)
+                        Button("Disconnect…", role: .destructive) { confirmDisconnect = true }
+                    }
+                } else {
+                    Button("Sign In") { action = .signIn }
                 }
-                .destructiveText()
-            } else {
-                Button(action == .signIn ? "Connecting…" : "Sign in to \(offer.name)") { action = .signIn }
             }
         } header: {
-            Text("Web Search")
-        } footer: {
-            VStack(alignment: .leading, spacing: 8) {
-                if let message { Text(message).foregroundStyle(.red) }
-                if account?.signedIn == true {
-                    Text("Searches use this account. Anyone connected to this server can use it or disconnect it.")
-                } else {
-                    Text("Search works without an account, but \(offer.name) limits it. A free account includes monthly searches for all agents on this server.")
-                }
-            }
+            Text("Web search")
         }
-        .disabled(action != nil)
         .alert("Disconnect \(offer.name)?", isPresented: $confirmDisconnect) {
             Button("Cancel", role: .cancel) {}
             Button("Disconnect", role: .destructive) { action = .disconnect }
@@ -48,6 +38,12 @@ struct SearchAccountSection: View {
         .task(id: action) {
             if let action { await perform(action) }
         }
+    }
+
+    private var signedIn: Bool { account?.signedIn == true && account?.status == .ready }
+
+    private var detail: Text {
+        signedIn ? Text("Connected") : Text("Works without an account. A free one raises the limits.")
     }
 
     private var account: AgentConnection? {

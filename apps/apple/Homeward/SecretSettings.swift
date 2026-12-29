@@ -18,44 +18,33 @@ struct SecretSettings: View {
 
         SettingsForm {
             if secrets != nil {
-                addSecret
                 ForEach(collections, id: \.self) { collection in
                     Section {
                         ForEach((groups[collection] ?? []).sorted {
                             $0.name.localizedStandardCompare($1.name) == .orderedAscending
                         }) { secret in
-                            #if os(macOS)
-                            LabeledContent {
-                                Button("Edit…") { editor = Editor(secret: secret) }
-                                    .accessibilityLabel("Edit \(secret.name)")
-                            } label: {
-                                Text(verbatim: secret.name).privacySensitive()
-                            }
-                            #else
                             Button { editor = Editor(secret: secret) } label: {
-                                HStack {
-                                    Text(verbatim: secret.name).privacySensitive()
-                                    Spacer()
-                                    Image(systemName: "pencil").foregroundStyle(Color.quiet).accessibilityHidden(true)
-                                }
+                                DisclosureRow { SettingsRow(symbol: "key", title: Text(verbatim: secret.name)) }
+                                    .privacySensitive()
                             }
+                            .rowButton()
                             .tint(Color.ink)
                             .accessibilityHint("Replace the value or delete this secret")
-                            #endif
                         }
                     } header: {
                         Text(verbatim: collection).textCase(nil).privacySensitive()
                     }
                     .disabled(loading)
                 }
+                addSecret
             } else if let failure {
                 Section {
-                    Button("Try Again") { Task { await load() } }
+                    Button("Try Again") { Task { await load() } }.rowAction()
                 } footer: {
                     Text(failure)
                 }
             } else {
-                ProgressView("Loading secrets")
+                SettingsLoading(label: "Loading secrets")
             }
         }
         .navigationTitle("Secrets")
@@ -71,7 +60,7 @@ struct SecretSettings: View {
 
     private var addSecret: some View {
         Section {
-            Button("Add Secret", systemImage: "plus") { editor = Editor(secret: nil) }
+            Button("Add Secret…", systemImage: "plus") { editor = Editor(secret: nil) }.rowAction()
         } footer: {
             if secrets?.isEmpty == true {
                 Text("Add your first secret to start a collection. Homeward encrypts values on your server. Only this agent can use them, in its commands and scripts.")
