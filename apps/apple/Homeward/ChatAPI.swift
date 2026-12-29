@@ -473,6 +473,17 @@ extension ChatAPI {
         try check(response, expected: 204)
     }
 
+    static func pin(_ connection: Connection, ids: [String]) async throws {
+        var request = request(connection, id: "pinned")
+        request.httpMethod = "PUT"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(["ids": ids])
+
+        let (_, response) = try await session.data(for: request)
+        if (response as? HTTPURLResponse)?.statusCode == 404 { throw ChatError.pinsUnsupported }
+        try check(response, expected: 204)
+    }
+
     func read(through messageID: String) async throws {
         var request = Self.request(connection, id: id, action: "read")
         request.httpMethod = "PUT"
