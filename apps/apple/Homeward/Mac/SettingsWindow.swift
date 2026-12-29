@@ -10,7 +10,6 @@ struct SettingsWindow: View {
                 SettingsForm {
                     if let connection = server.connection {
                         ServerSettings(server: server, connection: connection)
-                        if !server.readOnly { WebSettings(connection: connection) }
                     } else {
                         Text("Connect to a server in the main window.").foregroundStyle(Color.quiet)
                     }
@@ -18,12 +17,6 @@ struct SettingsWindow: View {
             }
             Tab("Providers", systemImage: "sparkles") {
                 connected { ProviderSettings(server: server, connection: $0) }
-            }
-            Tab("Connections", systemImage: "powerplug") {
-                connected { ConnectionSettings(server: server, connection: $0) }
-            }
-            Tab("Secrets", systemImage: "key") {
-                connected { SecretSettings(connection: $0) }
             }
             Tab("Alerts", systemImage: "bell.badge") {
                 SettingsForm { NotificationSettings() }

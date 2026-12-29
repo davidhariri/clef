@@ -3,7 +3,6 @@ import SwiftUI
 struct ChatView: View {
     @Bindable var chat: ChatSession
     let openSettings: () -> Void
-    let openConnections: () -> Void
     let openAgentSettings: ([AgentSettingsPage]) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .body) private var readingWidth = transcriptWidth
@@ -159,7 +158,7 @@ struct ChatView: View {
     #endif
 
     private func transcript(bottom: CGFloat) -> some View {
-        Transcript(chat: chat, bottom: bottom, openAgentSettings: openAgentSettings, openConnections: openConnections)
+        Transcript(chat: chat, bottom: bottom, openAgentSettings: openAgentSettings)
     }
 
     @ViewBuilder
