@@ -20,7 +20,7 @@ struct NewRoutine: View {
                 TextField("What should the agent do?", text: $prompt, axis: .vertical)
                     .lineLimit(3...10)
                     .privacySensitive()
-                SettingsPicker(title: "Repeat", selection: $minutes) {
+                SettingsPicker(title: "Repeat", value: minutes == 0 ? "Daily" : Routine.frequency(minutes), selection: $minutes) {
                     Text("Daily").tag(0)
                     ForEach([15, 30, 60, 180, 360, 720, 1440, 10080], id: \.self) { value in
                         Text(Routine.frequency(value)).tag(value)

@@ -8,12 +8,12 @@ struct SettingsForm<Content: View>: View {
         Form { content }
             .formStyle(CardFormStyle())
             .pageBackground()
-            .toolbarBackground(Color.surface, for: .windowToolbar)
-            .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
+            .softTopEdge()
         #else
         Form { Group { content }.listRowBackground(Color.card) }
             .scrollContentBackground(.hidden)
             .pageBackground()
+            .toggleStyle(SwitchToggleStyle(tint: AgentColor.teal.bottom))
         #endif
     }
 }
@@ -80,16 +80,29 @@ struct DisclosureRow<Label: View>: View {
 
 struct SettingsPicker<Value: Hashable, Options: View>: View {
     let title: LocalizedStringKey
+    let value: String
     @Binding var selection: Value
     @ViewBuilder let options: Options
 
     var body: some View {
         #if os(macOS)
         LabeledContent(title) {
-            Picker(title, selection: $selection) { options }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .fixedSize()
+            Menu {
+                Picker(title, selection: $selection) { options }.pickerStyle(.inline).labelsHidden()
+            } label: {
+                HStack(spacing: 6) {
+                    Text(verbatim: value)
+                    Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.semibold))
+                }
+                .foregroundStyle(Color.quiet)
+                .contentShape(Rectangle())
+            }
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .buttonStyle(.plain)
+            .fixedSize()
+            .accessibilityLabel(title)
+            .accessibilityValue(value)
         }
         #else
         Picker(title, selection: $selection) { options }
@@ -145,16 +158,20 @@ extension View {
         #if os(macOS)
         buttonStyle(RowButtonStyle(color: color))
         #else
-        self
+        modifier(RowText(color: color))
         #endif
     }
 
-    @ViewBuilder
     func destructiveText() -> some View {
-        #if os(iOS)
-        modifier(DestructiveText())
-        #else
         rowAction(.red)
+    }
+
+    @ViewBuilder
+    func softTopEdge() -> some View {
+        #if os(macOS)
+        toolbarBackgroundVisibility(.hidden, for: .windowToolbar).overlay(alignment: .top) { TopFade() }
+        #else
+        self
         #endif
     }
 
@@ -169,17 +186,37 @@ extension View {
 }
 
 #if os(iOS)
-private struct DestructiveText: ViewModifier {
+private struct RowText: ViewModifier {
+    let color: Color
     @Environment(\.isEnabled) private var enabled
 
     func body(content: Content) -> some View {
-        content.foregroundStyle(enabled ? Color.red : Color.quiet)
+        content.foregroundStyle(enabled ? color : Color.quiet)
     }
 }
 #endif
 
 #if os(macOS)
 private let rowInset = EdgeInsets(top: 9, leading: 14, bottom: 9, trailing: 14)
+
+struct TopFade: View {
+    var body: some View {
+        Color.clear
+            .frame(height: 16)
+            .background {
+                ZStack {
+                    Rectangle().fill(.ultraThinMaterial)
+                    Color.surface.opacity(0.7)
+                }
+                .mask {
+                    LinearGradient(stops: [.init(color: .black, location: 0.3), .init(color: .clear, location: 1)],
+                                   startPoint: .top, endPoint: .bottom)
+                }
+                .ignoresSafeArea(edges: .top)
+            }
+            .allowsHitTesting(false)
+    }
+}
 
 private struct CardFormStyle: FormStyle {
     func makeBody(configuration: Configuration) -> some View {
@@ -263,7 +300,7 @@ private struct RowToggleStyle: ToggleStyle {
                 .labelsHidden()
                 .toggleStyle(.switch)
                 .controlSize(.small)
-                .tint(Color.brand)
+                .tint(AgentColor.teal.bottom)
         }
     }
 }

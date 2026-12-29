@@ -133,6 +133,7 @@ private struct Host: View {
         let sheet = visible.compactMap(\.attachedSheet).first
         let small = visible.first { $0.frame.width < 800 && $0.frame.height > 150 && $0.toolbar != nil }
         let window = screen == "chat" ? visible.first : sheet ?? small ?? visible.first
+        try? visible.map { "WINDOW \(screen) \($0.windowNumber) \($0.frame) \($0.title) \($0.toolbar?.items.map(\.label) ?? []) \(type(of: $0))\n" }.joined().write(toFile: "/tmp/window-list", atomically: true, encoding: .utf8)
         try? "\(window?.windowNumber ?? 0)".write(toFile: "/tmp/window", atomically: true, encoding: .utf8)
         #else
         try? await Task.sleep(for: .seconds(1))

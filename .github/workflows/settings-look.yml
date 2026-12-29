@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        kind: [mac, phone, before]
+        kind: [mac, before]
     runs-on: xcode-27
     timeout-minutes: 30
     continue-on-error: true

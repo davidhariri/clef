@@ -75,6 +75,9 @@ struct AgentSettingsView: View {
             .disabled(saving)
             .navigationTitle("Agent Settings")
             .toolbarTitleDisplayMode(.inline)
+            #if os(macOS)
+            .toolbar(removing: .title)
+            #endif
             .navigationDestination(for: AgentSettingsPage.self) { destination($0) }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -103,7 +106,7 @@ struct AgentSettingsView: View {
                 if saving { await save() }
             }
         }
-        .sheetSize(height: 580)
+        .sheetSize()
         .interactiveDismissDisabled(saving)
     }
 
@@ -201,7 +204,7 @@ struct AgentSettingsView: View {
             settings.wrappedValue = next
         }
 
-        SettingsPicker(title: "Model", selection: selection) {
+        SettingsPicker(title: "Model", value: selection.wrappedValue.displayName ?? selection.wrappedValue.model, selection: selection) {
             ForEach(providers, id: \.self) { provider in
                 Section(provider.name) {
                     ForEach(choices.filter { $0.provider == provider }, id: \.self) { model in
@@ -235,15 +238,17 @@ struct AgentSettingsView: View {
         let toggle = draft.wrappedValue.provider == .ollama && levels == ["off", "medium"]
 
         if !options.isEmpty || current != "off" {
-            SettingsPicker(title: "Thinking", selection: Binding {
+            let base = levels.isEmpty || levels.contains("off") ? "Off" : "Model Default"
+            let name = { (level: String) in toggle ? "On" : level == "xhigh" ? "Extra High" : level.capitalized }
+            let value = current == "off" ? base : options.contains(current) ? name(current) : "Unavailable"
+
+            SettingsPicker(title: "Thinking", value: value, selection: Binding {
                 draft.wrappedValue.thinkingLevel ?? "off"
             } set: { level in
                 draft.wrappedValue.thinkingLevel = level
             }) {
-                Text(levels.isEmpty || levels.contains("off") ? "Off" : "Model Default").tag("off")
-                ForEach(options, id: \.self) { level in
-                    Text(toggle ? "On" : level == "xhigh" ? "Extra High" : level.capitalized).tag(level)
-                }
+                Text(base).tag("off")
+                ForEach(options, id: \.self) { Text(name($0)).tag($0) }
                 if current != "off" && !options.contains(current) {
                     Text("Unavailable").tag(current).disabled(true)
                 }

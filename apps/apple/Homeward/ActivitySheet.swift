@@ -20,14 +20,12 @@ struct ActivitySheet: View {
                         }
                     }
                 }
+                .frame(maxWidth: .infinity)
                 .padding(20)
             }
             .scrollBounceBehavior(.basedOnSize)
             .pageBackground()
-            #if os(macOS)
-            .toolbarBackground(Color.surface, for: .windowToolbar)
-            .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
-            #endif
+            .softTopEdge()
             .navigationTitle(title(steps))
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
@@ -40,6 +38,7 @@ struct ActivitySheet: View {
         #if os(iOS)
         .presentationDetents(steps.isEmpty || steps.first?.role == "cacheBreak" ? [.medium, .large] : [.large])
         .presentationDragIndicator(.visible)
+        .presentationBackground(Color.surface)
         #endif
     }
 

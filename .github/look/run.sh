@@ -25,9 +25,9 @@ if [ -n "$MAC" ]; then
   for d in NO YES; do for s in $MAC; do
     name=${s%%:*}; tab=${s##*:}; [ "$tab" = "$s" ] && tab=0
     rm -f /tmp/window $TMPDIR/keychain-*
-    $W/Mac.app/Contents/MacOS/LookProbe -screen $name -tab $tab -dark $d -port 8799 -nerdMode YES -ApplePersistenceIgnoreState YES & p=$!
+    open -n $W/Mac.app --args -screen $name -tab $tab -dark $d -port 8799 -nerdMode YES -ApplePersistenceIgnoreState YES
     for i in $(seq 20); do [ -f /tmp/window ] && break; sleep 0.5; done; sleep 0.5
-    screencapture -x -o -l "$(cat /tmp/window)" $W/shots/mac-$name-$tab-$d.png; kill $p; wait $p 2>/dev/null
+    screencapture -x -o -l "$(cat /tmp/window)" $W/shots/mac-$name-$tab-$d.png; cat /tmp/window-list; pkill -x LookProbe; sleep 0.3
   done; done
 fi
 sim() {

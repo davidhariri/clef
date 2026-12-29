@@ -145,9 +145,10 @@ struct Routines: View {
                         }
                     }
                     if items.count < 16 {
-                        SettingsLink(value: AgentSettingsPage.newRoutine) {
-                            Label("New Routine…", systemImage: "plus").foregroundStyle(Color.brand)
+                        NavigationLink(value: AgentSettingsPage.newRoutine) {
+                            Label("New Routine…", systemImage: "plus")
                         }
+                        .rowAction()
                     }
                 } footer: {
                     if items.count >= 16 {
@@ -360,7 +361,7 @@ struct RoutineDetails: View {
     }
 
     private func schedule(_ routine: Routine) -> Text {
-        let next = routine.nextAt.map { "Next \($0.formatted(date: .abbreviated, time: .shortened))" } ?? "Paused"
+        let next = routine.nextAt.map { "Next \($0.formatted(.dateTime.month().day().hour().minute()))" } ?? "Paused"
         let zone = routine.dailyTime == nil || routine.timeZone == TimeZone.current.identifier ? nil : routine.timeZone
         return Text(verbatim: [next, zone].compactMap { $0 }.joined(separator: ", "))
     }
@@ -387,7 +388,7 @@ struct RoutineDetails: View {
                 .accessibilityHidden(true)
             Text(outcome)
             Spacer(minLength: 0)
-            Text(date.formatted(date: .abbreviated, time: .shortened)).font(settingsDetail).foregroundStyle(Color.quiet)
+            Text(date, format: .dateTime.month().day().hour().minute()).font(settingsDetail).foregroundStyle(Color.quiet)
         }
         .accessibilityElement(children: .combine)
     }
