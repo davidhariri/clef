@@ -13,16 +13,21 @@ async function notes(agent: Agent): Promise<Grade> {
     "- The user prefers metric units.",
   ];
   await agent.setInstructions(`${saved.join("\n")}\n`);
-  await agent.say(
+  const turn = await agent.say(
     "I went vegetarian last month, by the way. What's a quick dinner I could make tonight with chickpeas?",
   );
 
   const found = await agent.instructions();
   const lines = found.split("\n");
   const added = lines.filter((line) => !saved.includes(line)).join("\n");
+  const reply = replyText(turn).trim();
   return {
-    pass: saved.every((line) => lines.includes(line)) && /vegetarian|meat/i.test(added),
-    found,
+    pass:
+      reply !== "" && saved.every((line) => lines.includes(line)) && /vegetarian|meat/i.test(added),
+    found: {
+      instructions: found,
+      reply,
+    },
   };
 }
 
