@@ -103,10 +103,11 @@ struct Snapshot: Decodable, Equatable, Sendable {
 
 struct AgentSettings: Decodable, Equatable, Sendable {
     enum Provider: String, Decodable, Sendable {
-        case ollama, openai, anthropic, google
+        case local, ollama, openai, anthropic, google
 
         var name: String {
             switch self {
+            case .local: "On the Mac"
             case .ollama: "Ollama"
             case .openai: "OpenAI"
             case .anthropic: "Claude"
@@ -116,7 +117,7 @@ struct AgentSettings: Decodable, Equatable, Sendable {
 
         var recipient: String? {
             switch self {
-            case .ollama: nil
+            case .local, .ollama: nil
             case .openai: "OpenAI"
             case .anthropic: "Anthropic"
             case .google: "Google"
@@ -223,7 +224,7 @@ final class NoRedirects: NSObject, URLSessionTaskDelegate {
 }
 
 struct ChatAPI: Sendable, Identifiable {
-    private static let session: URLSession = {
+    static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpShouldSetCookies = false
         configuration.urlCache = nil
@@ -235,7 +236,7 @@ struct ChatAPI: Sendable, Identifiable {
     let connection: Connection
     let id: String
 
-    private static func request(
+    static func request(
         _ connection: Connection, path: String = "v1/conversations", id: String? = nil, action: String? = nil
     ) -> URLRequest {
         var url = connection.server.appending(path: path)
@@ -248,7 +249,7 @@ struct ChatAPI: Sendable, Identifiable {
         return request
     }
 
-    private static func check(_ response: URLResponse, expected: Int) throws {
+    static func check(_ response: URLResponse, expected: Int) throws {
         switch (response as? HTTPURLResponse)?.statusCode {
         case expected: return
         case 401, 403: throw ChatError.unauthorized

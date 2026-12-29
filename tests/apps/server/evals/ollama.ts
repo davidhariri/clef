@@ -21,10 +21,14 @@ export class Ollama {
     return {
       name,
       context: Number(loaded.context_length),
+      port: this.port,
+      close: async () => {
+        if (context) await this.remove(name);
+      },
     };
   }
 
-  async remove(model: string) {
+  private async remove(model: string) {
     await this.request("DELETE", "delete", {
       model,
     });

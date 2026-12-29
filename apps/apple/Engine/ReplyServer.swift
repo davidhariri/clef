@@ -80,7 +80,16 @@ private struct ReplyConnection {
             while try await receive(atMost: 1024) != nil {}
             writing.cancel()
         }
-        defer { watching.cancel() }
+        let waiting = Task {
+            while !Task.isCancelled {
+                try await Task.sleep(for: .seconds(15))
+                try await send(": waiting\n\n")
+            }
+        }
+        defer {
+            watching.cancel()
+            waiting.cancel()
+        }
         try await writing.value
     }
 

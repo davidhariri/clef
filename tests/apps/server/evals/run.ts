@@ -2,6 +2,7 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import settings from "../../../../package.json" with { type: "json" };
+import { prepareEngine } from "./engine.ts";
 import { Ollama } from "./ollama.ts";
 import { Agent, Server, type Turn } from "./server.ts";
 import { type Grade, tasks } from "./tasks.ts";
@@ -23,7 +24,7 @@ type Score = {
 };
 
 const usage =
-  "Usage: bun run eval <ollama model> [--context 32768] [--rounds 3] [--tasks notes,web] [--ollama-port 11434] [--record]";
+  "Usage: bun run eval <ollama model> [--context 32768] [--rounds 3] [--tasks notes,web] [--ollama-port 11434] [--record]\nFor a Mac model: bun run eval <name> --engine <Homeward Engine> --folder <model folder>";
 const scoresPath = join(import.meta.dir, "scores.json");
 
 function options() {
@@ -46,6 +47,12 @@ function options() {
         type: "string",
         default: "11434",
       },
+      engine: {
+        type: "string",
+      },
+      folder: {
+        type: "string",
+      },
       record: {
         type: "boolean",
         default: false,
@@ -56,16 +63,24 @@ function options() {
   const names = values.tasks.split(",");
   const unknown = names.filter((name) => !Object.hasOwn(tasks, name));
   if (unknown.length) throw new Error(`Unknown task: ${unknown.join(", ")}`);
-  if (!model || positionals.length > 1) throw new Error(usage);
+  if (!model || positionals.length > 1 || !values.engine !== !values.folder) throw new Error(usage);
 
   return {
-    model: model.includes(":") ? model : `${model}:latest`,
+    model: values.engine || model.includes(":") ? model : `${model}:latest`,
     context: values.context ? count(values.context) : undefined,
     rounds: count(values.rounds),
     names,
     port: count(values["ollama-port"]),
     record: values.record,
+    engine: values.engine,
+    folder: values.folder,
   };
+}
+
+function prepare({ model, context, port, engine, folder }: ReturnType<typeof options>) {
+  return engine && folder
+    ? prepareEngine(engine, folder, model, context ?? 32_768)
+    : new Ollama(port).prepare(model, context);
 }
 
 function count(text: string) {
@@ -136,14 +151,14 @@ function show(scores: Score[]) {
 }
 
 async function evaluate() {
-  const { model, context, rounds, names, port, record } = options();
-  const ollama = new Ollama(port);
-  const prepared = await ollama.prepare(model, context);
+  const chosen = options();
+  const { model, rounds, names, record } = chosen;
+  const prepared = await prepare(chosen);
   let server: Server | undefined;
 
   async function cleanUp() {
     await server?.stop();
-    if (context) await ollama.remove(prepared.name);
+    await prepared.close();
   }
   process.once("SIGINT", () => {
     void cleanUp().finally(() => process.exit(130));
@@ -158,7 +173,7 @@ async function evaluate() {
   const path = join(directory, `${model}-${date}.jsonl`.replaceAll(/[^\w.-]/g, "-"));
 
   try {
-    server = await Server.start(prepared.name, port);
+    server = await Server.start(prepared.name, prepared.port);
     for (let round = 1; round <= rounds; round++) {
       for (const name of names) {
         const result = await attempt(server, name, round);

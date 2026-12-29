@@ -4,11 +4,13 @@ import ServiceManagement
 
 enum LocalServerError: LocalizedError {
     case blocked, occupied, stopped
+    case download(String?)
 
     var errorDescription: String? {
         switch self {
         case .blocked: "Homeward isn’t allowed to run in the background. Turn it on in System Settings → General → Login Items & Extensions."
         case .occupied: "Another program is using Homeward’s port. If you run your own Homeward server, stop it and try again."
+        case .download(let message): message ?? "The model didn’t download. Try again."
         case .stopped: "The server didn’t start. Choose Help → Save Logs… to find out why."
         }
     }
