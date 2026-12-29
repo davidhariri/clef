@@ -3,7 +3,7 @@ import Foundation
 import ServiceManagement
 
 enum LocalServerError: LocalizedError {
-    case blocked, occupied, stopped
+    case blocked, occupied, stopped, keys
     case download(String?)
 
     var errorDescription: String? {
@@ -11,12 +11,15 @@ enum LocalServerError: LocalizedError {
         case .blocked: "Homeward isn’t allowed to run in the background. Turn it on in System Settings → General → Login Items & Extensions."
         case .occupied: "Another program is using Homeward’s port. If you run your own Homeward server, stop it and try again."
         case .download(let message): message ?? "The model didn’t download. Try again."
+        case .keys: "The file \(LocalServerKeys.fileName) needs HOMEWARD_TOKEN and HOMEWARD_PROVIDER_KEY. Correct it and try again."
         case .stopped: "The server didn’t start. Choose Help → Save Logs… to find out why."
         }
     }
 }
 
 struct LocalServerKeys: Codable {
+    static let fileName = "server-keys.env"
+
     let token: String
     let provider: String
 
@@ -27,6 +30,24 @@ struct LocalServerKeys: Codable {
     static func create() throws -> LocalServerKeys {
         let keys = LocalServerKeys(token: random(), provider: random())
         try KeychainItem.localServer.write(JSONEncoder().encode(keys))
+        return keys
+    }
+
+    @MainActor static func imported() throws -> LocalServerKeys? {
+        let file = LocalServer.directory.appending(path: fileName)
+        guard FileManager.default.fileExists(atPath: file.path) else { return nil }
+
+        let lines = try String(contentsOf: file, encoding: .utf8).split(whereSeparator: \.isNewline)
+        let value = { (key: String) in
+            lines.first { $0.hasPrefix("\(key)=") }.map { $0.dropFirst(key.count + 1).trimmingCharacters(in: .whitespaces) }
+        }
+        guard let token = value("HOMEWARD_TOKEN"), let provider = value("HOMEWARD_PROVIDER_KEY"),
+            !token.isEmpty, !provider.isEmpty
+        else { throw LocalServerError.keys }
+
+        let keys = LocalServerKeys(token: token, provider: provider)
+        try KeychainItem.localServer.write(JSONEncoder().encode(keys))
+        try FileManager.default.removeItem(at: file)
         return keys
     }
 
@@ -60,7 +81,10 @@ enum LocalServer {
     }
 
     static func start() async throws -> Connection {
-        let keys = try LocalServerKeys.saved() ?? .create()
+        let imported = try LocalServerKeys.imported()
+        if imported != nil, isRunning { await stop() }
+
+        let keys = try imported ?? LocalServerKeys.saved() ?? .create()
         let port = try LocalServerSettings.port()
         let connection = try Connection(address: "http://127.0.0.1:\(port)", token: keys.token)
 

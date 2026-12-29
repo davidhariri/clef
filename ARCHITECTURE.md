@@ -86,7 +86,7 @@ Before Pi prepares an Ollama request, the server prepares the model in the conve
 
 Pi owns compaction. The server supplies the active limit and per-model compaction settings. For Ollama, the reply reserve and background margin are each one eighth of the context, capped at 16,384 and 32,768 tokens. Pi retains one quarter of the context, capped at 20,000 tokens. Cloud models retain Pi's defaults. Pi applies a background summary at a request boundary. It can block a reply if the context reaches the blocking threshold first. If a chat is longer than the context of the model, as after a change to a smaller model, the server divides the old part and summarizes the parts one after another. Each summary includes the summary before it. Compaction changes no Homeward instructions or tool definitions. Nerd Mode displays active compaction and applied summaries.
 
-It supports macOS and Linux. It runs with Bun, either directly as the current user or in a Docker container. On a Mac, the Mac app can also run it. All of these use the same source code and the same data directory format. The server does not depend on the Mac app. It binds to loopback by default. Remote access uses HTTPS through Tailscale Serve or another reverse proxy.
+It supports macOS and Linux. It runs with Bun as the current user. On a Mac, the Mac app can also run it. Both use the same source code and the same data directory format. The server does not depend on the Mac app. It binds to loopback by default. Remote access uses HTTPS through Tailscale Serve or another reverse proxy.
 
 The server owns:
 
@@ -172,7 +172,7 @@ flowchart LR
 
 The app bundle contains the packed server and a pinned Bun runtime. The build signs the runtime. The included server needs a Mac with Apple silicon.
 
-The app registers a launch agent with `SMAppService`. macOS shows it in Login Items & Extensions. The launch agent starts the app executable with `--serve`. This process reads the client token and the provider key from Keychain. Then it replaces itself with the server. The app creates these keys during setup. They stay on the device and do not sync. The settings show a control to copy them, so that the user can move the data directory to a different computer.
+The app registers a launch agent with `SMAppService`. macOS shows it in Login Items & Extensions. The launch agent starts the app executable with `--serve`. This process reads the client token and the provider key from Keychain. Then it replaces itself with the server. The app creates these keys during setup. They stay on the device and do not sync. The settings show a control to copy them, so that the user can move the data directory to a different computer. If the data directory contains `server-keys.env`, the app saves the keys from this file in Keychain and deletes the file before it starts the server.
 
 Quit closes only the app. The server continues to run. **Quit and Stop Agents** in the app menu and in the Dock menu also stops the server. If the user turns off **Keep agents working when Homeward is closed**, Quit stops the server too. The app registers the launch agent again after an app update.
 
@@ -193,7 +193,7 @@ The server contains a list of models that passed the evals. Each entry has a pin
 
 The user starts each download. The server gets the files from Hugging Face without an account and saves them in `models` in the data directory. It checks each file before the model becomes available. It continues an interrupted download, also after a restart.
 
-The app bundle contains Homeward Engine, a small program that uses MLX, the machine learning library from Apple. The Mac app gives its location to the server in `HOMEWARD_ENGINE`. Without this value, the server offers no models of its own. MLX needs the GPU, which Docker on a Mac cannot use. Thus, a server in Docker can use Ollama but not these models.
+The app bundle contains Homeward Engine, a small program that uses MLX, the machine learning library from Apple. The Mac app gives its location to the server in `HOMEWARD_ENGINE`. Without this value, the server offers no models of its own.
 
 The server starts the engine for the first request. The engine listens on a free loopback port and accepts only the token that the server made for it. It has one model in memory and answers one request at a time. It keeps the state of the last two conversations, so that a reply reads only the new text. If the model writes a tool call that the engine cannot read, the engine returns a call to a tool that does not exist. The model then gets an error and can try again, at most three times in a turn. The server stops the engine after 30 minutes without a request. The engine also stops if the server ends.
 
@@ -220,7 +220,7 @@ A debug build, or a build without the public update key, does not check for upda
 
 ### Logs
 
-The server writes one line with a time for each start, stop, failed request, failed reply, and failed background task. It writes these lines to standard output and standard error. A line contains the error type or the HTTP status. It does not contain messages, keys, or the text of provider errors. Docker and systemd collect this output. The Mac app sends it to `~/Library/Logs/Homeward/server.log`, and keeps one previous file.
+The server writes one line with a time for each start, stop, failed request, failed reply, and failed background task. It writes these lines to standard output and standard error. A line contains the error type or the HTTP status. It does not contain messages, keys, or the text of provider errors. On Linux, systemd can collect this output. The Mac app sends it to `~/Library/Logs/Homeward/server.log`, and keeps one previous file.
 
 The Apple app writes connection and server events to the Apple unified log. On a Mac, **Help → Save Logs** puts both logs in one text file.
 

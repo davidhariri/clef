@@ -9,7 +9,6 @@ const localHosts = new Set([
   "localhost",
   "127.0.0.1",
   "[::1]",
-  "host.docker.internal",
 ]);
 const reservedHeaders = /^(?:accept|connection|content-.*|cookie|host|mcp-.*|transfer-encoding)$/i;
 

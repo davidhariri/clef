@@ -3,7 +3,6 @@ FROM oven/bun:1.5.0-slim
 ENV NODE_ENV=production
 ENV HOMEWARD_HOME=/data
 ENV HOMEWARD_HOST=0.0.0.0
-ENV HOMEWARD_OLLAMA_HOST=host.docker.internal
 
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates curl file gh git jq poppler-utils python3 python3-pip python3-venv ripgrep unzip zip \

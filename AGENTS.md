@@ -82,7 +82,7 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing system boundaries.
 - Pure wording and agent-policy edits do not consume a version unless they change user-visible behavior or release contents.
 - Keep the root package and all workspace package versions identical.
 - Use prerelease versions until the project is ready for general use.
-- Before reporting a system change as complete, bump the version, run `bun run check` and `docker build .`, commit, push `main`, and push a release tag.
+- Before reporting a system change as complete, bump the version, run `bun run check`, commit, push `main`, and push a release tag.
 - GitHub Actions makes the release from the tag. It runs the checks, builds, signs and notarizes the Mac app, publishes the GitHub release, and offers the update to the Mac app. It also uploads the iPhone and iPad app to TestFlight for the internal group only. A person decides if an external group gets a build. Do not publish these by hand. If a step fails, fix the cause and run the failed jobs again.
 - Use an annotated tag with a title, an empty line, and the release notes. Write the notes in Markdown without emoji, because TestFlight refuses them, and use `git tag -a --cleanup=verbatim -F <file> v<version>`.
 - Release only from a clean `main` branch after the required checks pass.
