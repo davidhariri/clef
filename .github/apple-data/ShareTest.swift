@@ -24,8 +24,9 @@ final class ShareTest: XCTestCase {
         link.tap()
         XCTAssertTrue(app.switches.firstMatch.waitForExistence(timeout: 30))
         capture("2-off")
+        for toggle in app.switches.allElementsBoundByIndex { print("SYSTEM switch \(toggle.label)|\(toggle.identifier)") }
         for (index, title) in titles.enumerated() {
-            app.switches[title].firstMatch.switches.firstMatch.tap()
+            row(title, app).switches.firstMatch.tap()
             let allow = app.alerts.buttons["Allow"]
             XCTAssertTrue(allow.waitForExistence(timeout: 15), title)
             capture("3-ask-\(index)")
@@ -45,12 +46,17 @@ final class ShareTest: XCTestCase {
         app.launchArguments = ["-address", settings["ADDRESS"]!, "-direct", "YES", "-AppleInterfaceStyle", "Dark"]
         XCUIDevice.shared.appearance = .dark
         app.launch()
-        _ = app.switches["Calendar"].firstMatch.waitForExistence(timeout: 60)
+        _ = row("Calendar", app).waitForExistence(timeout: 60)
         sleep(2)
         capture("8-dark")
-        app.switches["Calendar"].firstMatch.switches.firstMatch.tap()
+        row("Calendar", app).switches.firstMatch.tap()
         sleep(8)
         capture("9-calendar-off")
+    }
+
+    @MainActor
+    private func row(_ title: String, _ app: XCUIApplication) -> XCUIElement {
+        app.cells.containing(.staticText, identifier: title).firstMatch
     }
 
     @MainActor
