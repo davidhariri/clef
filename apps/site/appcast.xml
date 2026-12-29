@@ -5,24 +5,25 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>Homeward</title>
         <sparkle:bundleIdentifier>app.clef.chat</sparkle:bundleIdentifier>
         <item>
-            <title>0.1.87</title>
-            <pubDate>Tue, 29 Dec 2026 11:38:18 +0000</pubDate>
-            <sparkle:version>71</sparkle:version>
-            <sparkle:shortVersionString>0.1.87</sparkle:shortVersionString>
+            <title>0.1.88</title>
+            <pubDate>Tue, 29 Dec 2026 13:49:21 +0000</pubDate>
+            <sparkle:version>72</sparkle:version>
+            <sparkle:shortVersionString>0.1.88</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="markdown"><![CDATA[- Sending messages and getting replies on the Mac drops far fewer frames, most of all in Nerd Mode.
-- Scrolling on the Mac no longer redraws replies with links on every frame.
-- A long chat in Nerd Mode on the Mac keeps following new messages.
-- The remove button on attached pictures is smaller on the Mac, and its ring matches the background.
-- The "Send Homeward to Your Mac" link now uses homeward.dhariri.com.
+            <description sparkle:format="markdown"><![CDATA[Update the server and Homeward on all your devices together. Older apps don't work fully with this server, and a server can't go back to an older version afterwards.
+
+- Homeward for Mac can download and run Gemma 4 itself on a Mac with 24 GB of memory or more. No other app is needed. On Macs with less memory, setup recommends ChatGPT. Ollama still works.
+- Each agent has its own connections, secrets, home folder and Internet switch, in Agent Settings.
+- Settings, Agent Settings and the Nerd Mode details have a new look.
+- Pin agents to the top of the sidebar.
 
 
 ]]></description>
-            <enclosure url="https://github.com/davidhariri/homeward/releases/download/v0.1.0-alpha.87/Homeward.zip" length="73181477" type="application/octet-stream" sparkle:edSignature="C8RiQLtvzGhf0IpfKezWLhnajFRRoMpkxffhr7+HJmKjL8Kl3BiKGZD81CVJ06J8n4lcRF0nhiFbZcDHana8BQ=="></enclosure>
+            <enclosure url="https://github.com/davidhariri/homeward/releases/download/v0.1.0-alpha.88/Homeward.zip" length="83014913" type="application/octet-stream" sparkle:edSignature="n1BcedYj3waWczfABT0Ce+NGQyvfEkpuLhU9TvVnl7jJT0xxC52S6Nn9sQrQ1t4Ud+gpz5sa2+GMITMana3uCw=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: g1+oev5vac+GQNZc3cDNPvvpAPVd+pDfNc46fhP7tCG3pjIwbioEyBwx9MyZxn8G+rpocGNbZeI8o/5iQyX9Dw==
-length: 1700
+edSignature: Q9odJUK8Pkndc3B8xqtSlf7gVLCUwQ8xcV0S4u1J4cpibxptgdyTJCEY+sf4dlpVRSMYmh2MrtMVRQ17QBgdAA==
+length: 1851
 -->
