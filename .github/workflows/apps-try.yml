@@ -12,9 +12,15 @@ concurrency:
   cancel-in-progress: true
 jobs:
   apps:
+    strategy:
+      fail-fast: false
+      matrix:
+        kind:
+          - ios
+          - mac
     runs-on: xcode-27
     continue-on-error: true
-    timeout-minutes: 60
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,8 +29,13 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile --ignore-scripts
       - name: Build for iPhone
+        if: matrix.kind == 'ios'
         continue-on-error: true
         run: |
           set -o pipefail
           xcodebuild build -project apps/apple/Homeward.xcodeproj -scheme Homeward -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO ARCHS=arm64 2>&1 | grep -E "(error|warning): |BUILD" | sort -u | head -80
-      - run: bash .github/look/run.sh
+      - name: Get the packages
+        if: matrix.kind == 'mac'
+        run: xcodebuild -resolvePackageDependencies -project apps/apple/Homeward.xcodeproj -scheme Homeward -derivedDataPath build | tail -3
+      - run: bash .github/look/run.sh ${{ matrix.kind }}
+        timeout-minutes: 18
