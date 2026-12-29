@@ -25,7 +25,7 @@ final class ReplyNotifications {
     private var pendingRemoval = false
     #endif
     private(set) var permission: UNAuthorizationStatus?
-    private(set) var failed = false
+    private(set) var failure: String?
     private(set) var received = 0
     var target: String?
     var visibleChat: String?
@@ -41,7 +41,7 @@ final class ReplyNotifications {
 
     var status: String {
         switch permission {
-        case .authorized: failed ? "Couldn’t finish setup" : settingUp ? "Setting up…" : "On"
+        case .authorized: failure != nil ? "Couldn’t finish setup" : settingUp ? "Setting up…" : "On"
         case .denied: "Off"
         case .notDetermined: "Not requested"
         case .provisional: "Quiet delivery"
@@ -84,7 +84,7 @@ final class ReplyNotifications {
         connection = nil
         visibleChat = nil
         target = nil
-        failed = false
+        failure = nil
         #if os(iOS)
         update?.cancel()
         update = nil
@@ -124,7 +124,7 @@ final class ReplyNotifications {
             readyUntil = 0
             update?.cancel()
             update = nil
-            failed = false
+            failure = nil
             if previous != .denied { pendingRemoval = true }
             if pendingRemoval {
                 do {
@@ -155,13 +155,12 @@ final class ReplyNotifications {
         update?.cancel()
         update = nil
         readyUntil = 0
-        failed = false
+        failure = nil
         await refresh()
     }
 
     func registrationFailed(_ error: Error) {
-        Log.notifications.error("Apple push registration failed: \((error as NSError).domain, privacy: .public) \((error as NSError).code)")
-        if connection != nil, permission != .denied { failed = true }
+        fail(PushRelay.Failure(step: "device token", cause: error))
     }
 
     @discardableResult
@@ -187,13 +186,17 @@ final class ReplyNotifications {
                 } catch {
                     guard !Task.isCancelled else { return }
 
-                    Log.notifications.error("Reply notification setup failed: \((error as NSError).domain, privacy: .public) \((error as NSError).code)")
-                    guard let delay else { break }
+                    guard let delay else { return fail(error) }
                     do { try await Task.sleep(for: delay) } catch { return }
                 }
             }
-            failed = true
         }
+    }
+
+    private func fail(_ error: any Error) {
+        let reason = error as? PushRelay.Failure ?? PushRelay.Failure(step: "server", cause: error)
+        Log.notifications.error("Reply notification setup failed: \(reason.description, privacy: .public)")
+        if connection != nil, permission != .denied { failure = reason.description }
     }
 
     private func register(_ token: Data, with connection: Connection) async throws {
@@ -203,7 +206,7 @@ final class ReplyNotifications {
         try await setSubscription(connection, handle: handle.handle, previewKey: key).value
         try Task.checkCancellation()
         readyUntil = key == nil ? 0 : handle.expiresAt
-        failed = false
+        failure = nil
     }
     #endif
 }
@@ -268,8 +271,8 @@ struct NotificationSettings: View {
             #if os(macOS)
             Text("Alerts arrive while Homeward is open on this Mac. They can show the agent’s name and part of the reply.")
             #else
-            if notifications.failed {
-                Text("iOS allows notifications, but Homeward couldn’t finish setting them up. Check your connection, then try again.")
+            if let failure = notifications.failure {
+                Text("iOS allows notifications, but Homeward couldn’t finish setting them up. Check your connection, then try again. (\(failure))")
             } else {
                 Text("Alerts can show the agent’s name and part of the reply. You can hide previews in iOS Settings.")
             }
@@ -285,7 +288,7 @@ struct NotificationSettings: View {
     @ViewBuilder private var action: some View {
         if notifications.permission == .notDetermined {
             Button("Turn On") { notifications.sent() }
-        } else if notifications.failed {
+        } else if notifications.failure != nil {
             #if os(iOS)
             Button("Try Again") { Task { await notifications.retry() } }
             #endif
