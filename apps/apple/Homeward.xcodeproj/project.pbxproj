@@ -376,7 +376,7 @@
 		};
 		CF0000000000000000000061 = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (AdaptiveColor.swift, AgentAvatar.swift, AgentColor.swift, AgentMention.swift, AgentShape.swift, Assets.xcassets, ChatRequests.swift, Connection.swift, Conversation.swift, KeychainItem.swift, MessageAttachment.swift, Mobile/AgentPicture.swift, Mobile/AgentSuggestion.swift, Mobile/ShareAccess.swift, PlatformStyle.swift, PrivacyInfo.xcprivacy, SettingsForm.swift, WebPicture.swift);
+			membershipExceptions = (AdaptiveColor.swift, AgentAvatar.swift, AgentColor.swift, AgentMention.swift, AgentShape.swift, Assets.xcassets, ChatRequests.swift, Connection.swift, Conversation.swift, KeychainItem.swift, MessageAttachment.swift, Mobile/AgentPicture.swift, Mobile/AgentSuggestion.swift, Mobile/ShareAccess.swift, PlatformStyle.swift, PrivacyInfo.xcprivacy, WebPicture.swift);
 			target = CF0000000000000000000050;
 		};
 		CF0000000000000000000060 = {
