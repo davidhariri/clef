@@ -33,7 +33,7 @@ struct LocalServerKeys: Codable {
         return keys
     }
 
-    static func imported() throws -> LocalServerKeys? {
+    @MainActor static func imported() throws -> LocalServerKeys? {
         let file = LocalServer.directory.appending(path: fileName)
         guard FileManager.default.fileExists(atPath: file.path) else { return nil }
 
