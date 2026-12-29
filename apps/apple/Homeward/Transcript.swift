@@ -93,6 +93,9 @@ struct Transcript: View {
     private func transcriptRows(_ rows: ArraySlice<TranscriptRow>, receipt: Snapshot.Message?) -> some View {
         ForEach(rows) { row in
             VStack(alignment: .leading, spacing: 0) { content(row, receipt: receipt) }
+                #if os(macOS)
+                .geometryGroup()
+                #endif
                 .transition(transition(row))
         }
     }
