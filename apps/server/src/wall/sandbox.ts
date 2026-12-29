@@ -43,6 +43,7 @@ export function ownProfile() {
 (allow file-read-metadata (literal (param "DATA")) (literal (param "AGENTS")))
 (allow file-read* file-write* (subpath (param "OWN")))
 (allow mach-lookup
+  (global-name "com.apple.SecurityServer")
   (global-name "com.apple.SystemConfiguration.DNSConfiguration")
   (global-name "com.apple.SystemConfiguration.configd")
   (global-name "com.apple.dnssd.service")
