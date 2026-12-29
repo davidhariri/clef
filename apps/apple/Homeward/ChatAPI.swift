@@ -88,10 +88,11 @@ struct Snapshot: Decodable, Equatable, Sendable {
 
 struct AgentSettings: Decodable, Equatable, Sendable {
     enum Provider: String, Decodable, Sendable {
-        case ollama, openai, anthropic, google
+        case local, ollama, openai, anthropic, google
 
         var name: String {
             switch self {
+            case .local: "On the Mac"
             case .ollama: "Ollama"
             case .openai: "OpenAI"
             case .anthropic: "Claude"
@@ -101,7 +102,7 @@ struct AgentSettings: Decodable, Equatable, Sendable {
 
         var recipient: String? {
             switch self {
-            case .ollama: nil
+            case .local, .ollama: nil
             case .openai: "OpenAI"
             case .anthropic: "Anthropic"
             case .google: "Google"

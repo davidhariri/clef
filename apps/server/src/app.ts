@@ -4,6 +4,7 @@ import { handleConnectionRequest } from "./connections/index.ts";
 import { type Conversations, handleConversationRequest } from "./conversations/index.ts";
 import { handleCustomInstructionsRequest } from "./custom-instructions/index.ts";
 import { sendError, sendJson } from "./http/index.ts";
+import type { LocalModels } from "./local-models/index.ts";
 import { handleNotificationRequest } from "./notifications/index.ts";
 import type { Providers } from "./providers/index.ts";
 import { handleSecretRequest, type SecretStore } from "./secrets/index.ts";
@@ -13,14 +14,21 @@ export function createApp(
   access: Access,
   conversations: Conversations,
   providers: Providers,
+  localModels: LocalModels,
   secrets: SecretStore,
 ) {
   return createServer((request, response) => {
-    void handleRequest(access, conversations, providers, secrets, request, response).catch(
-      (error: unknown) => {
-        sendError(response, error);
-      },
-    );
+    void handleRequest(
+      access,
+      conversations,
+      providers,
+      localModels,
+      secrets,
+      request,
+      response,
+    ).catch((error: unknown) => {
+      sendError(response, error);
+    });
   });
 }
 
@@ -28,6 +36,7 @@ async function handleRequest(
   access: Access,
   conversations: Conversations,
   providers: Providers,
+  localModels: LocalModels,
   secrets: SecretStore,
   request: IncomingMessage,
   response: ServerResponse,
@@ -46,6 +55,8 @@ async function handleRequest(
   }
 
   if (await providers.handle(request, response)) return;
+
+  if (await localModels.handle(request, response)) return;
 
   if (await handleNotificationRequest(conversations.push, request, response)) {
     return;

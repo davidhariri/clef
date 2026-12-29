@@ -3,11 +3,11 @@ import SwiftUI
 
 struct SetupView: View {
     private enum Step {
-        case move, place, model, address
+        case move, place, model, download, address
     }
 
     private enum Model: Hashable {
-        case chatGPT, local
+        case chatGPT, mac, ollama
     }
 
     var current: Connection?
@@ -15,9 +15,10 @@ struct SetupView: View {
     let connected: (Connection) -> Void
     @State private var step = AppLocation.isTemporary ? Step.move : .place
     @State private var here = true
-    @State private var model = Model.chatGPT
-    @State private var installedModels: [String]?
-    @State private var localModel = ""
+    @State private var model: Model?
+    @State private var offered: LocalModelList?
+    @State private var ollamaModels: [String] = []
+    @State private var ollamaModel = ""
     @State private var internet = false
     @State private var working = false
     @State private var error: String?
@@ -30,10 +31,11 @@ struct SetupView: View {
             case .move: move
             case .place: place
             case .model: models
+            case .download: download
             case .address: address
             }
         }
-        .frame(width: 520, height: current == nil ? 480 : 400)
+        .frame(width: 520, height: (current == nil ? 480 : 400) + (step == .model && !ollamaModels.isEmpty ? 74 : 0))
         .task(id: working) {
             if working { await setUp() }
         }
@@ -76,27 +78,14 @@ struct SetupView: View {
 
     private var models: some View {
         page("Choose a Model", detail: "You can change this later for each agent.") {
-            SetupChoice(title: "ChatGPT", detail: "The quickest way to start. Uses your ChatGPT plan.",
-                        selected: model == .chatGPT) { model = .chatGPT } icon: {
-                Image("OpenAI").resizable().frame(width: 60, height: 60)
+            if let best = offered?.recommended {
+                macChoice(best)
+                chatGPTChoice
+            } else {
+                chatGPTChoice
+                if let smallest { macChoice(smallest).disabled(true) }
             }
-            SetupChoice(title: "A model on this Mac", detail: localDetail, selected: model == .local) {
-                model = .local
-            } icon: {
-                Image(systemName: "cpu")
-            }
-            .disabled(localModels.isEmpty)
-            if model == .local, localModels.count > 1 {
-                Picker("Model", selection: $localModel) {
-                    ForEach(localModels, id: \.self) { Text(verbatim: $0) }
-                }
-                .fixedSize()
-            }
-            if localModels.isEmpty {
-                Link(installedModels == nil ? "Get Ollama" : "Find a Model for Ollama", destination: ollama)
-                    .font(.callout)
-                    .foregroundStyle(.tint)
-            }
+            if !ollamaModels.isEmpty { ollamaChoice }
             Toggle(isOn: $internet) {
                 Text("Let agents search the web")
                 Text("Exa receives the searches. You can change this for each agent.").foregroundStyle(Color.quiet)
@@ -110,9 +99,10 @@ struct SetupView: View {
                 Text("Finish signing in with your browser").foregroundStyle(Color.quiet)
                 Button("Cancel", action: cancelSignIn)
             } else {
-                Button(model == .chatGPT ? "Sign In with ChatGPT" : "Continue") { working = true }
+                Button(confirmation) { working = true }
                     .prominentButton()
                     .keyboardShortcut(.defaultAction)
+                    .disabled(model == nil)
             }
         }
     }
@@ -129,15 +119,64 @@ struct SetupView: View {
         }
     }
 
-    private var localDetail: String {
-        guard let installedModels else { return "Private and free. Open Ollama on this Mac to use it." }
-        return installedModels.isEmpty ? "Ollama needs a model that can use tools." : "Private and free. Uses Ollama."
+    private var download: some View {
+        page("Downloading \(chosen?.name ?? "Model")", detail: "You can keep using your Mac. Leave this window open.") {
+            if let chosen {
+                ProgressView(value: chosen.progress) {
+                    EmptyView()
+                } currentValueLabel: {
+                    Text(chosen.progressText).monospacedDigit()
+                }
+                .padding(.top, 24)
+            }
+        } actions: {
+            Spacer()
+            Button("Cancel") { step = .model }.keyboardShortcut(.cancelAction)
+        }
     }
 
-    private var localModels: [String] { installedModels ?? [] }
+    private var chatGPTChoice: some View {
+        SetupChoice(title: "ChatGPT", detail: "Uses your ChatGPT plan.", recommended: offered != nil && offered?.recommended == nil,
+                    selected: model == .chatGPT) { model = .chatGPT } icon: {
+            Image("OpenAI").resizable().frame(width: 60, height: 60)
+        }
+    }
 
-    private var ollama: URL {
-        URL(string: installedModels == nil ? "https://ollama.com/download" : "https://ollama.com/search?c=tools")!
+    private func macChoice(_ offer: LocalModel) -> some View {
+        SetupChoice(title: "\(offer.name) on this Mac", detail: detail(offer), recommended: offer.recommended,
+                    selected: model == .mac) { model = .mac } icon: { Image(systemName: "cpu") }
+    }
+
+    @ViewBuilder
+    private var ollamaChoice: some View {
+        SetupChoice(title: "A model in Ollama", detail: "Private and free. Uses Ollama on this Mac.",
+                    selected: model == .ollama) { model = .ollama } icon: { Image(systemName: "shippingbox") }
+        if model == .ollama, ollamaModels.count > 1 {
+            Picker("Model", selection: $ollamaModel) {
+                ForEach(ollamaModels, id: \.self) { Text(verbatim: $0) }
+            }
+            .fixedSize()
+        }
+    }
+
+    private var smallest: LocalModel? { offered?.models.min { $0.minimumMemory < $1.minimumMemory } }
+
+    private var chosen: LocalModel? { offered?.recommended }
+
+    private var confirmation: LocalizedStringKey {
+        switch model {
+        case .chatGPT: "Sign In with ChatGPT"
+        case .mac: chosen?.state == .installed ? "Continue" : "Download"
+        case .ollama, nil: "Continue"
+        }
+    }
+
+    private func detail(_ offer: LocalModel) -> String {
+        guard offer.fits else {
+            return "Needs \(offer.neededMemory) of memory. This Mac has \(offered?.memorySize ?? "less")."
+        }
+        return offer.state == .installed
+            ? "Private and free. Already downloaded." : "Private and free. Downloads \(offer.downloadSize)."
     }
 
     private func page(
@@ -157,14 +196,14 @@ struct SetupView: View {
             Text(detail).multilineTextAlignment(.center).foregroundStyle(Color.quiet).padding(.top, 4)
             VStack(spacing: 10, content: choices)
                 .padding(.top, 20)
-                .disabled(working)
+                .disabled(working && step != .download)
             Spacer(minLength: 8)
             if let error {
                 Text(error).font(.callout).foregroundStyle(.red).multilineTextAlignment(.center)
                 Spacer(minLength: 8)
             }
             HStack {
-                if working, cancelSignIn == nil {
+                if working, cancelSignIn == nil, step != .download {
                     ProgressView().controlSize(.small)
                     Text(step == .move ? "Moving Homeward…" : "Starting Homeward…").foregroundStyle(Color.quiet)
                     Spacer()
@@ -191,9 +230,19 @@ struct SetupView: View {
     }
 
     private func findModels() async {
-        installedModels = await LocalModels.installed()
-        if !localModels.contains(localModel) { localModel = localModels.first ?? "" }
-        if localModels.isEmpty { model = .chatGPT }
+        ollamaModels = await OllamaModels.installed() ?? []
+        if !ollamaModels.contains(ollamaModel) { ollamaModel = ollamaModels.first ?? "" }
+        if ollamaModels.isEmpty, model == .ollama { model = nil }
+        if offered == nil {
+            do {
+                offered = try await ChatAPI.localModels(LocalServer.start())
+            } catch is CancellationError {
+                return
+            } catch {
+                self.error = error.localizedDescription
+            }
+        }
+        if model == nil { model = offered?.recommended == nil ? .chatGPT : .mac }
     }
 
     private func setUp() async {
@@ -217,6 +266,7 @@ struct SetupView: View {
         } catch is CancellationError {
             return
         } catch {
+            if step == .download { step = .model }
             Log.server.error("Setup failed: \(error.localizedDescription, privacy: .public)")
             self.error = error.localizedDescription
         }
@@ -231,10 +281,40 @@ struct SetupView: View {
     }
 
     private func startWithModel() async throws -> Connection {
-        let connection = try await LocalServer.start(model: model == .local ? "ollama/\(localModel)" : nil)
-        if model == .chatGPT { try await signIn(connection) }
+        let connection = try await LocalServer.start(model: model == .ollama ? "ollama/\(ollamaModel)" : nil)
+        switch model {
+        case .chatGPT: try await signIn(connection)
+        case .mac: try await install(connection)
+        case .ollama, nil: break
+        }
         try await setUpAgents(connection)
         return connection
+    }
+
+    private func install(_ connection: Connection) async throws {
+        guard let id = chosen?.id, chosen?.state != .installed else { return }
+
+        try await ChatAPI.installLocalModel(connection, id: id)
+        step = .download
+        while step == .download {
+            offered = try await ChatAPI.localModels(connection)
+            switch chosen?.state {
+            case .installed: return
+            case .failed: throw LocalServerError.download(chosen?.message)
+            default: try await Task.sleep(for: .seconds(1))
+            }
+        }
+        try await ChatAPI.removeLocalModel(connection, id: id)
+        offered = try await ChatAPI.localModels(connection)
+        throw CancellationError()
+    }
+
+    private func isChosen(_ choice: AgentSettings.Model) -> Bool {
+        switch model {
+        case .mac: choice.provider == .local && choice.model == chosen?.id
+        case .ollama: choice.provider == .ollama && choice.model == ollamaModel
+        case .chatGPT, nil: choice.provider == .openai
+        }
     }
 
     private func signIn(_ connection: Connection) async throws {
@@ -256,8 +336,7 @@ struct SetupView: View {
         for agent in try await ChatAPI.conversations(connection) {
             let api = ChatAPI(connection: connection, id: agent.id)
             let saved = try await api.settings()
-            let provider: AgentSettings.Provider = model == .local ? .ollama : .openai
-            let choices = saved.models.filter { $0.provider == provider && (model == .chatGPT || $0.model == localModel) }
+            let choices = saved.models.filter(isChosen)
             var changed = saved
             if internet { changed.internet = true }
             if let first = choices.first, !choices.contains(saved.selection) { changed.select(first, saved: saved) }
@@ -269,6 +348,7 @@ struct SetupView: View {
 private struct SetupChoice<Icon: View>: View {
     let title: LocalizedStringKey
     let detail: String
+    var recommended = false
     let selected: Bool
     let select: () -> Void
     @ViewBuilder let icon: Icon
@@ -282,7 +362,10 @@ private struct SetupChoice<Icon: View>: View {
                     .foregroundStyle(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.quiet))
                     .frame(width: 34, height: 34)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.headline)
+                    HStack(spacing: 8) {
+                        Text(title).font(.headline)
+                        if recommended { Text("Recommended").font(.caption.weight(.semibold)).foregroundStyle(.tint) }
+                    }
                     Text(detail).font(.subheadline).foregroundStyle(Color.quiet)
                 }
                 Spacer(minLength: 8)

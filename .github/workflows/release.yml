@@ -35,6 +35,7 @@ jobs:
         with:
           persist-credentials: false
       - run: sudo xcode-select --switch "$(ls -d /Applications/Xcode_27.3*.app | sort | tail -1)"
+      - run: xcodebuild -downloadComponent MetalToolchain
       - run: npm install --global bun@1.5.0
       - run: bun install --frozen-lockfile --ignore-scripts
       - run: apps/apple/install-signing.sh

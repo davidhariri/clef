@@ -235,7 +235,7 @@ struct AgentSettingsView: View {
     private func thinkingPicker(_ draft: Binding<AgentSettings>, levels: [String]) -> some View {
         let current = draft.wrappedValue.thinkingLevel ?? "off"
         let options = levels.filter { $0 != "off" }
-        let toggle = draft.wrappedValue.provider == .ollama && levels == ["off", "medium"]
+        let toggle = [.local, .ollama].contains(draft.wrappedValue.provider) && levels == ["off", "medium"]
 
         if !options.isEmpty || current != "off" {
             let base = levels.isEmpty || levels.contains("off") ? "Off" : "Model Default"

@@ -1,7 +1,7 @@
 #if os(macOS)
 import Foundation
 
-enum LocalModels {
+enum OllamaModels {
     static func installed() async -> [String]? {
         struct List: Decodable {
             struct Model: Decodable {

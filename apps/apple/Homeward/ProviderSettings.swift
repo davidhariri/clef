@@ -8,6 +8,7 @@ struct ProviderSettings: View {
     let server: Server
     let connection: Connection
     @State private var provider: OpenAIProvider?
+    @State private var localModels: LocalModelList?
     @State private var action: Action? = .load
     #if os(macOS)
     @State private var cancelSignIn: (() -> Void)?
@@ -29,6 +30,10 @@ struct ProviderSettings: View {
                 Text("Models")
             } footer: {
                 Text("Pick a model in each agent’s settings. Anyone connected to this server can use or remove these accounts.")
+            }
+
+            if let localModels, localModels.available {
+                LocalModelSection(connection: connection, list: localModels, refresh: loadModels)
             }
 
             if let offer = server.searchOffer {
@@ -53,6 +58,13 @@ struct ProviderSettings: View {
         }
         #endif
         .task { await server.refreshConnections(of: nil) }
+        .task {
+            await loadModels()
+            while !Task.isCancelled, localModels?.available == true {
+                try? await Task.sleep(for: .seconds(2))
+                await loadModels()
+            }
+        }
         .task(id: action) {
             if let action { await perform(action) }
         }
@@ -109,6 +121,10 @@ struct ProviderSettings: View {
         case .unavailable: return Text("Set HOMEWARD_PROVIDER_KEY on the server to sign in with ChatGPT.")
         case nil: return Text(unsupported ? OpenAIError.unsupported.localizedDescription : action == nil ? "Couldn’t check" : "Checking…")
         }
+    }
+
+    private func loadModels() async {
+        if let latest = try? await ChatAPI.localModels(connection) { localModels = latest }
     }
 
     private func perform(_ action: Action) async {

@@ -43,5 +43,35 @@
       "missing-file": "3/3",
       "web": "2/3"
     }
+  },
+  {
+    "model": "gemma-4-12b",
+    "context": 32768,
+    "version": "0.1.0-alpha.86",
+    "date": "2026-12-29",
+    "passed": {
+      "notes": "2/3",
+      "routine": "3/3",
+      "totals": "3/3",
+      "script": "3/3",
+      "misnamed-file": "0/3",
+      "missing-file": "3/3",
+      "web": "3/3"
+    }
+  },
+  {
+    "model": "qwen4-35b-a3b",
+    "context": 32768,
+    "version": "0.1.0-alpha.86",
+    "date": "2026-12-29",
+    "passed": {
+      "notes": "6/6",
+      "routine": "2/6",
+      "totals": "6/6",
+      "script": "6/6",
+      "misnamed-file": "5/6",
+      "missing-file": "6/6",
+      "web": "4/5"
+    }
   }
 ]

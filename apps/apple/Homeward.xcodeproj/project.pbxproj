@@ -13,17 +13,17 @@
 			preferredProjectObjectVersion = 77;
 			projectDirPath = "";
 			projectRoot = "";
-			packageReferences = (CF0000000000000000000040);
-			targets = (CF0000000000000000000006, CF0000000000000000000020, CF0000000000000000000050);
+			packageReferences = (CF0000000000000000000040, CF0000000000000000000150, CF0000000000000000000151, CF0000000000000000000152);
+			targets = (CF0000000000000000000006, CF0000000000000000000020, CF0000000000000000000050, CF0000000000000000000153);
 		};
 		CF0000000000000000000002 = {
 			isa = PBXGroup;
-			children = (CF0000000000000000000004, CF0000000000000000000021, CF0000000000000000000051, CF0000000000000000000003);
+			children = (CF0000000000000000000004, CF0000000000000000000021, CF0000000000000000000051, CF0000000000000000000154, CF0000000000000000000003);
 			sourceTree = "<group>";
 		};
 		CF0000000000000000000003 = {
 			isa = PBXGroup;
-			children = (CF0000000000000000000005, CF0000000000000000000022, CF0000000000000000000052);
+			children = (CF0000000000000000000005, CF0000000000000000000022, CF0000000000000000000052, CF0000000000000000000155);
 			name = Products;
 			sourceTree = "<group>";
 		};
@@ -42,9 +42,9 @@
 		CF0000000000000000000006 = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = CF0000000000000000000010;
-			buildPhases = (CF0000000000000000000007, CF0000000000000000000043, CF0000000000000000000008, CF0000000000000000000030, CF0000000000000000000023);
+			buildPhases = (CF0000000000000000000007, CF0000000000000000000043, CF0000000000000000000008, CF0000000000000000000030, CF0000000000000000000023, CF0000000000000000000156);
 			buildRules = ();
-			dependencies = (CF0000000000000000000024, CF0000000000000000000054);
+			dependencies = (CF0000000000000000000024, CF0000000000000000000054, CF0000000000000000000157);
 			fileSystemSynchronizedGroups = (CF0000000000000000000004);
 			name = Homeward;
 			packageProductDependencies = (CF0000000000000000000041);
@@ -80,9 +80,9 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
-				CURRENT_PROJECT_VERSION = 71;
+				CURRENT_PROJECT_VERSION = 72;
 				MARKETING_VERSION = 0.1.0;
-				"MARKETING_VERSION[sdk=macosx*]" = 0.1.87;
+				"MARKETING_VERSION[sdk=macosx*]" = 0.1.88;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
 				SDKROOT = auto;
@@ -99,9 +99,9 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
-				CURRENT_PROJECT_VERSION = 71;
+				CURRENT_PROJECT_VERSION = 72;
 				MARKETING_VERSION = 0.1.0;
-				"MARKETING_VERSION[sdk=macosx*]" = 0.1.87;
+				"MARKETING_VERSION[sdk=macosx*]" = 0.1.88;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
 				SDKROOT = auto;
@@ -138,6 +138,7 @@
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				PRODUCT_BUNDLE_IDENTIFIER = app.clef.chat;
 				PRODUCT_NAME = Homeward;
+				DEVELOPER_ID_PROFILE = "Homeward Developer ID";
 				STORE_PROFILE = "Homeward App Store Clef";
 			};
 			name = Debug;
@@ -165,6 +166,7 @@
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				PRODUCT_BUNDLE_IDENTIFIER = app.clef.chat;
 				PRODUCT_NAME = Homeward;
+				DEVELOPER_ID_PROFILE = "Homeward Developer ID";
 				STORE_PROFILE = "Homeward App Store Clef";
 				UPDATE_PUBLIC_KEY = "R0GB6UrTzJqSomAEDV/GlA/utHPctVSV9V+Dc+V+afM=";
 			};
@@ -384,6 +386,186 @@
 			buildActionMask = 2147483647;
 			files = ();
 			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CF0000000000000000000150 = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/ml-explore/mlx-swift";
+			requirement = {
+				kind = exactVersion;
+				version = 0.33.1;
+			};
+		};
+		CF0000000000000000000151 = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/ml-explore/mlx-swift-lm";
+			requirement = {
+				kind = revision;
+				revision = e1862000dc1abe22317b907bf56ca84e1d23ee01;
+			};
+		};
+		CF0000000000000000000152 = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/huggingface/swift-transformers";
+			requirement = {
+				kind = exactVersion;
+				version = 1.3.5;
+			};
+		};
+		CF0000000000000000000160 = {
+			isa = XCSwiftPackageProductDependency;
+			package = CF0000000000000000000150;
+			productName = MLX;
+		};
+		CF0000000000000000000170 = {
+			isa = PBXBuildFile;
+			productRef = CF0000000000000000000160;
+		};
+		CF0000000000000000000161 = {
+			isa = XCSwiftPackageProductDependency;
+			package = CF0000000000000000000151;
+			productName = MLXLMCommon;
+		};
+		CF0000000000000000000171 = {
+			isa = PBXBuildFile;
+			productRef = CF0000000000000000000161;
+		};
+		CF0000000000000000000162 = {
+			isa = XCSwiftPackageProductDependency;
+			package = CF0000000000000000000151;
+			productName = MLXLLM;
+		};
+		CF0000000000000000000172 = {
+			isa = PBXBuildFile;
+			productRef = CF0000000000000000000162;
+		};
+		CF0000000000000000000163 = {
+			isa = XCSwiftPackageProductDependency;
+			package = CF0000000000000000000151;
+			productName = MLXVLM;
+		};
+		CF0000000000000000000173 = {
+			isa = PBXBuildFile;
+			productRef = CF0000000000000000000163;
+		};
+		CF0000000000000000000165 = {
+			isa = XCSwiftPackageProductDependency;
+			package = CF0000000000000000000152;
+			productName = Hub;
+		};
+		CF0000000000000000000175 = {
+			isa = PBXBuildFile;
+			productRef = CF0000000000000000000165;
+		};
+		CF0000000000000000000164 = {
+			isa = XCSwiftPackageProductDependency;
+			package = CF0000000000000000000152;
+			productName = Tokenizers;
+		};
+		CF0000000000000000000174 = {
+			isa = PBXBuildFile;
+			productRef = CF0000000000000000000164;
+		};
+		CF0000000000000000000153 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CF0000000000000000000180;
+			buildPhases = (CF0000000000000000000158, CF0000000000000000000159, CF0000000000000000000183);
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (CF0000000000000000000154);
+			name = Engine;
+			packageProductDependencies = (CF0000000000000000000160, CF0000000000000000000161, CF0000000000000000000162, CF0000000000000000000163, CF0000000000000000000164, CF0000000000000000000165);
+			productName = Engine;
+			productReference = CF0000000000000000000155;
+			productType = "com.apple.product-type.application";
+		};
+		CF0000000000000000000154 = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Engine;
+			sourceTree = "<group>";
+		};
+		CF0000000000000000000155 = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			path = "Homeward Engine.app";
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		CF0000000000000000000156 = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = Contents/Helpers;
+			dstSubfolderSpec = 1;
+			files = (CF0000000000000000000184);
+			name = "Embed Engine";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CF0000000000000000000157 = {
+			isa = PBXTargetDependency;
+			platformFilters = (macos);
+			target = CF0000000000000000000153;
+		};
+		CF0000000000000000000184 = {
+			isa = PBXBuildFile;
+			fileRef = CF0000000000000000000155;
+			platformFilters = (macos);
+			settings = { ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy); };
+		};
+		CF0000000000000000000158 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CF0000000000000000000159 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (CF0000000000000000000170, CF0000000000000000000171, CF0000000000000000000172, CF0000000000000000000173, CF0000000000000000000174, CF0000000000000000000175);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CF0000000000000000000183 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CF0000000000000000000180 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (CF0000000000000000000181, CF0000000000000000000182);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		CF0000000000000000000181 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = arm64;
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_LSBackgroundOnly = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = app.clef.chat.engine;
+				PRODUCT_MODULE_NAME = Engine;
+				PRODUCT_NAME = "Homeward Engine";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = macosx;
+			};
+			name = Debug;
+		};
+		CF0000000000000000000182 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = arm64;
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_LSBackgroundOnly = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = app.clef.chat.engine;
+				PRODUCT_MODULE_NAME = Engine;
+				PRODUCT_NAME = "Homeward Engine";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = macosx;
+			};
+			name = Release;
 		};
 	};
 	rootObject = CF0000000000000000000001;

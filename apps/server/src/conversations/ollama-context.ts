@@ -69,7 +69,7 @@ async function discoverContext(baseUrl: string, model: string, signal: AbortSign
   return loaded;
 }
 
-function policy(contextWindow: number): CompactionPolicy {
+export function compactionPolicy(contextWindow: number): CompactionPolicy {
   return {
     enabled: true,
     reserveTokens: Math.min(16384, Math.floor(contextWindow / 8)),
@@ -101,7 +101,7 @@ export function ollamaContext(provider: Provider) {
       if (limit < minimumContext) throw new Error(tooSmall);
 
       model.contextWindow = limit;
-      const compaction = policy(limit);
+      const compaction = compactionPolicy(limit);
       model.maxTokens = Math.min(4096, compaction.reserveTokens);
       modelOverrides[`ollama/${id}`] = compaction;
       failures.delete(id);
