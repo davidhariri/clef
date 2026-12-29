@@ -5,11 +5,9 @@ struct ChatView: View {
     let openSettings: () -> Void
     let openConnections: () -> Void
     let openAgentSettings: ([AgentSettingsPage]) -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ScaledMetric(relativeTo: .body) private var readingWidth = transcriptWidth
 
     var body: some View {
-        layout
+        ChatLayout(chat: chat, openConnections: openConnections, openAgentSettings: openAgentSettings)
             #if os(macOS)
             .homewardText()
             #endif
@@ -41,29 +39,6 @@ struct ChatView: View {
     }
 
     #if os(macOS)
-    private var layout: some View {
-        transcript(bottom: chat.motion.height)
-            .overlay(alignment: .top) { topFade }
-            .overlay(alignment: .bottom) { composer }
-    }
-
-    private var topFade: some View {
-        Color.clear
-            .frame(height: 16)
-            .background {
-                ZStack {
-                    Rectangle().fill(.ultraThinMaterial)
-                    Color.surface.opacity(0.7)
-                }
-                .mask {
-                    LinearGradient(stops: [.init(color: .black, location: 0.3), .init(color: .clear, location: 1)],
-                                   startPoint: .top, endPoint: .bottom)
-                }
-                .ignoresSafeArea(edges: .top)
-            }
-            .allowsHitTesting(false)
-    }
-
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .navigation) { agentTitle }
@@ -95,30 +70,6 @@ struct ChatView: View {
         .accessibilityAddTraits(.isHeader)
     }
     #else
-    @ViewBuilder
-    private var layout: some View {
-        if #available(iOS 27.1, *) {
-            GeometryReader { geometry in
-                let stacked = geometry.reservedRegions(kind: .division).isEmpty
-
-                ArrangementView {
-                    composer.frame(maxHeight: .infinity, alignment: .bottom)
-                } secondary: {
-                    transcript(bottom: stacked ? chat.motion.height : 0)
-                }
-                .arrangementViewStyle(.overlay)
-            }
-        } else if #available(iOS 26, *) {
-            transcript(bottom: chat.motion.height).overlay(alignment: .bottom) { composer }
-        } else {
-            GeometryReader { geometry in
-                transcript(bottom: chat.motion.height + geometry.safeAreaInsets.bottom)
-                    .ignoresSafeArea(edges: .bottom)
-                    .overlay(alignment: .bottom) { composer }
-            }
-        }
-    }
-
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) { agentButton }
@@ -157,30 +108,6 @@ struct ChatView: View {
         .overlay(alignment: .trailing) { activity.frame(width: 22) }
     }
     #endif
-
-    private func transcript(bottom: CGFloat) -> some View {
-        Transcript(chat: chat, bottom: bottom, openAgentSettings: openAgentSettings, openConnections: openConnections)
-    }
-
-    @ViewBuilder
-    private var composer: some View {
-        if chat.server.paused {
-            Color.clear.frame(height: chat.motion.height)
-        } else {
-            MessageComposer(draft: chat.draft, api: chat.api, waiting: chat.server.unreachable, agents: chat.server.agents.filter { $0.id != chat.agentID },
-                            tint: chat.tint, motion: $chat.motion)
-                .id(ObjectIdentifier(chat.draft))
-                .frame(maxWidth: readingWidth, alignment: .leading)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, transcriptMargin)
-                .padding(.vertical, 8)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                    withAnimation(chat.motion.height == 0 || reduceMotion ? nil : .messageMovement) {
-                        chat.motion.measure(height, empty: chat.draft.text.isEmpty && chat.draft.attachments.files.isEmpty)
-                    }
-                }
-        }
-    }
 
     private func workMenu(_ work: ChatSession.BackgroundWork) -> some View {
         Menu {
@@ -223,3 +150,83 @@ private struct TitleGlass: ViewModifier {
     }
 }
 #endif
+
+private struct ChatLayout: View {
+    @Bindable var chat: ChatSession
+    let openConnections: () -> Void
+    let openAgentSettings: ([AgentSettingsPage]) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .body) private var readingWidth = transcriptWidth
+
+    #if os(macOS)
+    var body: some View {
+        transcript(bottom: chat.motion.height)
+            .overlay(alignment: .top) { topFade }
+            .overlay(alignment: .bottom) { composer }
+    }
+
+    private var topFade: some View {
+        Color.clear
+            .frame(height: 16)
+            .background {
+                ZStack {
+                    Rectangle().fill(.ultraThinMaterial)
+                    Color.surface.opacity(0.7)
+                }
+                .mask {
+                    LinearGradient(stops: [.init(color: .black, location: 0.3), .init(color: .clear, location: 1)],
+                                   startPoint: .top, endPoint: .bottom)
+                }
+                .ignoresSafeArea(edges: .top)
+            }
+            .allowsHitTesting(false)
+    }
+    #else
+    var body: some View {
+        if #available(iOS 27.1, *) {
+            GeometryReader { geometry in
+                let stacked = geometry.reservedRegions(kind: .division).isEmpty
+
+                ArrangementView {
+                    composer.frame(maxHeight: .infinity, alignment: .bottom)
+                } secondary: {
+                    transcript(bottom: stacked ? chat.motion.height : 0)
+                }
+                .arrangementViewStyle(.overlay)
+            }
+        } else if #available(iOS 26, *) {
+            transcript(bottom: chat.motion.height).overlay(alignment: .bottom) { composer }
+        } else {
+            GeometryReader { geometry in
+                transcript(bottom: chat.motion.height + geometry.safeAreaInsets.bottom)
+                    .ignoresSafeArea(edges: .bottom)
+                    .overlay(alignment: .bottom) { composer }
+            }
+        }
+    }
+    #endif
+
+    private func transcript(bottom: CGFloat) -> some View {
+        Transcript(chat: chat, bottom: bottom, openAgentSettings: openAgentSettings, openConnections: openConnections)
+    }
+
+    @ViewBuilder
+    private var composer: some View {
+        if chat.server.paused {
+            Color.clear.frame(height: chat.motion.height)
+        } else {
+            MessageComposer(draft: chat.draft, api: chat.api, waiting: chat.server.unreachable, agents: chat.server.agents.filter { $0.id != chat.agentID },
+                            tint: chat.tint, motion: $chat.motion)
+                .id(ObjectIdentifier(chat.draft))
+                .frame(maxWidth: readingWidth, alignment: .leading)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, transcriptMargin)
+                .padding(.vertical, 8)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                    withAnimation(chat.motion.height == 0 || reduceMotion ? nil : .messageMovement) {
+                        chat.motion.measure(height, empty: chat.draft.text.isEmpty && chat.draft.attachments.files.isEmpty)
+                    }
+                }
+        }
+    }
+}
