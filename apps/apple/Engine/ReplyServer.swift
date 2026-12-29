@@ -134,7 +134,7 @@ private struct ReplyConnection {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
             connection.send(
                 content: Data(text.utf8),
-                contentContext: last ? .finalMessage : .defaultMessage,
+                contentContext: .defaultStream,
                 isComplete: last,
                 completion: .contentProcessed { error in
                     if let error { continuation.resume(throwing: error) } else { continuation.resume() }
