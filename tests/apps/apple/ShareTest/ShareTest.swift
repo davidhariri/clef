@@ -69,7 +69,7 @@ final class ShareTest: XCTestCase {
 
     @MainActor
     private func element(_ label: String, in app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR value == %@", label, label)).firstMatch
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR value == %@ OR placeholderValue == %@", label, label, label)).firstMatch
     }
 
     @MainActor @discardableResult
