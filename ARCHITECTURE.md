@@ -60,9 +60,16 @@ homeward/
     apple/        SwiftUI app for iPhone, iPad, and Mac
     push-relay/   Small public APNs relay
     site/         Public website, published with GitHub Pages
+    site-address/ Cloudflare Worker that serves the website at its own domain
 ```
 
 Do not add a monorepo framework. Use Bun workspaces for TypeScript. Keep the Xcode project beside them.
+
+## Website
+
+GitHub Pages publishes `apps/site`. The Worker in `apps/site-address` serves the same files at `homeward.dhariri.com`. It sends no cookies or query strings to GitHub Pages. The home and privacy pages at the GitHub Pages address open the page at the new address.
+
+Do not set a custom domain in GitHub Pages. That makes the GitHub Pages address redirect. The Mac app reads its update feed at that address. The server uses it for the OAuth client ID and for the return from a sign-in. An authorization server does not follow a redirect to read a client ID document.
 
 ## Server
 

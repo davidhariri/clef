@@ -11,6 +11,7 @@ struct PendingAttachments: View {
                     ForEach(attachments.files) { file in
                         AttachmentTile(info: file.info, pending: true, local: { file })
                             .frame(width: file.info.isImage ? 74 : 178, height: 74)
+                            .mask { RemoveButtonGap() }
                             .padding(.top, 10)
                             .padding(.trailing, 10)
                             .overlay(alignment: .topTrailing) { remove(file) }
@@ -36,16 +37,25 @@ struct PendingAttachments: View {
         Button {
             withAnimation(reduceMotion ? nil : .smooth(duration: 0.22)) { attachments.remove(file) }
         } label: {
-            Image(systemName: "xmark.circle.fill")
-                .font(.system(size: 23, weight: .medium))
-                .foregroundStyle(.white, .black.opacity(0.8))
-                .background(.white, in: Circle())
-                .padding(3)
+            Image(systemName: "xmark")
+                .font(.system(size: removeButton * 0.46, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: removeButton, height: removeButton)
+                .background(Color(white: 0.2), in: Circle())
+                .padding(16 - removeButton / 2)
                 .frame(width: targetSize, height: targetSize, alignment: .topTrailing)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Remove \(file.name)")
+    }
+}
+
+private struct RemoveButtonGap: Shape {
+    func path(in rect: CGRect) -> Path {
+        let radius = removeButton / 2 + 2
+        let gap = CGRect(x: rect.maxX - 6 - radius, y: rect.minY + 6 - radius, width: radius * 2, height: radius * 2)
+        return Path(rect).subtracting(Path(ellipseIn: gap))
     }
 }
 

@@ -81,7 +81,7 @@ struct ConnectionView: View {
     }
 
     #if os(iOS)
-    private var website: URL { URL(string: "https://davidhariri.github.io/homeward/")! }
+    private var website: URL { URL(string: "https://homeward.dhariri.com/")! }
 
     private func readCode(_ value: String?) {
         guard let value else {
