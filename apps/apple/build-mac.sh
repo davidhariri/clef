@@ -17,7 +17,7 @@ xcodebuild archive -project apps/apple/Homeward.xcodeproj -scheme Homeward -conf
   -destination 'generic/platform=macOS' -archivePath "$output/Homeward.xcarchive" \
   -packageAuthorizationProvider netrc -quiet \
   CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="${SIGNING_IDENTITY:-Developer ID Application}" \
-  DEVELOPMENT_TEAM=QVX44SZ46V PROVISIONING_PROFILE_SPECIFIER="Homeward Developer ID"
+  DEVELOPMENT_TEAM=QVX44SZ46V PROVISIONING_PROFILE_SPECIFIER='$(DEVELOPER_ID_PROFILE)'
 
 xcodebuild -exportArchive -archivePath "$output/Homeward.xcarchive" \
   -exportPath "$output/export" -exportOptionsPlist apps/apple/MacExport.plist
