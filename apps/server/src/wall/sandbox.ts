@@ -26,6 +26,12 @@ const ownProcesses = `
 (allow signal (target same-sandbox))
 `;
 
+const otherPrograms = `
+(deny network-outbound (remote unix-socket))
+(allow network-outbound (literal "/private/var/run/mDNSResponder") (subpath (param "OWN")))
+(deny file-write* (subpath "/private/var/at"))
+`;
+
 const keyFolders = [
   ".ssh",
   ".gnupg",
@@ -64,6 +70,7 @@ function computerProfile(port: number) {
 (allow file-read* file-write* (subpath (param "OWN")))
 (deny job-creation lsopen appleevent-send)
 ${closedPort(port)}
+${otherPrograms}
 ${ownProcesses}`;
 }
 
@@ -104,6 +111,7 @@ function ownProfile(port: number) {
   (global-name "com.apple.cfprefsd.agent")
   (global-name "com.apple.cfprefsd.daemon"))
 ${closedPort(port)}
+${otherPrograms}
 ${ownProcesses}`;
 }
 
