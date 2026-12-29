@@ -52,7 +52,7 @@ struct AgentList: View {
         }
         .listStyle(.sidebar)
         .scrollContentBackground(.hidden)
-        .background(compact ? Color.surface : Color.sidebar)
+        .pageBackground(compact ? .surface : .sidebar)
         .disabled(server.saving)
         .overlay {
             if server.agents.isEmpty && server.loading { ProgressView("Loading agents") }
