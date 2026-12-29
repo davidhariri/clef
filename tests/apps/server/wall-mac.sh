@@ -26,7 +26,7 @@ cat > /tmp/web.ts <<'T'
 import { openWall } from "GITHUB/apps/server/src/wall/index.ts";
 const wall = await openWall(process.argv[2]!, 8787, true);
 const [program = "", ...args] = wall.isolate([process.execPath, "--no-env-file", "--no-install", "GITHUB/apps/server/src/web/worker.ts"]);
-const p = Bun.spawn([program, ...args], { env: {}, stdin: new Blob([JSON.stringify({ code: "return (await read({url:'https://example.com'}))" })]), stdout: "pipe", stderr: "pipe" });
+const p = Bun.spawn([program, ...args], { env: {}, stdin: new Blob([JSON.stringify({ code: "return (await tools.read({url:'https://example.com'}))" })]), stdout: "pipe", stderr: "pipe" });
 console.log("WEB", await p.exited, (await new Response(p.stdout).text()).slice(0, 400), (await new Response(p.stderr).text()).slice(0, 600));
 T
 sed -i '' "s|GITHUB|$PWD|g" /tmp/web.ts; bun /tmp/web.ts $D
