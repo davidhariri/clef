@@ -50,7 +50,12 @@ function token(): string {
   return `${header}.${claims}.${signature.toString("base64url")}`;
 }
 
-async function request(method: string, path: string, data?: object): Promise<Item[]> {
+async function request(
+  method: string,
+  path: string,
+  data?: object,
+  attempts = 10,
+): Promise<Item[]> {
   const response = await fetch(`${service}${path}`, {
     method,
     headers: {
@@ -64,6 +69,11 @@ async function request(method: string, path: string, data?: object): Promise<Ite
     }),
   });
   const text = await response.text();
+
+  if (response.status === 404 && attempts > 1) {
+    await wait(30_000);
+    return request(method, path, data, attempts - 1);
+  }
 
   if (!response.ok) {
     throw new Error(`${method} ${path.split("?")[0]} failed: ${response.status} ${text}`);
