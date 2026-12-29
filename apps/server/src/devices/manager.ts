@@ -51,7 +51,7 @@ function sameName(first: string, second: string) {
   );
 }
 
-export function openDevices(directory: string, isAgent: (id: string) => boolean, patience: number) {
+export function openDevices(directory: string, patience: number) {
   const store = deviceStore(directory);
   const listeners = new Map<string, Listener>();
   const pending = new Map<string, Pending>();
@@ -91,7 +91,8 @@ export function openDevices(directory: string, isAgent: (id: string) => boolean,
   }
 
   return {
-    isAgent,
+    belongsTo: store.belongsTo,
+    signedOut: store.signedOut,
     allow: store.allow,
     allowed: store.allowed,
     forget: store.forget,

@@ -5,14 +5,11 @@ import { existsSync } from "node:fs";
 import { cp, mkdtemp, readdir, readFile, rename, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  type Conversations,
-  openConversations,
-} from "../../../apps/server/src/conversations/index.ts";
 import { openLocalModels } from "../../../apps/server/src/local-models/index.ts";
 import { openProviders } from "../../../apps/server/src/providers/index.ts";
 import { secretStore } from "../../../apps/server/src/secrets/index.ts";
 import { mockOllama } from "./fixtures/ollama.ts";
+import { type OwnerConversations, openOwnerConversations } from "./fixtures/owner.ts";
 
 const http = globalThis.fetch;
 const alerts: string[] = [];
@@ -28,11 +25,11 @@ type Reply = Response | ((signal: AbortSignal) => Promise<Response>);
 const replies: Reply[] = [];
 const helpers = new Map<string, Reply | Reply[]>();
 const children: typeof calls = [];
-let chats: Conversations;
+let chats: OwnerConversations;
 let directory: string;
 
 async function open(modelId = "ollama/default") {
-  return openConversations({
+  return openOwnerConversations({
     providers: openProviders(directory),
     localModels: await openLocalModels(directory),
     secrets: secretStore(directory),
@@ -432,7 +429,14 @@ test("an interrupted deletion finishes at the next start", async () => {
 });
 
 test("each result arrives by itself while the user keeps chatting, across a restart", async () => {
-  chats.push.register("synthetic-installation", "original", null);
+  chats.push.register(
+    {
+      person: "owner",
+    },
+    "synthetic-installation",
+    "original",
+    null,
+  );
   const first = pending("Compare A");
   const second = pending("Compare B");
   replies.push(startAll("Compare A", "Compare B"), answer("Checking"), answer("Four"));
@@ -539,7 +543,14 @@ function reportsTo(name: string, message: string) {
 }
 
 test("an agent answers its helper without a message or alert to the user", async () => {
-  chats.push.register("synthetic-installation", "original", null);
+  chats.push.register(
+    {
+      person: "owner",
+    },
+    "synthetic-installation",
+    "original",
+    null,
+  );
   helpers.set(task, answer("Which budget should I use?"));
   helpers.set("Use 500", answer("Pick B"));
   const final = pending();
@@ -949,7 +960,14 @@ function look() {
 }
 
 test("a working agent reads a helper's result between steps and keeps its tools", async () => {
-  chats.push.register("synthetic-installation", "original", null);
+  chats.push.register(
+    {
+      person: "owner",
+    },
+    "synthetic-installation",
+    "original",
+    null,
+  );
   const { helper, step } = await working();
   helper.finish(answer("Which color?"));
   await until(async () => !(await chats.get("1", false))?.helpers);
@@ -1022,7 +1040,14 @@ for (const [ending, last] of [
 }
 
 test("a question sent while a result waits is answered in one turn that saw both", async () => {
-  chats.push.register("synthetic-installation", "original", null);
+  chats.push.register(
+    {
+      person: "owner",
+    },
+    "synthetic-installation",
+    "original",
+    null,
+  );
   const { helper, step } = await working();
   helper.finish(answer("Private finding"));
   await until(async () => !(await chats.get("1", false))?.helpers);
@@ -1064,7 +1089,14 @@ test("stop discards a result that waits for the agent's next step", async () => 
 });
 
 test("a report can be answered with choices for the user", async () => {
-  chats.push.register("synthetic-installation", "original", null);
+  chats.push.register(
+    {
+      person: "owner",
+    },
+    "synthetic-installation",
+    "original",
+    null,
+  );
   helpers.set(task, answer("A or B?"));
   replies.push(
     start(task),

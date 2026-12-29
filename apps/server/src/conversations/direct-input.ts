@@ -23,6 +23,7 @@ export async function currentInput(...[reader, storage, conversationId, context]
   if (submission?.status !== "placed") return;
   return {
     input,
+    entry: submission.entry,
     requestId: submission.requestId ?? "",
   };
 }

@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { HttpError, readJson, sendJson } from "../http/index.ts";
-import type { SecretStore } from "./store.ts";
+import type { Right, Viewer } from "../people/index.ts";
+import { type SecretStore, secretChanged } from "./store.ts";
 
 export { type SecretStore, secretStore } from "./store.ts";
 
@@ -27,7 +28,7 @@ export function secretLabels(body: unknown) {
   };
 }
 
-function secret(body: unknown, hasAgent: (id: string) => boolean, id?: string) {
+function secret(body: unknown, viewer: Viewer, id?: string) {
   if (!body || typeof body !== "object" || !("value" in body)) throw invalid();
   const { value } = body;
   if (typeof value !== "string" || !value.trim() || value.includes("\0") || /\p{Cs}/u.test(value))
@@ -45,39 +46,50 @@ function secret(body: unknown, hasAgent: (id: string) => boolean, id?: string) {
   if (id || fields !== 4 || !("agent" in body)) throw invalid();
   return {
     ...secretLabels(body),
-    agent: owner(body.agent, hasAgent),
+    agent: allowed(viewer, "manage", body.agent),
     value,
   };
 }
 
-function owner(agent: unknown, hasAgent: (id: string) => boolean) {
-  if (typeof agent !== "string" || !hasAgent(agent))
+function allowed(viewer: Viewer, right: Right, agent: unknown) {
+  if (typeof agent !== "string")
     throw new HttpError(404, "not_found", "Conversation was not found");
+  viewer.require(right, agent);
   return agent;
+}
+
+function requireSecret(store: SecretStore, viewer: Viewer, id: string) {
+  const agent = store.agentOf(id);
+  if (!agent || !viewer.can("chat", agent)) throw secretChanged();
+  viewer.require("manage", agent);
 }
 
 async function operation(
   store: SecretStore,
   request: IncomingMessage,
-  hasAgent: (id: string) => boolean,
+  viewer: Viewer,
   id: string | undefined,
   agent: string | undefined,
 ) {
-  if (!id && request.method === "GET") return store.list(owner(agent, hasAgent));
-  if (id && request.method === "DELETE")
+  if (!id && request.method === "GET") return store.list(allowed(viewer, "chat", agent));
+  if (id && request.method === "DELETE") {
+    requireSecret(store, viewer, id);
     return store.change({
       id,
     });
+  }
   if (request.method !== (id ? "PUT" : "POST")) {
     throw new HttpError(405, "method_not_allowed", "Method is not allowed");
   }
 
-  return store.change(secret(await readJson(request, 32_768), hasAgent, id));
+  const change = secret(await readJson(request, 32_768), viewer, id);
+  if (id) requireSecret(store, viewer, id);
+  return store.change(change);
 }
 
 export async function handleSecretRequest(
   store: SecretStore,
-  hasAgent: (id: string) => boolean,
+  viewer: Viewer,
   request: IncomingMessage,
   response: ServerResponse,
 ) {
@@ -89,7 +101,7 @@ export async function handleSecretRequest(
 
   response.setHeader("cache-control", "no-store");
   sendJson(response, 200, {
-    secrets: await operation(store, request, hasAgent, route[1], route[2]),
+    secrets: await operation(store, request, viewer, route[1], route[2]),
   });
   return true;
 }

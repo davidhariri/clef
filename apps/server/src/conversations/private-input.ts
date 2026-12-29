@@ -26,6 +26,8 @@ export const helperToolName = "helper";
 
 export const messageAgentName = "message_agent";
 
+export const listAgentsName = "list_agents";
+
 const answerDirectly: Record<string, string> = {
   [messageAgentName]:
     "Not needed. Write your answer as your normal reply now. It goes to the agent that asked by itself.",

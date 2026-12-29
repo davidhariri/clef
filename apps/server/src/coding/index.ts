@@ -56,10 +56,10 @@ export function codingEnvironment(
     name: "coding",
     sections: userHome
       ? [
-          section(
-            "user_files",
-            () =>
-              `The user's own files, such as Desktop, Documents and Downloads, are in ${userHome}. Your shell's HOME is a separate folder for your tools, so use the full path for the user's files.`,
+          section("user_files", async ({ read, conversationId }, context) =>
+            reach(await agentOf(read, conversationId, context)) === "own"
+              ? undefined
+              : `The user's own files, such as Desktop, Documents and Downloads, are in ${userHome}. Your shell's HOME is a separate folder for your tools, so use the full path for the user's files.`,
           ),
         ]
       : [],

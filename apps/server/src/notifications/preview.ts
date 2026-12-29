@@ -1,7 +1,7 @@
 import { createCipheriv, randomBytes } from "node:crypto";
 import type { ConversationId, EntryId, SubmissionId } from "@earendil-works/pi-durable";
 
-type Preview = {
+export type Preview = {
   title: string;
   body: string;
   tint?: number | null | undefined;

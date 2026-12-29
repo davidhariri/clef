@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { HttpError, readJson, sendJson } from "../http/index.ts";
+import type { PersonalConversations } from "./personal.ts";
 import { routineIdPattern, routineInput, routineTimeZone } from "./routine-input.ts";
-import type { Conversations } from "./service.ts";
 
 function toggle(id: string, body: unknown) {
   if (
@@ -59,7 +59,7 @@ function test(request: IncomingMessage, id: string | undefined, action: string) 
 }
 
 export async function handleRoutineRequest(
-  routines: Conversations["routines"],
+  routines: PersonalConversations["routines"],
   agent: string,
   id: string | undefined,
   action: string | undefined,

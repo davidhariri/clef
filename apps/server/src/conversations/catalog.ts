@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
+import type { Message } from "@earendil-works/pi-ai";
 import type { Models } from "@earendil-works/pi-ai/models";
 import {
   type AgentChange,
@@ -20,11 +21,14 @@ import {
 } from "@earendil-works/pi-durable";
 import type { InstructionFiles } from "../custom-instructions/index.ts";
 import { HttpError } from "../http/index.ts";
-import { allAgentsHadInternet, offerWeb } from "../web/index.ts";
+import { type Directory, ownerId, type Right } from "../people/index.ts";
+import { allAgentsHadInternet, codeModeName } from "../web/index.ts";
+import { groupEntry, type PersonReference, senderOf } from "./group.ts";
 import { helperState } from "./helper-state.ts";
-import { messageState } from "./message-state.ts";
+import { changePersonal, type MessageState, messageState, personal } from "./message-state.ts";
 import { type ModelChoice, modelRef } from "./model.ts";
 import { imageModel } from "./openai-images.ts";
+import { listAgentsName, messageAgentName } from "./private-input.ts";
 import { agentReaction } from "./reactions.ts";
 import { routineState } from "./routine-state.ts";
 import { sentMessage, sentText } from "./send-message.ts";
@@ -58,14 +62,25 @@ export type Chat = {
   shape?: AgentShape;
   internet?: boolean;
   title: string;
+  creator?: string;
+  shared?: boolean;
+  silent?: string[];
+  former?: PersonReference;
 };
 
-const catalog = defineDoc<{
+export function creatorOf({ creator }: Pick<Partial<Chat>, "creator">) {
+  return creator ?? ownerId;
+}
+
+type Index = {
   chats: Chat[];
   pinned?: number[];
+  pinnedBy?: Record<string, number[]>;
   deletedKeys?: string[];
   erasing?: number[];
-}>({
+};
+
+const catalog = defineDoc<Index>({
   kind: "clef.chats",
   version: 1,
   scope: "session",
@@ -103,6 +118,9 @@ export type ConversationSummary = {
   status: "idle" | "responding";
   unread: number;
   pinned: number | null;
+  shared?: true;
+  sender?: string;
+  alerts?: boolean;
 };
 
 const unreadPage = 128;
@@ -122,18 +140,45 @@ async function latestEntry(tx: Tx, conversationId: ConversationId) {
   return page.items[0]?.id ?? 0;
 }
 
-function startsUnread(entry: EntryRecord, readThrough: number) {
+function lastChatEntry(items: readonly EntryRecord[]) {
+  const visible = items.filter(({ kind }) => kind !== privateNote);
+  return visible.find((entry, index) => {
+    const message = entry.model?.[0];
+    const turn = visible.slice(index + 1).find((earlier) => earlier.model?.[0]?.role === "user");
+    const found = turn?.model?.[0];
+    const user = found?.role === "user" ? found : undefined;
+    if (isUnprompted(entry)) return false;
+    if (!isChatMessage(message, user)) return !!sentMessage(message);
+    if (message.role !== "assistant" || !turn || !user || isHiddenInput(user) || isUnprompted(turn))
+      return true;
+    return !agentReaction(message, messageText(message));
+  });
+}
+
+function isUnprompted(entry: EntryRecord) {
+  return routineEntry.is(entry) || agentEntry.is(entry);
+}
+
+function previewText(message: Message | undefined) {
+  const sent = sentMessage(message);
+  const text = sent ? sentText(sent) : isChatMessage(message) ? messageText(message) : "";
+  return text.slice(0, 180);
+}
+
+function startsUnread(entry: EntryRecord, readThrough: number, person: string) {
+  if (groupEntry.is(entry)) return entry.id <= readThrough || entry.data.from.id === person;
+
   const message = entry.model?.[0];
   if (message?.role !== "user" || entry.kind === privateNote) return false;
   return entry.id <= readThrough || (UserEntry.is(entry) && !isHiddenInput(message));
 }
 
-async function unreadEntries(conversation: Conversation, readThrough: number) {
+async function unreadEntries(conversation: Conversation, readThrough: number, person: string) {
   const entries: EntryRecord[] = [];
   let cursor: Cursor | undefined;
   do {
     const page = await conversation.entries({}, unreadPage, cursor, context);
-    const start = page.items.findIndex((entry) => startsUnread(entry, readThrough));
+    const start = page.items.findIndex((entry) => startsUnread(entry, readThrough, person));
     if (start >= 0) return entries.concat(page.items.slice(0, start + 1));
 
     entries.push(...page.items);
@@ -143,13 +188,32 @@ async function unreadEntries(conversation: Conversation, readThrough: number) {
   return entries;
 }
 
-async function useInternet(tx: Tx, agent: ConversationId, internet: boolean) {
+async function offerTools(tx: Tx, chat: Pick<Chat, "id" | "internet" | "shared">) {
+  const remove = [
+    ...(chat.internet
+      ? []
+      : [
+          codeModeName,
+        ]),
+    ...(chat.shared
+      ? [
+          listAgentsName,
+          messageAgentName,
+        ]
+      : []),
+  ];
+  const agent = chat.id as ConversationId;
   const { helpers } = await tx.doc(helperState, agent);
   for (const id of [
     agent,
     ...helpers.map(({ conversation }) => conversation),
   ]) {
-    await offerWeb(tx, id, internet);
+    const settings = await tx.doc(AgentDoc, id);
+    if (remove.length)
+      settings.modelTools = {
+        remove,
+      };
+    else delete settings.modelTools;
   }
 }
 
@@ -170,7 +234,7 @@ async function initializeCatalog(
         state.readThrough ??= await latestEntry(tx, id);
         if (chat.internet === undefined) {
           chat.internet = hadInternet;
-          await useInternet(tx, id, hadInternet);
+          await offerTools(tx, chat);
         }
       }
     }, context);
@@ -184,7 +248,7 @@ async function initializeCatalog(
 
   await root.commit(async (tx) => {
     (await tx.doc(messageState, root.id)).readThrough = 0;
-    await useInternet(tx, root.id, false);
+    await offerTools(tx, root);
     (await tx.doc(catalog)).chats.push({
       id: root.id,
       cacheSessionId: randomUUID(),
@@ -201,7 +265,15 @@ export type SettingsChange = {
   internet?: boolean;
   selection?: ModelChoice;
   thinkingLevel?: string;
+  shared?: boolean;
 };
+
+function removePins(index: Index, id: number) {
+  index.pinned = withoutPin(index.pinned, id);
+  if (!index.pinnedBy) return;
+  for (const [person, pins] of Object.entries(index.pinnedBy))
+    index.pinnedBy[person] = withoutPin(pins, id);
+}
 
 export async function busy(tx: Tx, id: ConversationId, includeCompactions = false) {
   const live = await tx.doc(LiveDoc, id);
@@ -251,6 +323,7 @@ export async function openCatalog(
   files: InstructionFiles,
   choices: () => Promise<ModelChoice[]>,
   models: Models,
+  people: Directory,
 ) {
   await initializeCatalog(harness, agent, files);
   const state = await harness.documentState(catalog, context);
@@ -261,6 +334,43 @@ export async function openCatalog(
   const chats = () => state.value?.chats ?? [];
   const find = (id: string) => chats().find((chat) => String(chat.id) === id);
   const has = (id: string) => find(id) !== undefined;
+  const visibleTo = (person: string) =>
+    chats().filter((chat) => chat.shared || creatorOf(chat) === person);
+
+  function can(person: string, right: Right, id: string) {
+    const chat = find(id);
+    if (!chat) return false;
+    if (creatorOf(chat) === person) return true;
+    return chat.shared === true && (right === "chat" || (right === "remove" && person === ownerId));
+  }
+
+  function audience(id: string) {
+    const chat = find(id);
+    if (!chat) return [];
+    return chat.shared
+      ? people.all().map((person) => person.id)
+      : [
+          creatorOf(chat),
+        ];
+  }
+
+  function alerted(id: string, mentioned: string[] = []) {
+    const silent = find(id)?.silent ?? [];
+    return audience(id).filter((person) => !silent.includes(person) || mentioned.includes(person));
+  }
+
+  function peers(id: string) {
+    const chat = find(id);
+    if (!chat || chat.shared) return [];
+    return chats().filter(
+      (other) => other !== chat && !other.shared && creatorOf(other) === creatorOf(chat),
+    );
+  }
+
+  function peer(id: string, target: string) {
+    return peers(id).find((other) => String(other.id) === target);
+  }
+
   const get = async (id: string) => {
     const chat = find(id);
     return chat && harness.conversation(chat.id as ConversationId, context);
@@ -296,7 +406,36 @@ export async function openCatalog(
     if (internet === undefined) return;
 
     chat.internet = internet;
-    await useInternet(tx, chat.id as ConversationId, internet);
+    await offerTools(tx, chat);
+  }
+
+  async function changeSharing(tx: Tx, chat: Chat, shared: boolean) {
+    if (Boolean(chat.shared) === shared) return;
+
+    const id = chat.id as ConversationId;
+    const state = await tx.doc(messageState, id);
+    if ((await busy(tx, id, true)) || state.helpers || state.waiting?.length)
+      throw new HttpError(
+        409,
+        "conversation_busy",
+        "Wait until the agent has finished before changing who can see it",
+      );
+
+    delete chat.silent;
+    delete state.others;
+    if (shared) {
+      chat.shared = true;
+      const latest = await latestEntry(tx, id);
+      for (const person of people.all())
+        if (person.id !== creatorOf(chat)) catchUp(state, chat, person.id, latest);
+    } else delete chat.shared;
+    await offerTools(tx, chat);
+  }
+
+  function catchUp(state: MessageState, chat: Chat, person: string, latest: number) {
+    changePersonal(state, creatorOf(chat), person, (own) => {
+      own.readThrough = latest;
+    });
   }
 
   function changeSettings(id: string, change: SettingsChange, options: ModelChoice[]) {
@@ -305,6 +444,7 @@ export async function openCatalog(
       if (!chat) throw new HttpError(404, "not_found", "Conversation was not found");
 
       await changeChat(tx, chat, change);
+      if (change.shared !== undefined) await changeSharing(tx, chat, change.shared);
       if (change.selection || change.thinkingLevel !== undefined) {
         await changeModel(tx, chat.id as ConversationId, change, options.filter(approved));
       }
@@ -337,6 +477,8 @@ export async function openCatalog(
       tint: chat.tint ?? null,
       shape: chat.shape ?? defaultShape,
       internet: chat.internet === true,
+      shared: chat.shared === true,
+      creator: creatorOf(chat),
       models: options,
     };
   }
@@ -362,30 +504,92 @@ export async function openCatalog(
     }, context);
   }
 
-  async function newChat(tx: Tx, key: string, title: string, internet: boolean): Promise<Chat> {
-    const chat = await tx.createConversation({
+  async function newChat(
+    tx: Tx,
+    key: string,
+    title: string,
+    internet: boolean,
+    creator: string,
+  ): Promise<Chat> {
+    const conversation = await tx.createConversation({
       ownership: {
         kind: "ownerless",
       },
     });
-    await configure(tx, chat.id, agent());
-    await useInternet(tx, chat.id, internet);
-    (await tx.doc(messageState, chat.id)).readThrough = 0;
-    files.prepare(chat.id, "new");
-
-    return {
-      id: chat.id,
+    const chat: Chat = {
+      id: conversation.id,
       cacheSessionId: randomUUID(),
       key,
       internet,
       title,
+      ...(creator !== ownerId && {
+        creator,
+      }),
+    };
+    await configure(tx, conversation.id, agent());
+    await offerTools(tx, chat);
+    (await tx.doc(messageState, conversation.id)).readThrough = 0;
+    files.prepare(conversation.id, "new");
+    return chat;
+  }
+
+  function ownedBy(chats: Chat[], person: string) {
+    return chats.filter((chat) => creatorOf(chat) === person);
+  }
+
+  async function giveFirstChat(tx: Tx, chats: Chat[], person: string, internet: boolean) {
+    if (!ownedBy(chats, person).length)
+      chats.push(await newChat(tx, "", "Chief", internet, person));
+  }
+
+  function join(person: string) {
+    return harness.commit(async (tx) => {
+      const { chats } = await tx.doc(catalog);
+      await giveFirstChat(tx, chats, person, false);
+      for (const chat of chats) {
+        if (!chat.shared || creatorOf(chat) === person) continue;
+        const id = chat.id as ConversationId;
+        const state = await tx.doc(messageState, id);
+        if (!state.others?.[person]) catchUp(state, chat, person, await latestEntry(tx, id));
+      }
+    }, context);
+  }
+
+  async function forgetPerson(tx: Tx, chat: Chat, { id, name }: PersonReference) {
+    if (!chat.shared) return;
+    if (chat.silent) chat.silent = chat.silent.filter((silent) => silent !== id);
+
+    const state = await tx.doc(messageState, chat.id as ConversationId);
+    if (creatorOf(chat) !== id) {
+      if (state.others) delete state.others[id];
+      return;
+    }
+
+    const { readThrough = 0, reactions } = personal(state, id, ownerId);
+    state.readThrough = readThrough;
+    state.reactions = {
+      ...reactions,
+    };
+    if (state.others) delete state.others[ownerId];
+    delete chat.creator;
+    chat.former = {
+      id,
+      name,
     };
   }
 
-  async function create(key: string, title: string) {
+  function leave(person: PersonReference) {
+    return harness.commit(async (tx) => {
+      const index = await tx.doc(catalog);
+      if (index.pinnedBy) delete index.pinnedBy[person.id];
+      for (const chat of index.chats) await forgetPerson(tx, chat, person);
+    }, context);
+  }
+
+  async function create(person: string, key: string, title: string) {
     const id = await harness.commit(async (tx) => {
       const index = await tx.doc(catalog);
-      const existing = index.chats.find((chat) => chat.key === key);
+      const existing = index.chats.find((chat) => chat.key === key && creatorOf(chat) === person);
       if (existing) {
         return existing.id;
       }
@@ -398,7 +602,8 @@ export async function openCatalog(
         tx,
         key,
         title,
-        index.chats.some(({ internet }) => internet),
+        ownedBy(index.chats, person).some(({ internet }) => internet),
+        person,
       );
       index.chats.push(chat);
       return chat.id;
@@ -435,32 +640,53 @@ export async function openCatalog(
       const routines = await tx.doc(routineState);
       routines.items = routines.items.filter((item) => item.agent !== id);
       index.chats.splice(position, 1);
-      index.pinned = withoutPin(index.pinned, chat.id);
-      if (!index.chats.length) {
-        index.chats.push(await newChat(tx, "", "Chief", chat.internet === true));
-      }
+      removePins(index, chat.id);
+      const creator = creatorOf(chat);
+      if (people.find(creator))
+        await giveFirstChat(tx, index.chats, creator, chat.internet === true);
 
-      unreadCounts.delete(conversationId);
       return "removed";
     }, context);
   }
 
-  function pin(ids: string[]) {
+  function pin(person: string, ids: string[]) {
     return harness.commit(async (tx) => {
       const index = await tx.doc(catalog);
-      index.pinned = ids.flatMap((id) => {
-        const chat = index.chats.find((item) => String(item.id) === id);
+      const pinned = ids.flatMap((id) => {
+        const chat = can(person, "chat", id)
+          ? index.chats.find((item) => String(item.id) === id)
+          : undefined;
         return chat
           ? [
               chat.id,
             ]
           : [];
       });
+      if (person === ownerId) index.pinned = pinned;
+      else {
+        index.pinnedBy ??= {};
+        index.pinnedBy[person] = pinned;
+      }
     }, context);
   }
 
-  function pinPosition(id: number) {
-    const position = state?.value?.pinned?.indexOf(id) ?? -1;
+  function setAlerts(person: string, id: string, enabled: boolean) {
+    return harness.commit(async (tx) => {
+      const chat = (await tx.doc(catalog)).chats.find((item) => String(item.id) === id);
+      if (!chat) return;
+      const silent = (chat.silent ?? []).filter((item) => item !== person);
+      chat.silent = enabled
+        ? silent
+        : [
+            ...silent,
+            person,
+          ];
+    }, context);
+  }
+
+  function pinPosition(person: string, id: number) {
+    const { pinned, pinnedBy } = state?.value ?? {};
+    const position = (person === ownerId ? pinned : pinnedBy?.[person])?.indexOf(id) ?? -1;
     return position < 0 ? null : position;
   }
 
@@ -472,7 +698,7 @@ export async function openCatalog(
   }
 
   const unreadCounts = new Map<
-    number,
+    string,
     {
       latest: EntryId;
       readThrough: number;
@@ -480,16 +706,26 @@ export async function openCatalog(
     }
   >();
 
-  async function unread(conversation: Conversation, latest: EntryId | undefined) {
+  async function unread(
+    chat: Chat,
+    person: string,
+    conversation: Conversation,
+    latest: EntryId | undefined,
+  ) {
     const state = await harness.snapshot(messageState, conversation.id, context);
-    const readThrough = state?.readThrough ?? 0;
+    const readThrough = state ? (personal(state, creatorOf(chat), person).readThrough ?? 0) : 0;
     if (latest === undefined || latest <= readThrough) return 0;
 
-    const known = unreadCounts.get(conversation.id);
+    const key = `${conversation.id}/${person}`;
+    const known = unreadCounts.get(key);
     if (known?.latest === latest && known.readThrough === readThrough) return known.count;
 
-    const count = countUnread(await unreadEntries(conversation, readThrough), readThrough);
-    unreadCounts.set(conversation.id, {
+    const count = countUnread(
+      await unreadEntries(conversation, readThrough, person),
+      readThrough,
+      person,
+    );
+    unreadCounts.set(key, {
       latest,
       readThrough,
       count,
@@ -497,31 +733,47 @@ export async function openCatalog(
     return count;
   }
 
-  async function totalUnread() {
+  async function totalUnread(person: string) {
     const counts = await Promise.all(
-      chats().map(async (chat) => {
+      visibleTo(person).map(async (chat) => {
         const conversation = await harness.conversation(chat.id as ConversationId, context);
         const latest = await conversation?.entries({}, 1, undefined, context);
-        return conversation ? unread(conversation, latest?.items[0]?.id) : 0;
+        return conversation ? unread(chat, person, conversation, latest?.items[0]?.id) : 0;
       }),
     );
     return counts.reduce((total, count) => total + count, 0);
   }
 
-  function read(id: string, through: number) {
+  function read(person: string, id: string, through: number) {
     return harness.commit(async (tx) => {
       const chat = (await tx.doc(catalog)).chats.find((item) => String(item.id) === id);
       if (!chat) return false;
 
       const conversationId = chat.id as ConversationId;
       const latest = Math.min(through, await latestEntry(tx, conversationId));
-      const state = await tx.doc(messageState, conversationId);
-      if (latest > (state.readThrough ?? 0)) state.readThrough = latest;
+      changePersonal(await tx.doc(messageState, conversationId), creatorOf(chat), person, (own) => {
+        if (latest > (own.readThrough ?? 0)) own.readThrough = latest;
+      });
       return true;
     }, context);
   }
 
-  async function summary(chat: Chat): Promise<ConversationSummary> {
+  function nameOf({ id, name }: PersonReference) {
+    return people.find(id)?.name ?? name;
+  }
+
+  function sharing(chat: Chat, person: string, sender: PersonReference | undefined) {
+    if (!chat.shared) return {};
+    return {
+      shared: true as const,
+      alerts: !chat.silent?.includes(person),
+      ...(sender && {
+        sender: sender.id === person ? "You" : nameOf(sender),
+      }),
+    };
+  }
+
+  async function summary(chat: Chat, person: string): Promise<ConversationSummary> {
     const conversation = await harness.conversation(chat.id as ConversationId, context);
     if (!conversation) {
       throw new Error("Missing conversation");
@@ -529,39 +781,35 @@ export async function openCatalog(
 
     const live = await harness.snapshot(LiveDoc, conversation.id, context);
     const latest = await conversation.entries({}, 12, undefined, context);
-    const unprompted = new Set(
-      latest.items
-        .filter((entry) => routineEntry.is(entry) || agentEntry.is(entry))
-        .map((entry) => entry.model?.[0]),
-    );
     const messages = latest.items
       .filter(({ kind }) => kind !== privateNote)
       .map((entry) => entry.model?.[0]);
-    const last = messages.find((message, index) => {
-      const turn = messages.slice(index + 1).find((earlier) => earlier?.role === "user");
-      if (unprompted.has(message)) return false;
-      if (!isChatMessage(message, turn)) return !!sentMessage(message);
-      if (message.role !== "assistant" || !turn || isHiddenInput(turn) || unprompted.has(turn))
-        return true;
-      return !agentReaction(message, messageText(message));
-    });
-
-    const sent = sentMessage(last);
+    const last = lastChatEntry(latest.items);
+    const message = last?.model?.[0];
     return {
       id: String(chat.id),
       title: chat.title,
       tint: chat.tint ?? null,
       shape: chat.shape ?? defaultShape,
       activity: latest.items[0]?.id ?? conversation.id,
-      lastMessage: last ? (sent ? sentText(sent) : messageText(last)).slice(0, 180) : "",
+      lastMessage: previewText(message),
       status: live?.run && !isQuietTurn(messages) ? "responding" : "idle",
-      unread: await unread(conversation, latest.items[0]?.id),
-      pinned: pinPosition(chat.id),
+      unread: await unread(chat, person, conversation, latest.items[0]?.id),
+      pinned: pinPosition(person, chat.id),
+      ...sharing(chat, person, last && senderOf(last)),
     };
   }
 
   return {
     chats,
+    visibleTo,
+    can,
+    alerted,
+    peers,
+    peer,
+    join,
+    leave,
+    setAlerts,
     find,
     has,
     get,

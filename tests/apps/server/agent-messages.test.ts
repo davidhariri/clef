@@ -3,14 +3,11 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  type Conversations,
-  openConversations,
-} from "../../../apps/server/src/conversations/index.ts";
 import { openLocalModels } from "../../../apps/server/src/local-models/index.ts";
 import { openProviders } from "../../../apps/server/src/providers/index.ts";
 import { secretStore } from "../../../apps/server/src/secrets/index.ts";
 import { mockOllama } from "./fixtures/ollama.ts";
+import { type OwnerConversations, openOwnerConversations } from "./fixtures/owner.ts";
 
 type Call = {
   tools?: unknown[];
@@ -26,11 +23,11 @@ const chief = "1";
 const calls: Record<string, Call[]> = {};
 const replies: Record<string, Reply[]> = {};
 const alerts: string[] = [];
-let chats: Conversations;
+let chats: OwnerConversations;
 let directory: string;
 
 async function open() {
-  return openConversations({
+  return openOwnerConversations({
     providers: openProviders(directory),
     localModels: await openLocalModels(directory),
     secrets: secretStore(directory),
@@ -209,7 +206,14 @@ async function asking(id: string) {
 }
 
 test("an agent writes its own message and the other agent answers as itself with its memory and tools", async () => {
-  chats.push.register("synthetic-installation", "original", null);
+  chats.push.register(
+    {
+      person: "owner",
+    },
+    "synthetic-installation",
+    "original",
+    null,
+  );
   const id = await agent();
   queue(replies, id).push(answer("Noted"));
   await send("I love quiet trails", id);

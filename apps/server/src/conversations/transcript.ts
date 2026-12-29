@@ -24,11 +24,12 @@ export async function openTranscript(
 
   function remember(submission: SubmissionRecord) {
     const { type, entry, requestId } = submission;
-    if (type !== "input" || entry === undefined) return;
+    if (entry === undefined) return;
     if (requestId?.startsWith(reportKey) || requestId?.startsWith(agentAnswerKey)) return;
 
     if (requestId && uuid.test(requestId)) requestIds.set(entry, requestId);
-    if (submission.status === "done") answeredThrough = Math.max(answeredThrough, entry);
+    if (type === "input" && submission.status === "done")
+      answeredThrough = Math.max(answeredThrough, entry);
   }
 
   const unsubscribe = harness.subscribeCommits(({ changes }) => {

@@ -5,6 +5,7 @@ import { createApp } from "./app.ts";
 import { defaultModel } from "./config.ts";
 import { openConversations } from "./conversations/index.ts";
 import { type LocalModelOptions, openLocalModels } from "./local-models/index.ts";
+import { peopleStore } from "./people/index.ts";
 import { openProviders } from "./providers/index.ts";
 import { secretStore } from "./secrets/index.ts";
 import { openWall } from "./wall/index.ts";
@@ -27,7 +28,6 @@ export type RunningServer = {
 };
 
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
-  const access = createAccess(options.token);
   if (options.providerKey?.toLowerCase() === options.token.toLowerCase()) {
     throw new Error("Use a separate HOMEWARD_PROVIDER_KEY");
   }
@@ -36,15 +36,26 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     recursive: true,
     mode: 0o700,
   });
+  const people = peopleStore(options.dataDirectory);
+  const access = createAccess(options.token, people);
+  const wall = await openWall(options.dataDirectory, options.separateAgents === true);
+  if (!wall.separates && people.all().length > 1) {
+    people.close();
+    throw new Error(
+      "Several people use this server, but it cannot keep their agents apart here. Run it from the Docker image or the Mac app.",
+    );
+  }
+
   const providers = openProviders(options.dataDirectory, options.providerKey);
   const secrets = secretStore(options.dataDirectory, options.providerKey);
   const localModels = await openLocalModels(options.dataDirectory, options.localModels);
-  const closeModels = () => localModels.close().finally(providers.close);
+  const closeModels = () => localModels.close().finally(providers.close).finally(people.close);
   const conversations = await openConversations({
     secrets,
     providers,
     localModels,
-    wall: await openWall(options.dataDirectory, options.separateAgents === true),
+    wall,
+    people,
     dataDirectory: options.dataDirectory,
     modelId: options.modelId ?? defaultModel,
     additionalModelIds: options.additionalModelIds ?? [],
@@ -52,7 +63,15 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     await closeModels();
     throw error;
   });
-  const app = createApp(access, conversations, providers, localModels, secrets);
+  const app = createApp({
+    access,
+    people,
+    separates: wall.separates,
+    conversations,
+    providers,
+    localModels,
+    secrets,
+  });
   const close = () => conversations.close().finally(closeModels);
 
   try {

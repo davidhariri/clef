@@ -1,16 +1,9 @@
-import {
-  AgentDoc,
-  type ConversationId,
-  defineExtension,
-  type Registry,
-  section,
-  type Tx,
-} from "@earendil-works/pi-durable";
+import { defineExtension, type Registry, section } from "@earendil-works/pi-durable";
 import type { ConnectionManager } from "../connections/index.ts";
 import type { AgentOf } from "../conversations/index.ts";
 import { HttpError } from "../http/index.ts";
 import type { Wall } from "../wall/index.ts";
-import { codeMode, codeModeName, webTasks } from "./codemode.ts";
+import { codeMode, webTasks } from "./codemode.ts";
 import type { PicturedLink, WebPicture } from "./download.ts";
 import { openIcons } from "./icons.ts";
 
@@ -29,24 +22,13 @@ function instructions(enabled: boolean) {
 }
 
 export { searchAccount } from "./account.ts";
-export { cardsReminder } from "./codemode.ts";
+export { cardsReminder, codeModeName } from "./codemode.ts";
 export type { PicturedLink, WebPicture } from "./download.ts";
 export { allAgentsHadInternet } from "./former-permission.ts";
 
 export const webExtension = defineExtension({
   name: "web",
 });
-
-export async function offerWeb(tx: Tx, conversation: ConversationId, internet: boolean) {
-  const agent = await tx.doc(AgentDoc, conversation);
-  if (internet) delete agent.modelTools;
-  else
-    agent.modelTools = {
-      remove: [
-        codeModeName,
-      ],
-    };
-}
 
 function denied() {
   return new HttpError(
