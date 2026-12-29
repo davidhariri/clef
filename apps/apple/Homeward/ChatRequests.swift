@@ -2,7 +2,7 @@ import Foundation
 
 enum ChatError: LocalizedError {
     case invalidAddress, unauthorized, unavailable, keychain, tooLong, missingChat, responding, modelBusy, modelUnavailable, invalidSettings
-    case mentionUnavailable
+    case mentionUnavailable, pinsUnsupported
 
     var errorDescription: String? {
         switch self {
@@ -13,6 +13,7 @@ enum ChatError: LocalizedError {
         case .tooLong: "This message is too long. Try a shorter one."
         case .missingChat: "This agent is no longer available."
         case .mentionUnavailable: "A mentioned agent changed or is no longer available."
+        case .pinsUnsupported: "Update Homeward on your server to pin agents."
         case .responding: "Wait for this agent to finish replying before deleting it."
         case .modelBusy: "Wait for this agent to finish replying before changing its model or thinking level."
         case .invalidSettings: "Reopen Agent Settings to see the available models and thinking levels."

@@ -93,6 +93,8 @@ Homeward saves the server address and token in Keychain. With iCloud Keychain on
 
 A new server starts with **Chief**. Each agent has one ongoing conversation and its own instructions. Choose an agent in the sidebar. On a narrow screen, tap Back to see the list. Tap **New Agent** and enter a name. Messages never change the name.
 
+To keep an agent at the top of the sidebar, right-click it and choose **Pin**. On iPhone and iPad, swipe right or touch and hold. Pinned agents stay in place while the others move with new messages. Drag them to change their order. The server saves the pins, so they are the same on all your devices.
+
 When you first open an empty conversation, Homeward asks the model for a short greeting. This counts as a model call. You can send a message without waiting.
 
 Messages appear as soon as you send them. You can send more while the agent works. After a round of tools, the agent reads all your updates in order before its next model call. If it finishes an answer without tools, it reads the updates for the next reply. If a send is not confirmed, tap the red alert beside the message to retry or discard it.
@@ -274,7 +276,7 @@ Use `Content-Type: application/json`. Discard a rejected or expired handle (401 
 
 Every request requires `Authorization: Bearer <token>`. Check the server with `GET /v1/status`. It returns `{"status":"ok","version":1}`.
 
-1. `GET /v1/conversations` lists summaries with `id`, `title`, `tint`, `shape`, `status`, `lastMessage`, and `activity`. Each ID identifies one agent and its conversation. Sort by descending activity for recent conversations.
+1. `GET /v1/conversations` lists summaries with `id`, `title`, `tint`, `shape`, `status`, `lastMessage`, `activity`, and `pinned` (the zero-based position among pinned agents, or `null`). Each ID identifies one agent and its conversation. Sort by descending activity for recent conversations. `PUT /v1/conversations/pinned` accepts `{"ids":["3","1"]}`, replaces the pinned agents in that order, and returns 204. It ignores IDs of deleted agents.
 2. `GET /v1/conversations/:id/events` streams complete conversation snapshots.
 3. `POST /v1/conversations/:id/messages` can include `X-Homeward-Installation` with the installation UUID from the notification subscription. Without it, the server sends no alert for this message. It accepts `{"text":"Hello","utcOffsetMinutes":-300,"timeZone":"America/New_York"}` and requires an `Idempotency-Key` header. The server adds the date and time above the text for the model only. The optional offset defaults to UTC. The optional zone is used for daily routines and never reaches the model. With a UUID key, the matching user row includes that key as `requestId` when the message enters the conversation.
 4. `POST /v1/conversations/:id/stop` stops the active response and background helpers and cancels queued input.

@@ -35,6 +35,9 @@ struct HomewardCommands: Commands {
             Group {
                 Button("Agent Settings…", systemImage: "info.circle") { editor?.configure(chat?.agent) }
                     .keyboardShortcut("i")
+                Button(chat?.agent?.pinned == nil ? "Pin" : "Unpin", systemImage: chat?.agent?.pinned == nil ? "pin" : "pin.slash") {
+                    if let chat, let agent = chat.agent { editor?.togglePin(agent, on: chat.server) }
+                }
                 Button("Rename…", systemImage: "pencil") {
                     if let agent = chat?.agent { editor?.rename(agent) }
                 }

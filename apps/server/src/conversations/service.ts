@@ -89,6 +89,7 @@ export type Conversations = {
   push: Notifications;
   close(): Promise<void>;
   create(key: string, title: string): Promise<ConversationSummary | undefined>;
+  pin: Catalog["pin"];
   read: Catalog["read"];
   remove: Catalog["remove"];
   settings: Catalog["settings"];
@@ -489,6 +490,7 @@ function createConversations(
         return chat && catalog.summary(chat);
       });
     },
+    pin: catalog.pin,
     read: catalog.read,
     get: chatSnapshot,
     has: catalog.has,

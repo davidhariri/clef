@@ -362,6 +362,7 @@ test("new chats wait for input and pending replies prevent deletion", async () =
       lastMessage: "",
       status: "idle",
       unread: 0,
+      pinned: null,
     });
     const initial = await snapshot(chat.id);
     expect(initial).toEqual({
@@ -438,6 +439,80 @@ test("new chats wait for input and pending replies prevent deletion", async () =
   expect((await request(route, "DELETE")).status).toBe(200);
   expect((await send("First", key)).status).toBe(404);
   expect(model.calls).toHaveLength(2);
+});
+
+test("pinned agents keep their order across restarts, renames and deletions", async () => {
+  await start();
+  const [root] = await list();
+  const second = await create();
+  const third = await create();
+  const pin = async (ids: unknown) =>
+    (
+      await request("/pinned", "PUT", {
+        ids,
+      })
+    ).status;
+  const pinned = async () => {
+    const chats: {
+      id: string;
+      pinned: number | null;
+    }[] = await list();
+    return chats
+      .filter((chat) => chat.pinned !== null)
+      .sort((a, b) => Number(a.pinned) - Number(b.pinned))
+      .map((chat) => chat.id);
+  };
+
+  expect(await pinned()).toEqual([]);
+  expect(
+    await pin([
+      third.id,
+      root.id,
+      "999999",
+      second.id,
+    ]),
+  ).toBe(204);
+  const order = [
+    third.id,
+    root.id,
+    second.id,
+  ];
+  expect(await pinned()).toEqual(order);
+
+  for (const ids of [
+    "1",
+    [
+      1,
+    ],
+    [
+      "x",
+    ],
+    [
+      root.id,
+      root.id,
+    ],
+  ]) {
+    expect(await pin(ids)).toBe(400);
+  }
+  expect((await request("/pinned")).status).toBe(405);
+  expect(await pinned()).toEqual(order);
+
+  const renamed = await request(`/${root.id}`, "PATCH", {
+    title: "Renamed",
+  });
+  expect((await renamed.json()).pinned).toBe(1);
+
+  await server.close();
+  await start();
+  expect(await pinned()).toEqual(order);
+
+  expect((await request(`/${third.id}`, "DELETE")).status).toBe(200);
+  expect(await pinned()).toEqual([
+    root.id,
+    second.id,
+  ]);
+  expect(await pin([])).toBe(204);
+  expect(await pinned()).toEqual([]);
 });
 
 test("unread replies are counted per agent until any device reads them, across restarts", async () => {
