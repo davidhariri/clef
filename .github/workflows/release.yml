@@ -155,8 +155,22 @@ jobs:
       - run: apps/apple/upload-mobile.sh validate "$RUNNER_TEMP/Homeward.ipa"
       - if: github.ref_type == 'tag'
         run: apps/apple/upload-mobile.sh upload "$RUNNER_TEMP/Homeward.ipa"
-      - if: github.ref_type == 'tag'
-        run: |
+
+  offer-mobile:
+    if: github.ref_type == 'tag'
+    needs: publish-mobile
+    runs-on: ubuntu-latest
+    environment: release
+    env:
+      APPLE_KEY: ${{ secrets.APPLE_KEY }}
+      APPLE_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+      APPLE_ISSUER_ID: ${{ secrets.APPLE_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: npm install --global bun@1.5.0
+      - run: |
           git fetch --force origin "$GITHUB_REF:$GITHUB_REF"
           git tag --list --format='%(contents:body)' "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
           build="$(sed -n 's/.*CURRENT_PROJECT_VERSION = \([0-9]*\);.*/\1/p' apps/apple/Homeward.xcodeproj/project.pbxproj | sort -u)"
