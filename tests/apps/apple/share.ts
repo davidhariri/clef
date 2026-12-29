@@ -157,7 +157,7 @@ try {
       TEST_RUNNER_SCREENSHOTS: process.env.SCREENSHOTS,
     },
   );
-  if (process.env.SCREENSHOTS)
+  if (process.env.LOGS)
     await $`perl -e ${"alarm 150; exec @ARGV"} xcrun simctl spawn ${device} log show --last 8m --style compact --predicate ${'process == "Homeward" OR process == "Share" OR (eventMessage CONTAINS[c] "app.clef.chat" AND eventMessage CONTAINS[c] "interaction")'} | grep -iE ${"donat|interaction|fatal|crash|terminat|assert"} | tail -60 | cut -c1-400 | sed ${"s/^/LOG /"}`.nothrow();
   const texts = Object.entries(sent).map(([id, messages]) => [
     id,

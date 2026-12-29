@@ -31,6 +31,18 @@ final class ShareTest: XCTestCase {
         capture("suggestions")
         let suggestion = safari.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Scout'")).firstMatch
         print("PROBE suggestion", suggestion.waitForExistence(timeout: 5))
+
+        for round in 1...6 {
+            homeward.activate()
+            find("Message", in: homeward)
+            Thread.sleep(forTimeInterval: 5)
+            openShareSheet(for: page)
+            tap("Homeward", in: safari)
+            tap("Send", in: safari)
+            _ = element("Send to Agent", in: safari).waitForNonExistence(timeout: 30)
+            Thread.sleep(forTimeInterval: 10)
+            print("PROBE round", round, homeward.state.rawValue)
+        }
     }
 
     @MainActor
