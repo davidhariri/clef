@@ -27,21 +27,23 @@ struct Transcript: View {
 
     private func history(_ rows: [Snapshot.Message], receipt: Snapshot.Message?) -> some View {
         let presented = TranscriptRow.make(rows)
+        #if os(macOS)
+        let split = presented.count
+        #else
         let split = presented.firstIndex { $0.end > chat.historyCount } ?? presented.count
+        #endif
+        let typing = chat.responding && rows.last(where: \.isIncoming)?.isFinalReply != true
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 10) {
                 transcriptRows(presented.prefix(split), receipt: receipt)
+                #if os(macOS)
+                if typing { typingRow }
+                #else
                 VStack(alignment: .leading, spacing: 10) {
                     transcriptRows(presented.dropFirst(split), receipt: receipt)
-
-                    if chat.responding, rows.last(where: \.isIncoming)?.isFinalReply != true {
-                        Color.clear.frame(height: minimumReplyHeight)
-                            .overlay(alignment: .leading) {
-                                if chat.api != nil { TypingIndicator(agentName: chat.agentName) }
-                            }
-                            .transition(.identity)
-                    }
+                    if typing { typingRow }
                 }
+                #endif
             }
             .frame(maxWidth: readingWidth, alignment: .leading)
             .frame(maxWidth: .infinity)
@@ -79,38 +81,59 @@ struct Transcript: View {
         .scrollDismissesKeyboard(.interactively)
     }
 
+    private var typingRow: some View {
+        Color.clear.frame(height: minimumReplyHeight)
+            .overlay(alignment: .leading) {
+                if chat.api != nil { TypingIndicator(agentName: chat.agentName) }
+            }
+            .transition(.identity)
+    }
+
     private func transcriptRows(_ rows: ArraySlice<TranscriptRow>, receipt: Snapshot.Message?) -> some View {
         ForEach(rows) { row in
-            switch row {
-            case .message(let message, _):
-                if message.isChat {
-                    chatRow(message, showReceipt: message.displayID == receipt?.displayID)
-                        .transition(message.id == chat.openingReply ? .replyExpansion(toEdge: message.rich?.links.isEmpty == false) : .identity)
-                } else if message.isRoutine {
-                    RoutineLabel(name: message.text) {
-                        openAgentSettings(AgentSettingsPage.path(to: message.routineId))
-                    }
-                } else if message.isSetting {
-                    SettingChange(message: message) {
-                        openAgentSettings(message.isConnectionChange ? [.connections] : [])
-                    }
-                    .task {
-                        if message.isConnectionChange, let api = chat.api { await chat.server.refreshConnections(of: api.id) }
-                    }
-                } else if let sent = message.agent {
-                    let agent = chat.server.agent(sent.id)
-                    let reference = currentName(sent)
-                    if message.role == "fromAgent" {
-                        IncomingAgentMessage(text: message.text, reference: reference, agent: agent) { chat.select($0.id) }
-                    } else {
-                        ContactedAgent(reference: reference, agent: agent) { chat.select($0.id) }
-                    }
-                } else {
-                    ActivityRow(row: row) { chat.activityDetail = $0 }
+            VStack(alignment: .leading, spacing: 0) { content(row, receipt: receipt) }
+                #if os(macOS)
+                .geometryGroup()
+                #endif
+                .transition(transition(row))
+        }
+    }
+
+    private func transition(_ row: TranscriptRow) -> AnyTransition {
+        guard case .message(let message, _) = row, message.isChat, message.id == chat.openingReply else { return .identity }
+        return .replyExpansion(toEdge: message.rich?.links.isEmpty == false)
+    }
+
+    @ViewBuilder
+    private func content(_ row: TranscriptRow, receipt: Snapshot.Message?) -> some View {
+        switch row {
+        case .message(let message, _):
+            if message.isChat {
+                chatRow(message, showReceipt: message.displayID == receipt?.displayID)
+            } else if message.isRoutine {
+                RoutineLabel(name: message.text) {
+                    openAgentSettings(AgentSettingsPage.path(to: message.routineId))
                 }
-            case .activity:
+            } else if message.isSetting {
+                SettingChange(message: message) {
+                    openAgentSettings(message.isConnectionChange ? [.connections] : [])
+                }
+                .task {
+                    if message.isConnectionChange, let api = chat.api { await chat.server.refreshConnections(of: api.id) }
+                }
+            } else if let sent = message.agent {
+                let agent = chat.server.agent(sent.id)
+                let reference = currentName(sent)
+                if message.role == "fromAgent" {
+                    IncomingAgentMessage(text: message.text, reference: reference, agent: agent) { chat.select($0.id) }
+                } else {
+                    ContactedAgent(reference: reference, agent: agent) { chat.select($0.id) }
+                }
+            } else {
                 ActivityRow(row: row) { chat.activityDetail = $0 }
             }
+        case .activity:
+            ActivityRow(row: row) { chat.activityDetail = $0 }
         }
     }
 
@@ -129,7 +152,7 @@ struct Transcript: View {
             }
 
             MessageBubble(message: message, agentName: chat.agentName, tint: chat.tint, draft: chat.draft,
-                          api: chat.api, highlighted: message.displayID == chat.highlighted, origin: chat.motion.departures[message.displayID]) { chat.links = $0 }
+                          api: chat.api, highlighted: message.displayID == chat.highlighted, origin: chat.motion.departures[message.displayID]) { [chat] in chat.links = $0 }
 
             if let rich = message.rich, message.role == "assistant", message.state == "complete" {
                 RichReplyView(reply: rich, draft: chat.draft, message: message, latest: message.id == chat.openQuestion, api: chat.api)
