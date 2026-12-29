@@ -1,5 +1,7 @@
+import type { Context } from "@earendil-works/chord";
 import {
   type ConversationId,
+  type DocumentReader,
   defineDoc,
   type EntryId,
   type TaskId,
@@ -39,6 +41,17 @@ export const helperOwner = defineDoc<{
   fork: "initial",
   initial: () => ({}),
 });
+
+export async function agentOf(
+  read: Pick<DocumentReader, "snapshot">,
+  conversation: ConversationId,
+  context: Context,
+) {
+  const owner = await read.snapshot(helperOwner, conversation, context);
+  return String(owner?.agent ?? conversation);
+}
+
+export type AgentOf = typeof agentOf;
 
 export function isWorking(helper: HelperRecord) {
   return helper.jobs.length > 0;

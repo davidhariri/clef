@@ -361,7 +361,7 @@ async function useModel() {
   ).toBe(200);
   expect(
     (
-      await request("/v1/permissions", "PATCH", {
+      await request("/v1/conversations/1/settings", "PATCH", {
         internet: true,
       })
     ).status,
@@ -795,7 +795,7 @@ test("OpenAI keeps the same history before private guidance and incremental tool
   await update(chat, {
     title: "Renamed",
   });
-  await update("/v1/permissions", {
+  await update("/v1/conversations/1/settings", {
     internet: true,
   });
   const second = await prompt(mock, "Next question");

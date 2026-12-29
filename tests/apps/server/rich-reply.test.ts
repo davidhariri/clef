@@ -55,7 +55,9 @@ beforeEach(async () => {
   responses.length = 0;
   server = await start();
   globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
-    requests.push(await new Request(input, init).json());
+    const request = new Request(input, init);
+    if (request.url.endsWith("/api/show")) return Response.json({});
+    requests.push(await request.json());
     const next = responses.shift();
     if (!next) throw new Error("Unexpected model request");
     return next;
@@ -239,21 +241,20 @@ test("a private form shares only its save status with the requesting agent, not 
   const form = {
     ...labels,
     value,
-    requestedBy: "1",
+    agent: "1",
   };
   expect(
     (
       await post("/v1/secrets", {
         ...form,
-        requestedBy: "9999",
+        agent: "9999",
       })
     ).status,
-  ).toBe(400);
+  ).toBe(404);
   const saved = await post("/v1/secrets", form);
   expect(saved.status).toBe(200);
   const body = await saved.text();
   expect(body).not.toContain(value);
-  expect(body).not.toContain("requestedBy");
   expect((await post("/v1/secrets", form)).status).toBe(409);
   await server.close();
   server = await start(key);
@@ -460,7 +461,7 @@ test("rich replies reject unsafe or excessive input before it reaches the transc
 });
 
 async function permission(internet: boolean) {
-  const response = await http(new URL("/v1/permissions", server.url), {
+  const response = await http(new URL("/v1/conversations/1/settings", server.url), {
     method: "PATCH",
     headers: {
       authorization: `Bearer ${token}`,

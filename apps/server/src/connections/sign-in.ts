@@ -94,7 +94,10 @@ function registers({ authorizationServerMetadata: metadata }: OAuthServerInfo) {
   return !metadata || Boolean(metadata.registration_endpoint);
 }
 
-export function connectionSignIn(store: ConnectionStore, resolve: (template: string) => string) {
+export function connectionSignIn(
+  store: ConnectionStore,
+  resolve: (agent: string | undefined, template: string) => string,
+) {
   const pending = new Map<string, Pending>();
   const challenges = new Map<string, OAuthChallenge>();
   const refreshing = new Map<string, Promise<unknown>>();
@@ -108,7 +111,10 @@ export function connectionSignIn(store: ConnectionStore, resolve: (template: str
     return usesDocument ? ("cimd" as const) : ("dcr" as const);
   }
 
-  function options({ id, url, client: known }: SavedConnection, registration: Registration) {
+  function options(
+    { agent, url, client: known, signIn }: SavedConnection,
+    registration: Registration,
+  ) {
     const options: McpOAuthClientOptions = {
       serverUrl: url,
       clientName,
@@ -119,15 +125,14 @@ export function connectionSignIn(store: ConnectionStore, resolve: (template: str
           clientId: known.id,
         }),
         ...(known?.secret && {
-          clientSecret: resolve(known.secret),
+          clientSecret: resolve(agent, known.secret),
         }),
       },
       store: {
-        load: () => store.credentials<Credentials>(id)?.state,
+        load: () => store.credentials<Credentials>(signIn)?.state,
         save(state) {
-          if (!store.find(id)) return;
           store.saveCredentials(
-            id,
+            signIn,
             {
               registration,
               state,
@@ -136,11 +141,11 @@ export function connectionSignIn(store: ConnectionStore, resolve: (template: str
           );
         },
         async withRefreshLock(refresh) {
-          const previous = refreshing.get(id);
+          const previous = refreshing.get(signIn);
           const result = previous?.then(refresh, refresh) ?? refresh();
-          refreshing.set(id, result);
+          refreshing.set(signIn, result);
           return result.finally(() => {
-            if (refreshing.get(id) === result) refreshing.delete(id);
+            if (refreshing.get(signIn) === result) refreshing.delete(signIn);
           });
         },
       },
@@ -188,10 +193,10 @@ export function connectionSignIn(store: ConnectionStore, resolve: (template: str
     allowed: AbortSignal,
     approved: () => Promise<void>,
   ) {
-    const { id, url, client } = connection;
+    const { id, url, client, signIn } = connection;
     if (!client || client.secret || !metadata || !supportsDeviceApproval(metadata)) return;
 
-    const saved = store.credentials<Credentials>(id)?.state;
+    const saved = store.credentials<Credentials>(signIn)?.state;
     const scope =
       stepUpScope(saved?.tokens?.scope, challenges.get(id)?.scope) ||
       resourceMetadata?.scopes_supported?.join(" ");
@@ -216,7 +221,7 @@ export function connectionSignIn(store: ConnectionStore, resolve: (template: str
       .then(async (tokens) => {
         if (!store.find(id) || cancel.signal.aborted) return;
         store.saveCredentials(
-          id,
+          signIn,
           {
             registration: "dcr",
             state: {
@@ -257,7 +262,7 @@ export function connectionSignIn(store: ConnectionStore, resolve: (template: str
       }
     },
     provider(connection: SavedConnection) {
-      const registration = store.credentials<Credentials>(connection.id)?.registration ?? "dcr";
+      const registration = store.credentials<Credentials>(connection.signIn)?.registration ?? "dcr";
       const { settings, ...client } = options(connection, registration);
       return createMcpAuthProvider({
         ...client,
@@ -297,7 +302,7 @@ export function connectionSignIn(store: ConnectionStore, resolve: (template: str
       if (!code) throw new HttpError(403, "sign_in_denied", "Access was not allowed");
 
       const iss = answer?.get("iss");
-      const registration = store.credentials<Credentials>(connection.id)?.registration ?? "dcr";
+      const registration = store.credentials<Credentials>(connection.signIn)?.registration ?? "dcr";
       try {
         await completeMcpSignIn({
           ...options(connection, registration),

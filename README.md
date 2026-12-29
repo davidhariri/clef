@@ -180,19 +180,21 @@ With an OpenAI API key and an OpenAI chat model configured, add `gpt-image-2.6-f
 
 ### Secrets
 
-Set `HOMEWARD_PROVIDER_KEY` as described above. In **Settings → Secrets**, enter a collection name, secret name, and value. An agent can offer a private form when a task calls for a secret, or you can ask for one. Tap **Add** on the card under its message and enter the value in the private form, never in chat. This form cannot replace an existing value. The requesting agent can check whether you saved that entry through its form. Connected devices can list names, replace values, and delete entries, but cannot see values. Keep the originals in a password manager.
+Set `HOMEWARD_PROVIDER_KEY` as described above. Each agent has its own secrets. In **Agent Settings → Secrets**, enter a collection name, secret name, and value. An agent can offer a private form when a task calls for a secret, or you can ask for one. Tap **Add** on the card under its message and enter the value in the private form, never in chat. This form cannot replace an existing value. The requesting agent can check whether you saved that entry through its form. Connected devices can list names, replace values, and delete entries, but cannot see values. Keep the originals in a password manager.
 
-Agents can use every saved secret in their commands and check scripts. The variable is the collection and the name in capitals: `GitHub` and `Token` become `$GITHUB_TOKEN`. A command gets only the secrets it names, and Homeward replaces their values with `[secret]` in its output. This prevents accidents, not misuse: a command can still save, change, or send a value it receives. Save only keys that you trust your agents with, and prefer keys with limited access. If two secrets have the same variable, neither is available until you delete one. You can save it again under another name.
+An agent can use its saved secrets in its commands and check scripts. The variable is the collection and the name in capitals: `GitHub` and `Token` become `$GITHUB_TOKEN`. A command gets only the secrets it names, and Homeward replaces their values with `[secret]` in its output. This prevents accidents, not misuse: a command can still save, change, or send a value it receives. Save only keys that you trust the agent with, and prefer keys with limited access. If two secrets have the same variable, neither is available until you delete one. You can save it again under another name.
 
 ### Connections
 
 Ask an agent to connect a service, such as “Connect Linear”. It finds the address, connects, and uses the service at once. An agent can also suggest a service. Nothing connects until you tap the button on its card. If the service needs an account, sign in on the service’s own page. Your agents never see your password.
 
-All agents share the connections. **Settings → Connections** lists them. You can add, rename, sign out of, or remove a connection there, or ask an agent to do it. An agent can also do it when you react to its offer, during a routine, or when another agent asks. Only you can sign in to a service.
+Each agent has its own connections. **Agent Settings → Connections** lists them. Two agents can use the same service with different accounts. You can add, rename, sign out of, or remove a connection there, or ask an agent to do it. An agent can also do it when you react to its offer, during a routine, or when another agent asks. Only you can sign in to a service.
 
-Connections need Internet access. Signing in needs `HOMEWARD_PROVIDER_KEY`, as described above. For a service that uses a key, save the key in **Settings → Secrets** first. Homeward works with remote MCP servers. It does not start MCP servers that run as local programs.
+Connections need Internet access. Signing in needs `HOMEWARD_PROVIDER_KEY`, as described above. For a service that uses a key, save the key in **Agent Settings → Secrets** first. Homeward works with remote MCP servers. It does not start MCP servers that run as local programs.
 
 Agents are told to buy something only with your clear yes: you asked for that purchase, or you agreed by message or reaction after seeing the item and the total. Homeward does not block payments itself, so connect only services that you trust.
+
+Agents shared their connections, secrets, Internet access, and home directory in older versions. When you update, each agent keeps a copy of what it could use. Open **Agent Settings** to remove what an agent does not need. Changes to one agent no longer change the others, so replace a changed key in each agent that uses it. Update Homeward on all your devices, because older versions cannot show or change these settings.
 
 ### Custom instructions
 
@@ -216,11 +218,11 @@ Every agent can read, write, and edit files and run Bash commands. Its starting 
 
 These tools run with the operating-system permissions of the Homeward server process. The workspace is a starting directory, not a sandbox. An agent can use absolute paths or shell commands to reach other files available to the server user. Treat the Homeward client token like remote access to that user account.
 
-Shell commands do not inherit the server environment, so Homeward does not pass its token or model provider keys to them. Homeward also sets a separate home directory and `PI_CODING_AGENT_DIR` under the Homeward config directory. An installed Pi CLI therefore uses Homeward’s Pi and MCP configuration instead of the server user’s existing Pi configuration. This separation does not prevent a shell command from accessing files or services that the operating-system account can access in other ways.
+Shell commands do not inherit the server environment, so Homeward does not pass its token or model provider keys to them. Homeward also gives each agent its own home directory and `PI_CODING_AGENT_DIR` under `agents/<id>`. If one agent signs in to a command-line tool, the others are not signed in. An installed Pi CLI therefore uses Homeward’s Pi and MCP configuration instead of the server user’s existing Pi configuration. This separation does not prevent a shell command from accessing files or services that the operating-system account can access in other ways.
 
 ### Optional Internet access
 
-Turn on **Settings → Internet access** to let Homeward search the web and read public HTTPS pages. This switch applies to every agent and device on this server. It does not sync through iCloud. It is off by default. When you upgrade, it stays on only if both **Web search** and **Read web pages** were on.
+Turn on **Agent Settings → Internet access** to let an agent search the web, read public HTTPS pages, and use its connections. It does not stop shell commands from using the network. This switch applies to that agent on all your devices. It is off by default. A new agent starts with it on if another agent has it on.
 
 Homeward uses Pi Web Access to send searches to [Exa](https://exa.ai/docs/reference/exa-mcp). No search API key or account is needed, even with a local model. Searches without an account have a rate limit. To search with your own Exa account, sign in under **Settings → Providers → Web Search**. One sign-in covers every agent and device on this server, and Exa counts the searches against that account. When Exa refuses a search, an agent can also offer the sign-in in your chat. If Exa is unavailable, Homeward does not send the query to another provider.
 

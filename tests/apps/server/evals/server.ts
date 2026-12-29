@@ -108,12 +108,6 @@ export class Server {
     return text ? JSON.parse(text) : undefined;
   }
 
-  async internet(allowed: boolean) {
-    await this.request("PATCH", "permissions", {
-      internet: allowed,
-    });
-  }
-
   private async forward(port: number) {
     const source = await Bun.file(join(import.meta.dir, "forward.ts")).text();
     await this.shell("cat > /tmp/forward.ts", [], source);
@@ -177,6 +171,12 @@ export class Agent {
       this.workspace,
     ]);
     return ok;
+  }
+
+  async internet(allowed: boolean) {
+    await this.request("PATCH", "settings", {
+      internet: allowed,
+    });
   }
 
   async instructions(): Promise<string> {
