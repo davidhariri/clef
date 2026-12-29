@@ -201,9 +201,10 @@ actor LocalModel {
 
 private extension ReplyRequest.Call {
     init(refused call: RejectedToolCall) {
+        let unknown = call.reason == .undeclaredTool ? call.toolName : nil
         self.init(
             id: "call_\(UUID().uuidString.lowercased())",
-            function: .init(name: call.toolName ?? "unreadable_tool_call", arguments: "{}"))
+            function: .init(name: unknown ?? "unreadable_tool_call", arguments: "{}"))
     }
 
     init(_ call: ToolCall) {
