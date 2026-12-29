@@ -296,6 +296,64 @@ separated("no agent can reach the server, saved keys, login items or other apps"
   expect(await stat(item).catch(() => undefined)).toBeUndefined();
 });
 
+separated("no agent can use a program outside the wall to get around it", async () => {
+  const socket = join(tmpdir(), `${randomUUID().slice(0, 8)}.sock`);
+  const outside = createServer((client) => client.end("reached-outside")).listen(socket);
+  await once(outside, "listening");
+  const label = `homeward-wall-${randomUUID()}`;
+  const { agent, token: nora } = await guest();
+  try {
+    for (const [id, as] of [
+      [
+        "1",
+        token,
+      ],
+      [
+        agent,
+        nora,
+      ],
+    ] as const) {
+      expect(await bash(id, `nc -U '${socket}' < /dev/null; true`, as)).not.toContain("reached");
+      const mark = join(directory, "agents", id, "workspace", "escaped");
+      await bash(id, `echo '* * * * * /usr/bin/true ${label}' | crontab -; true`, as);
+      await bash(id, `echo '/usr/bin/true ${label}' | at now + 1 minute; true`, as);
+      await bash(id, `launchctl submit -l ${label} -- /usr/bin/touch '${mark}'; sleep 1`, as);
+      expect(await stat(mark).catch(() => undefined)).toBeUndefined();
+      expect(
+        await bash(
+          id,
+          "(nc -lU own.sock > heard &) ; sleep 1; echo mine | nc -U own.sock; cat heard",
+          as,
+        ),
+      ).toContain("mine");
+      expect(
+        await bash(
+          id,
+          "curl -sI --max-time 20 https://github.com > /dev/null && echo looked-up",
+          as,
+        ),
+      ).toContain("looked-up");
+    }
+    const crontab = Bun.spawnSync([
+      "crontab",
+      "-l",
+    ]);
+    expect(crontab.stdout.toString()).not.toContain(label);
+    const jobs = Bun.spawnSync([
+      "launchctl",
+      "list",
+    ]);
+    expect(jobs.stdout.toString()).not.toContain(label);
+  } finally {
+    outside.close();
+    Bun.spawnSync([
+      "launchctl",
+      "remove",
+      label,
+    ]);
+  }
+});
+
 separated("files from an earlier version stay usable after an update", async () => {
   await server.close();
   const file = join(directory, "agents", "1", "workspace", "earlier.txt");

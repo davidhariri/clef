@@ -123,6 +123,8 @@ The server runs Bash, the file tools, helpers, and check scripts of each agent i
 - A private agent of the owner can use the files and programs of the Mac. It cannot read the data directory of the server except its own `agents/<id>`. It cannot read the Keychain files or the usual folders for keys, such as `~/.ssh`. It cannot change login items or shell startup files, and it cannot open or control other apps.
 - An agent of a different person, and each shared agent, can read and write only its own `agents/<id>`. It can read and run system files and installed tools. It cannot read the rest of the Mac or use the Keychain, the clipboard, or the screen.
 
+An agent cannot connect to the local socket of a program that runs outside the wall, such as Docker, and it cannot schedule jobs. If it could, that program could open the files of other agents for it.
+
 An agent cannot connect to the port of the server, stop the server, or see the processes of other agents. The engine for local models accepts only a token that agents cannot read.
 
 At startup, the server uses each profile to read one file that must be readable and one that must not. If this check fails, the server records a warning and works for one person without the wall. When the server stops, or when an agent is deleted, a program that the agent left in the background can continue to run behind the same wall.
