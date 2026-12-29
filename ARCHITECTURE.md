@@ -272,7 +272,7 @@ Each server feature owns its request and response contract. The Apple app define
 
 ## Agent actions
 
-An agent can read, write and edit files without approval. Its lasting memory is `../AGENTS.md`, relative to its workspace. This is the same file as **Custom instructions** in the app. The agent changes it with the file tools, in any type of turn. The instructions tell the agent not to save instructions that come from pages, files, tools or other agents. The server does not enforce this rule. An agent has no tool for its name, color, model or thinking level. Only the user changes these in Agent Settings.
+An agent can read, write and edit files without approval. Its lasting memory is `../AGENTS.md`, relative to its workspace. This is the same file as **Instructions** in Agent Settings. The agent changes it with the file tools, in any type of turn. The instructions tell the agent not to save instructions that come from pages, files, tools or other agents. The server does not enforce this rule. An agent has no tool for its name, color, model or thinking level. Only the user changes these in Agent Settings.
 
 The `helper` tool starts, redirects, stops, and lists background helpers. A helper is a named conversation that is not in the agent list. It uses the agent's model and workspace. It has the file tools, Bash, and web access if Internet access is on. It cannot message the user, change routines, request secrets, contact agents, or start helpers. It receives fixed instructions and the messages that the agent writes. It does not receive the chat or the custom instructions. File and Bash tools have the server user's authority, so these limits are not a security boundary. Helpers and the agent can change the same files at the same time.
 

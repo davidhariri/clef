@@ -49,7 +49,7 @@ struct ActivitySheet: View {
         return steps.first?.role == "cacheBreak" ? 236 : 380
     }
 
-    private func title(_ steps: [Snapshot.Message]) -> String {
+    private func title(_ steps: [Snapshot.Message]) -> LocalizedStringKey {
         if steps.isEmpty { return "Model Usage" }
         return steps.first?.role == "cacheBreak" ? "Cache Break" : "Activity"
     }

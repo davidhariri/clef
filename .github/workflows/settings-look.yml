@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: settings-look-${{ github.sha }}
+  group: settings-look
   cancel-in-progress: true
 jobs:
   look:

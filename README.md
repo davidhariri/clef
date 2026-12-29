@@ -196,9 +196,9 @@ Agents are told to buy something only with your clear yes: you asked for that pu
 
 Agents shared their connections, secrets, Internet access, and home directory in older versions. When you update, each agent keeps a copy of what it could use. Open **Agent Settings** to remove what an agent does not need. Changes to one agent no longer change the others, so replace a changed key in each agent that uses it. Update Homeward on all your devices, because older versions cannot show or change these settings.
 
-### Custom instructions
+### Instructions
 
-Tap the agent’s name, open **Custom instructions**, enter guidance, then tap **Save**. To remove it, tap **Clear** and then **Save**. Changes apply to this agent’s next model request, not one already in progress.
+Tap the agent’s name, open **Instructions**, enter guidance, then tap **Save**. To remove it, delete the text and tap **Save**. Changes apply to this agent’s next model request, not one already in progress.
 
 Homeward creates an empty `agents/<id>/AGENTS.md` for each agent. Renaming the agent does not move this file. Homeward saves the text there, under the server’s config directory (normally `~/.config/homeward/` or `/data` in Docker), not in iCloud. It reads the file again for each request, so edits on the server do not require a restart. Use up to 8,192 bytes of UTF-8 text. If an agent writes more, it gets only the start and is told to shorten the file. The selected model receives these instructions. Do not include secrets. Local tools have the server user’s filesystem access, so the file is not a security boundary.
 
