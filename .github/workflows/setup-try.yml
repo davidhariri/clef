@@ -28,8 +28,9 @@ jobs:
           P
           git diff --stat
       - run: |
-          xcodebuild build -project apps/apple/Homeward.xcodeproj -scheme Homeward -configuration Debug -destination 'platform=macOS,arch=arm64' -derivedDataPath /tmp/dd -packageAuthorizationProvider netrc CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- > /tmp/build.log 2>&1 || { grep -E 'error:' /tmp/build.log | sort -u | head -40; tail -20 /tmp/build.log; exit 1; }
+          xcodebuild build -project apps/apple/Homeward.xcodeproj -scheme Homeward -configuration Debug -destination 'platform=macOS,arch=arm64' -derivedDataPath /tmp/dd -packageAuthorizationProvider netrc CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- CODE_SIGN_ENTITLEMENTS= > /tmp/build.log 2>&1 || { grep -E 'error:' /tmp/build.log | sort -u | head -40; tail -20 /tmp/build.log; exit 1; }
           ditto /tmp/dd/Build/Products/Debug/Homeward.app /Applications/Homeward.app
+          codesign -d --entitlements - /Applications/Homeward.app 2>&1 | head -20
       - run: bash setup-try.sh
         timeout-minutes: 12
       - if: always()

@@ -24,7 +24,8 @@ api() { curl -s -m 10 -H "Authorization: Bearer $(plutil -extract token raw -o -
 for memory in 8 24; do
   echo "== $memory GB"
   python3 -c "print($memory*1024**3)" > /tmp/memory
-  open "$app"; sleep 8
+  open "$app" || exit 1; sleep 8
+  pgrep -x Homeward || { echo "did not start"; exit 1; }
   shot "$memory-1-place"
   press Continue; sleep 12
   shot "$memory-2-model"; look
