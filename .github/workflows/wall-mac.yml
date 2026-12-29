@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   wall:
-    runs-on: xcode-27
+    runs-on: macos-26
     continue-on-error: true
     timeout-minutes: 12
     steps:
