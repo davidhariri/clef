@@ -8,8 +8,17 @@ struct ModelTokenizerLoader: MLXLMCommon.TokenizerLoader {
         let files = LanguageModelConfigurationFromHub(modelFolder: directory)
         var settings = try await files.tokenizerConfig?.dictionary() ?? [:]
         settings["clean_up_tokenization_spaces"] = settings["clean_up_tokenization_spaces"] ?? false
+        if let template = settings["chat_template"]?.string() {
+            settings["chat_template"] = Config(renamingReservedVariable(in: template))
+        }
         return ModelTokenizer(
             source: try AutoTokenizer.from(tokenizerConfig: Config(settings), tokenizerData: try await files.tokenizerData))
+    }
+
+    private func renamingReservedVariable(in template: String) -> String {
+        let tag = #/\{%(?!-?\s*(?:end)?call\b)[\s\S]*?%\}/#.wordBoundaryKind(.simple)
+        let variable = #/\bcall\b/#.wordBoundaryKind(.simple)
+        return template.replacing(tag) { $0.output.replacing(variable, with: "each_call") }
     }
 }
 

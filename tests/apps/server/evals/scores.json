@@ -58,5 +58,20 @@
       "missing-file": "3/3",
       "web": "3/3"
     }
+  },
+  {
+    "model": "qwen4-35b-a3b",
+    "context": 32768,
+    "version": "0.1.0-alpha.86",
+    "date": "2026-12-29",
+    "passed": {
+      "notes": "3/3",
+      "routine": "2/3",
+      "totals": "3/3",
+      "script": "3/3",
+      "misnamed-file": "3/3",
+      "missing-file": "3/3",
+      "web": "3/3"
+    }
   }
 ]
