@@ -9,10 +9,9 @@ const ownProcesses = `
 (allow process-info* (target same-sandbox))
 (deny signal)
 (allow signal (target same-sandbox))
-(deny process-exec (with no-sandbox))
 `;
 
-function computerProfile() {
+export function computerProfile() {
   return `(version 1)
 (allow default)
 (deny file-read* file-write* (subpath (param "DATA")))
@@ -22,7 +21,7 @@ function computerProfile() {
 ${ownProcesses}`;
 }
 
-function ownProfile() {
+export function ownProfile() {
   return `(version 1)
 (deny default)
 (import "system.sb")

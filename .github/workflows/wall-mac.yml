@@ -5,6 +5,8 @@ on:
       - claude/project-thread-ytc9kj
     paths:
       - .github/workflows/wall-mac.yml
+      - tests/apps/server/wall-mac.sh
+      - apps/server/src/wall/sandbox.ts
 concurrency:
   group: wall-mac
   cancel-in-progress: true

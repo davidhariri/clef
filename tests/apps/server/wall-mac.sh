@@ -8,6 +8,12 @@ const p = Bun.spawn(await wall.enter("1", reach as any, cmd), { cwd: "/", env: {
 process.exit(await p.exited);
 T
 sed -i '' "s|GITHUB|$PWD|" /tmp/enter.ts
+cat > /tmp/prof.ts <<T
+import { computerProfile, ownProfile } from "$PWD/apps/server/src/wall/sandbox.ts";
+await Bun.write("/tmp/computer.sb", computerProfile()); await Bun.write("/tmp/own.sb", ownProfile());
+T
+bun /tmp/prof.ts
+echo "PROFILES"; for p in computer own; do echo "== $p"; sandbox-exec -D DATA=$D -D AGENTS=$D/agents -D OWN=$D/agents/1 -D PROGRAM=$HOME/.bun/bin -D SERVER=$PWD -f /tmp/$p.sb /bin/echo works 2>&1 | head; for i in $(seq 2 60); do :; done; done
 export SERVER_SECRET=server-env-secret
 sleep 300 & VICTIM=$!
 for reach in own computer; do
@@ -35,4 +41,4 @@ for reach in own computer; do
   try "nested sandbox" "sandbox-exec -p '(version 1)(allow default)' cat $D/db"
 done
 kill $VICTIM && echo victim-alive
-log show --last 3m --style compact --predicate 'eventMessage CONTAINS "deny(1)"' 2>/dev/null | grep -oE "(bash|cat|git|python3|curl|bun|node|swift|Sandbox:)[^)]*\) deny.*" | sort | uniq -c | sort -rn | head -60
+log show --last 3m --style compact --predicate 'eventMessage CONTAINS "deny(1)"' 2>/dev/null | grep -E "Sandbox: (bash|cat|git|python3|curl|bun|node|swift|ls|sh|security|ps|open|osascript|launchctl|pb|whoami|date|sort|brew|ruby|mktemp|Python|xcrun|xcodebuild|df|hostname|screencapture|git-remote-https|python3.[0-9]+)\(" | grep -oE "(bash|cat|git|python3|curl|bun|node|swift|Sandbox:)[^)]*\) deny.*" | sort | uniq -c | sort -rn | head -60
