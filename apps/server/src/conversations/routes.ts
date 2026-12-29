@@ -76,6 +76,11 @@ export async function handleConversationRequest(
     return true;
   }
 
+  if (path === "/v1/conversations/pinned") {
+    await handlePinned(conversations, request, response);
+    return true;
+  }
+
   const routine = /^\/v1\/conversations\/([1-9]\d*)\/routines(?:\/([^/]+)(?:\/([^/]+))?)?$/.exec(
     path,
   );
@@ -194,6 +199,35 @@ async function handleCollection(
   }
 
   throw new HttpError(405, "method_not_allowed", "Method is not allowed");
+}
+
+async function handlePinned(
+  conversations: Conversations,
+  request: IncomingMessage,
+  response: ServerResponse,
+) {
+  if (request.method !== "PUT") {
+    throw new HttpError(405, "method_not_allowed", "Method is not allowed");
+  }
+
+  await conversations.pin(pinnedIds(await readJson(request)));
+  sendEmpty(response, 204);
+}
+
+function pinnedIds(body: unknown): string[] {
+  if (
+    body &&
+    typeof body === "object" &&
+    Object.keys(body).length === 1 &&
+    "ids" in body &&
+    Array.isArray(body.ids) &&
+    body.ids.every((id) => typeof id === "string" && /^[1-9]\d*$/.test(id)) &&
+    new Set(body.ids).size === body.ids.length
+  ) {
+    return body.ids;
+  }
+
+  throw new HttpError(400, "invalid_pins", "Set ids to the pinned conversation IDs in order");
 }
 
 async function handleMember(
