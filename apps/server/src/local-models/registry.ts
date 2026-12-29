@@ -25,7 +25,7 @@ export const registry: LocalModel[] = [
     name: "Gemma 4 12B",
     repository: "mlx-community/gemma-4-12B-it-qat-OptiQ-4bit",
     revision: "625223a54b2ecae941d727df319b91dbcc4ba603",
-    minimumMemoryGB: 128,
+    minimumMemoryGB: 24,
     contextWindow: 32_768,
     input: [
       "text",
