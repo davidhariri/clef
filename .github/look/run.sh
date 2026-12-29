@@ -1,6 +1,7 @@
 W=$RUNNER_TEMP/look; mkdir -p $W/Mac.app/Contents/MacOS $W/Phone.app $W/shots
 . .github/look/screens
 if [ "$1" = mac ]; then PHONE=; PAD=; else MAC=; fi
+if [ "$1" = mini ]; then PHONE="activity activity-usage"; fi
 if [ "$1" = pad ]; then PHONE=; PAD="agent settings activity"; fi
 if [ "$1" = before ]; then git fetch -q --depth 1 origin 96599cef5ce67d29d04c55285f0d1db0ca8efb59; rm -r apps/apple/Homeward; git checkout -q FETCH_HEAD -- apps/apple; MAC="settings:0 settings:1 settings:2 settings:5 activity activity-call activity-usage"; PHONE=; PAD=; FLAGS="-D BEFORE"; fi
 defaults write com.apple.universalaccess reduceTransparency -bool false; killall cfprefsd
