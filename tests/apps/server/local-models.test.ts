@@ -358,6 +358,31 @@ test("refuses a damaged download", async () => {
   await install("small");
 });
 
+test("stops offering an installed model that no longer fits in memory", async () => {
+  await start();
+  await install("small");
+  const agent = await newAgent();
+  await say(agent, "Hello");
+  const before = (await engineLog()).length;
+
+  await start(8);
+  expect((await list()).models.find(({ id }) => id === "small")).toMatchObject({
+    fits: false,
+    state: "installed",
+  });
+  const { models: offered } = await (await request(`conversations/${agent}/settings`)).json();
+  expect(offered.some(({ model }: { model: string }) => model === "small")).toBe(false);
+  await request(`conversations/${agent}/messages`, "POST", {
+    text: "Again",
+    utcOffsetMinutes: 0,
+  });
+  await Bun.sleep(300);
+  expect((await engineLog()).length).toBe(before);
+
+  expect((await request("local-models/small", "DELETE")).status).toBe(204);
+  expect(await readdir(join(directory, "models"))).toEqual([]);
+});
+
 test("cancels a download and removes an installed model", async () => {
   let open = () => {};
   hub.state.hold = new Promise((resolve) => {

@@ -40,6 +40,7 @@ import { openStorage } from "./erasure.ts";
 import { agentOf } from "./helper-state.ts";
 import { installHelpers } from "./helpers.ts";
 import { installImageGeneration } from "./image-generation.ts";
+import { longSummaries } from "./long-summary.ts";
 import { type Selection, selectedAgents } from "./mentions.ts";
 import { linksTo } from "./message-links.ts";
 import { messageState, receiptExtension } from "./message-state.ts";
@@ -156,6 +157,7 @@ export async function openConversations(options: ConversationOptions): Promise<C
     () => "computer",
   );
   registry.install(coding.extension);
+  registry.install(longSummaries);
   const harness: Harness = await Harness.open(
     storage,
     {
