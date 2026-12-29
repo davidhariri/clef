@@ -330,7 +330,9 @@ test("one overdue run after restart, with script output, durable status and no i
     expect(run).toContain(`\n\n${prompt}\n\n[Check script output`);
     expect(run).toContain("3 \\u003cnew\\u003e emails");
     expect(calls[0]).not.toContain("private-error");
-    expect(await readFile(join(workspace, "checked"), "utf8")).toBe(join(directory, "home"));
+    expect(await readFile(join(workspace, "checked"), "utf8")).toBe(
+      join(directory, "agents", "1", "home"),
+    );
     const { messages } = await (await request(chat)).json();
     expect(
       messages.map(({ role, text }: { role: string; text: string }) => [
@@ -824,6 +826,7 @@ test("a check script gets the saved secret it names and its output hides the val
   await start(undefined, randomUUID().replaceAll("-", "").repeat(2));
   const value = randomUUID();
   const saved = await request("/v1/secrets", "POST", {
+    agent: "1",
     collection: "Mail",
     name: "Token",
     value,

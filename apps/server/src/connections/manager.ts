@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { type CallToolResult, McpHttpError } from "@earendil-works/pi-mcp";
 import { HttpError } from "../http/index.ts";
 import type { SecretStore } from "../secrets/index.ts";
+import { searchAccount } from "../web/index.ts";
 import { connectionClients, needsSignIn } from "./client.ts";
 import { searchDirectory, siteIn, usualAddresses } from "./directory.ts";
 import type { ConnectionClient, ConnectionOffer } from "./input.ts";
@@ -21,18 +22,19 @@ export type Endpoint = {
 
 export type ConnectionOptions = {
   directory: string;
+  agents: string[];
   secrets: Pick<SecretStore, "forCommand" | "vault">;
-  internet: () => AbortSignal;
+  internet: (agent: string | undefined) => AbortSignal;
 };
 
 const askTimeout = 6000;
 
 const unsaved = {
   headers: {},
-  addedBy: undefined,
   status: "ready",
   canSignIn: false,
   signedIn: false,
+  signIn: "",
 } satisfies Partial<SavedConnection>;
 
 function serviceMessage(body: string) {
@@ -53,13 +55,13 @@ function unreachable(error: unknown) {
   );
 }
 
-export function openConnections({ directory, secrets, internet }: ConnectionOptions) {
-  const store = connectionStore(directory, secrets.vault);
+export function openConnections({ directory, agents, secrets, internet }: ConnectionOptions) {
+  const store = connectionStore(directory, secrets.vault, agents, searchAccount.url);
   const signIn = connectionSignIn(store, resolve);
-  const clients = connectionClients(signIn, ({ headers }) => resolveHeaders(headers));
+  const clients = connectionClients(signIn, ({ agent, headers }) => resolveHeaders(agent, headers));
 
-  function resolve(template: string) {
-    const values = secrets.forCommand(template);
+  function resolve(agent: string | undefined, template: string) {
+    const values = agent ? secrets.forCommand(agent, template) : {};
     return template.replace(/\$\{?(\w+)\}?/g, (_, variable: string) => {
       const secret = values[variable];
       if (secret === undefined)
@@ -68,11 +70,11 @@ export function openConnections({ directory, secrets, internet }: ConnectionOpti
     });
   }
 
-  function resolveHeaders(headers: Record<string, string>) {
+  function resolveHeaders(agent: string | undefined, headers: Record<string, string>) {
     return Object.fromEntries(
       Object.entries(headers).map(([name, template]) => [
         name,
-        resolve(template),
+        resolve(agent, template),
       ]),
     );
   }
@@ -84,8 +86,8 @@ export function openConnections({ directory, secrets, internet }: ConnectionOpti
     return connection;
   }
 
-  function named(name = "") {
-    const connections = store.list();
+  function named(agent: string, name = "") {
+    const connections = store.list(agent);
     const connection = connections.find((item) => item.name.toLowerCase() === name.toLowerCase());
     if (connection) return connection;
     throw new HttpError(
@@ -97,8 +99,8 @@ export function openConnections({ directory, secrets, internet }: ConnectionOpti
     );
   }
 
-  function saved(offer: ConnectionOffer): ConnectionOffer {
-    const connections = store.list();
+  function saved(agent: string, offer: ConnectionOffer): ConnectionOffer {
+    const connections = store.list(ownerOf(agent, offer.url));
     const host = new URL(offer.url).host;
     const match =
       connections.find(({ name }) => name.toLowerCase() === offer.name.toLowerCase()) ??
@@ -162,7 +164,7 @@ export function openConnections({ directory, secrets, internet }: ConnectionOpti
     status: ConnectionStatus;
     canSignIn: boolean;
   }> {
-    internet();
+    internet(connection.agent);
     const usesKey = Object.keys(connection.headers).length > 0;
     const status = await probed(connection);
     const offersSignIn = !usesKey && (await signIn.offered(connection));
@@ -214,8 +216,15 @@ export function openConnections({ directory, secrets, internet }: ConnectionOpti
     return required(id);
   }
 
-  function at(url: string) {
-    return store.list().find((connection) => connection.url === url);
+  function ownerOf(agent: string | undefined, url: string) {
+    if (url === searchAccount.url) return;
+    if (!agent)
+      throw new HttpError(400, "invalid_connection", "Choose an agent for the connection");
+    return agent;
+  }
+
+  function at(agent: string | undefined, url: string) {
+    return store.list(agent).find((connection) => connection.url === url);
   }
 
   return {
@@ -224,19 +233,24 @@ export function openConnections({ directory, secrets, internet }: ConnectionOpti
     required,
     named,
     saved,
-    async add({ url, headers = {}, client }: Endpoint, name: string, addedBy?: string) {
-      const existing = at(url);
+    async add(
+      requester: string | undefined,
+      { url, headers = {}, client }: Endpoint,
+      name: string,
+    ) {
+      const agent = ownerOf(requester, url);
+      const existing = at(agent, url);
       if (existing) return existing;
 
-      store.checkName(name);
+      store.checkName(agent, name);
       const connection: SavedConnection = {
         ...unsaved,
         id: randomUUID(),
+        agent,
         name,
         url,
         headers,
         client,
-        addedBy,
       };
       store.add({
         ...connection,
@@ -246,10 +260,11 @@ export function openConnections({ directory, secrets, internet }: ConnectionOpti
     },
     async change(id: string, name: string | undefined, endpoint?: Endpoint) {
       const connection = required(id);
-      if (name !== undefined) store.checkName(name, id);
+      const { agent } = connection;
+      if (name !== undefined) store.checkName(agent, name, id);
       if (endpoint) {
         const { url, headers = {}, client } = endpoint;
-        if (at(url) && url !== connection.url)
+        if (at(agent, url) && url !== connection.url)
           throw new HttpError(409, "duplicate_connection", "This address is already connected");
         const next = {
           url,
@@ -260,6 +275,7 @@ export function openConnections({ directory, secrets, internet }: ConnectionOpti
           ...connection,
           ...next,
           id: randomUUID(),
+          signIn: unsaved.signIn,
         });
         clients.drop(id);
         signIn.forget(id);
@@ -277,9 +293,16 @@ export function openConnections({ directory, secrets, internet }: ConnectionOpti
       signIn.forget(id);
       store.remove(id);
     },
+    forget(agent: string) {
+      for (const { id } of store.list(agent)) {
+        clients.drop(id);
+        signIn.forget(id);
+      }
+      store.forget(agent);
+    },
     async startSignIn(id: string, approved: (connection: SavedConnection) => void) {
       const connection = required(id);
-      const allowed = internet();
+      const allowed = internet(connection.agent);
       await clients.probe(connection).catch(() => undefined);
       const page = await signIn.start(connection, allowed, async () =>
         approved(await signedIn(connection)),
@@ -292,23 +315,23 @@ export function openConnections({ directory, secrets, internet }: ConnectionOpti
     },
     async finishSignIn(id: string, callback: string) {
       const connection = required(id);
-      internet();
+      internet(connection.agent);
       await signIn.finish(connection, callback);
       return signedIn(connection);
     },
     async signOut(id: string) {
-      const connection = required(id);
+      required(id);
       clients.drop(id);
       signIn.forget(id);
       store.clearCredentials(id);
-      const { status } = await check(connection).catch(() => ({
+      const { status } = await check(required(id)).catch(() => ({
         status: "signIn" as const,
       }));
       store.setStatus(id, status);
       return required(id);
     },
-    async search(query: string) {
-      const permission = internet();
+    async search(agent: string, query: string) {
+      const permission = internet(agent);
       const site = siteIn(query);
       const word = site?.replace(/^(?:www|mcp)\./, "").split(".")[0];
       const [listed, answers] = await Promise.all([
@@ -321,7 +344,7 @@ export function openConnections({ directory, secrets, internet }: ConnectionOpti
       };
     },
     describe(connection: SavedConnection) {
-      internet();
+      internet(connection.agent);
       return used(connection, () => clients.describe(connection));
     },
     call(
@@ -330,7 +353,7 @@ export function openConnections({ directory, secrets, internet }: ConnectionOpti
       input: Record<string, unknown>,
       signal?: AbortSignal,
     ): Promise<CallToolResult> {
-      const allowed = internet();
+      const allowed = internet(connection.agent);
       return used(connection, () =>
         clients.call(
           connection,

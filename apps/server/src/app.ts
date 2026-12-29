@@ -9,7 +9,6 @@ import { handleNotificationRequest } from "./notifications/index.ts";
 import type { Providers } from "./providers/index.ts";
 import { handleSecretRequest, type SecretStore } from "./secrets/index.ts";
 import { getStatus } from "./status/index.ts";
-import { handleWebRequest } from "./web/index.ts";
 
 export function createApp(
   access: Access,
@@ -64,10 +63,6 @@ async function handleRequest(
   }
 
   if (await handleCustomInstructionsRequest(conversations.customInstructions, request, response)) {
-    return;
-  }
-
-  if (await handleWebRequest(conversations.web, request, response)) {
     return;
   }
 

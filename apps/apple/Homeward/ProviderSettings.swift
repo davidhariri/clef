@@ -85,7 +85,7 @@ struct ProviderSettings: View {
                 .onDisappear(perform: browser.cancel)
         }
         #endif
-        .task { await server.refreshConnections() }
+        .task { await server.refreshConnections(of: nil) }
         .task {
             await loadModels()
             while !Task.isCancelled, localModels?.available == true {

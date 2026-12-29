@@ -88,7 +88,7 @@ struct SetupView: View {
             if !ollamaModels.isEmpty { ollamaChoice }
             Toggle(isOn: $internet) {
                 Text("Let agents search the web")
-                Text("Exa receives the searches. You can change this in Settings.").foregroundStyle(Color.quiet)
+                Text("Exa receives the searches. You can change this for each agent.").foregroundStyle(Color.quiet)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 4)
@@ -287,8 +287,7 @@ struct SetupView: View {
         case .mac: try await install(connection)
         case .ollama, nil: break
         }
-        if internet { _ = try await ChatAPI.internetAccess(connection, change: true) }
-        try await useModel(connection)
+        try await setUpAgents(connection)
         return connection
     }
 
@@ -333,16 +332,15 @@ struct SetupView: View {
         _ = try await ChatAPI.connectOpenAI(connection, callback: callback)
     }
 
-    private func useModel(_ connection: Connection) async throws {
+    private func setUpAgents(_ connection: Connection) async throws {
         for agent in try await ChatAPI.conversations(connection) {
             let api = ChatAPI(connection: connection, id: agent.id)
             let saved = try await api.settings()
             let choices = saved.models.filter(isChosen)
-            guard let first = choices.first, !choices.contains(saved.selection) else { continue }
-
             var changed = saved
-            changed.select(first, saved: saved)
-            _ = try await api.settings(change: changed.changes(from: saved))
+            if internet { changed.internet = true }
+            if let first = choices.first, !choices.contains(saved.selection) { changed.select(first, saved: saved) }
+            if changed != saved { _ = try await api.settings(change: changed.changes(from: saved)) }
         }
     }
 }

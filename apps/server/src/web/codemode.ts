@@ -1,6 +1,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { defineTool } from "@earendil-works/pi-durable";
+import type { Context } from "@earendil-works/chord";
+import { defineTool, type ToolExecutionApi } from "@earendil-works/pi-durable";
 import type { ConnectionManager } from "../connections/index.ts";
 import { accountSearch, signInOffer } from "./account.ts";
 import { iconLimit, pictureLimit } from "./download.ts";
@@ -100,9 +101,14 @@ export function runWebTask(
   });
 }
 
-export function codeMode(permission: AbortSignal, connections: () => ConnectionManager) {
+export const codeModeName = "codemode";
+
+export function codeMode(
+  permit: (api: ToolExecutionApi, context: Context) => Promise<AbortSignal>,
+  connections: () => ConnectionManager,
+) {
   return defineTool({
-    name: "codemode",
+    name: codeModeName,
     description:
       'Run restricted JavaScript. Use return to provide results. Search: return await tools.search({query: "subject keywords"}) returns an array of {url,title,text}. Open a result: return await tools.read({url: "https://..."}) returns Markdown or plain text, not HTML. Ten web requests maximum, including redirects and search retries. A page is cut at 30,000 characters and the whole result at 50,000. If Exa is rate limited, do not retry. No fetch, imports, DOM, filesystem, or secrets.',
     parameters: {
@@ -124,9 +130,10 @@ export function codeMode(permission: AbortSignal, connections: () => ConnectionM
       input: {
         code: string;
       },
-      _api,
+      api,
       context,
     ) {
+      const permission = await permit(api, context);
       const signal = context.abortSignal
         ? AbortSignal.any([
             permission,

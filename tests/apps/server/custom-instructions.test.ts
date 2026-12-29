@@ -444,15 +444,16 @@ test("each model request uses the latest user guidance without exposing it in ch
     await reader.cancel();
   }
 
+  await request("/v1/conversations/1/settings", "PATCH", {
+    internet: true,
+  });
+  calls.length = 2;
   const created = await (
     await request(chats, "POST", {
       title: "Research",
     })
   ).json();
   const next = `${chats}/${created.id}`;
-  await request("/v1/permissions", "PATCH", {
-    internet: true,
-  });
   await send(next);
   expect((await completed(next)).title).toBe("Research");
   expect(calls[2]).not.toContain(second);

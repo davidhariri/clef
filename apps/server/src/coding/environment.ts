@@ -1,6 +1,5 @@
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
-import type { SecretStore } from "../secrets/index.ts";
 
 type Exec = ExecutionEnv["exec"];
 type Stream = "stdout" | "stderr";
@@ -29,9 +28,9 @@ function hideValues(values: string[]) {
 }
 
 export class SecretExecutionEnv extends NodeExecutionEnv {
-  readonly #secrets: SecretStore["forCommand"];
+  readonly #secrets: (command: string) => Record<string, string>;
 
-  constructor(cwd: string, secrets: SecretStore["forCommand"]) {
+  constructor(cwd: string, secrets: (command: string) => Record<string, string>) {
     super({
       cwd,
     });

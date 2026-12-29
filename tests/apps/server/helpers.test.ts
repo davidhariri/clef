@@ -238,7 +238,9 @@ test("a helper works in the agent's folder with its tools and sees only its mess
     },
   });
   await chats.customInstructions.set("1", "Private instructions");
-  await chats.web.set(true);
+  await chats.settings("1", {
+    internet: true,
+  });
   replies.push(answer("Private history"), start(task), answer("Working on it."), answer());
   helpers.set(task, [
     tool("write", {

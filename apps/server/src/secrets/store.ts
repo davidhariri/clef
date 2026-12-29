@@ -6,17 +6,17 @@ import { HttpError } from "../http/index.ts";
 
 type Entry = {
   id: string;
+  agent?: string;
   collection: string;
   name: string;
   sealed: string;
-  requestedBy?: string;
 };
 
 type Change =
   | {
+      agent: string;
       collection: string;
       name: string;
-      requestedBy?: string;
       value: string;
     }
   | {
@@ -25,6 +25,8 @@ type Change =
     };
 
 const catalog = "clef.secrets.catalog.v1";
+const maximumSecrets = 100;
+const maximumCatalogBytes = 64 * 1024 * 1024;
 
 function seal(key: Buffer, domain: string, text: string) {
   const nonce = randomBytes(12);
@@ -51,7 +53,7 @@ function unseal(key: Buffer, domain: string, data: Uint8Array) {
 function readCatalog(db: DatabaseSync, key: Buffer): Entry[] {
   const rows = db
     .prepare(
-      "SELECT CASE WHEN id = 1 AND length(data) <= 1048576 THEN data END AS data FROM secrets LIMIT 2",
+      `SELECT CASE WHEN id = 1 AND length(data) <= ${maximumCatalogBytes} THEN data END AS data FROM secrets LIMIT 2`,
     )
     .all();
   const data = rows[0]?.data;
@@ -71,26 +73,54 @@ function removeEntry(entries: Entry[], id: string) {
   return entry;
 }
 
-function changeEntries(entries: Entry[], key: Buffer, change: Change) {
-  const { collection, name, requestedBy } =
-    "id" in change ? removeEntry(entries, change.id) : change;
-  if (change.value === undefined) return;
-  if (entries.some((entry) => entry.collection === collection && entry.name === name)) {
-    throw new HttpError(409, "duplicate_secret", "Choose another name in this collection");
-  }
-  if (entries.length >= 100) {
-    throw new HttpError(409, "secrets_full", "Store up to 100 secrets");
-  }
-
+function sealedEntry(
+  key: Buffer,
+  { agent, collection, name }: Pick<Entry, "agent" | "collection" | "name">,
+  value: string,
+): Entry {
   const id = randomUUID();
-  entries.push({
+  return {
     id,
+    ...(agent && {
+      agent,
+    }),
     collection,
     name,
-    ...(requestedBy && {
-      requestedBy,
-    }),
-    sealed: seal(key, `clef.secrets.value.v1:${id}`, change.value).toString("base64"),
+    sealed: seal(key, `clef.secrets.value.v1:${id}`, value).toString("base64"),
+  };
+}
+
+function changeEntries(entries: Entry[], key: Buffer, change: Change) {
+  const target = "id" in change ? removeEntry(entries, change.id) : change;
+  const { agent, collection, name } = target;
+  if (change.value === undefined) return agent;
+
+  const owned = entries.filter((entry) => entry.agent === agent);
+  if (owned.some((entry) => entry.collection === collection && entry.name === name)) {
+    throw new HttpError(409, "duplicate_secret", "Choose another name in this collection");
+  }
+  if (owned.length >= maximumSecrets) {
+    throw new HttpError(409, "secrets_full", `Store up to ${maximumSecrets} secrets`);
+  }
+
+  entries.push(sealedEntry(key, target, change.value));
+  return agent;
+}
+
+function dividedEntries(entries: Entry[], key: Buffer, agents: string[]) {
+  return entries.flatMap((entry) => {
+    if (entry.agent) return agents.includes(entry.agent) ? entry : [];
+    const value = openValue(key, entry);
+    return agents.map((agent) =>
+      sealedEntry(
+        key,
+        {
+          ...entry,
+          agent,
+        },
+        value,
+      ),
+    );
   });
 }
 
@@ -113,17 +143,16 @@ function withVariables(entries: Entry[]) {
   );
 }
 
-function accessCatalog(path: string, key: Buffer, change?: Change) {
+function accessCatalog(path: string, key: Buffer, update?: (entries: Entry[]) => Entry[]) {
   const file = lstatSync(path, {
     throwIfNoEntry: false,
   });
   if (file && (!file.isFile() || file.nlink !== 1 || file.size === 0)) {
     throw new Error("Invalid secret database");
   }
-  if (!file) {
-    if (!change) return [];
-    if ("id" in change)
-      throw new HttpError(409, "secret_changed", "Reload secrets before making changes");
+  const first = file ? undefined : (update?.([]) ?? []);
+  if (first) {
+    if (!first.length) return [];
     writeFileSync(path, "", {
       flag: "wx",
       mode: 0o600,
@@ -133,10 +162,10 @@ function accessCatalog(path: string, key: Buffer, change?: Change) {
   const db = new DatabaseSync(path);
   try {
     db.exec("PRAGMA trusted_schema = OFF; PRAGMA secure_delete = ON; BEGIN IMMEDIATE");
-    const entries = file ? readCatalog(db, key) : [];
-    if (change) {
-      changeEntries(entries, key, change);
-      if (!file)
+    const saved = first ?? readCatalog(db, key);
+    const entries = first || !update ? saved : update(saved);
+    if (update) {
+      if (first)
         db.exec("CREATE TABLE secrets (id INTEGER PRIMARY KEY CHECK(id = 1), data BLOB NOT NULL)");
       db.prepare("INSERT OR REPLACE INTO secrets VALUES (1, ?)").run(
         seal(key, catalog, JSON.stringify(entries)),
@@ -169,12 +198,12 @@ export function secretStore(directory: string, providerKey?: string) {
     );
   }
 
-  function entries(change?: Change) {
+  function access(update?: (entries: Entry[], key: Buffer) => Entry[]) {
     if (!key) {
       throw new HttpError(503, "secrets_disabled", "Set HOMEWARD_PROVIDER_KEY to store secrets");
     }
     try {
-      return accessCatalog(path, key, change);
+      return accessCatalog(path, key, update && ((entries) => update(entries, key)));
     } catch (error) {
       if (error instanceof HttpError) throw error;
       throw new HttpError(
@@ -185,27 +214,28 @@ export function secretStore(directory: string, providerKey?: string) {
     }
   }
 
-  function savedFor(agent: string, collection: string, name: string) {
-    return entries().some(
-      (entry) =>
-        entry.requestedBy === agent && entry.collection === collection && entry.name === name,
-    );
+  function owned(agent: string) {
+    return access().filter((entry) => entry.agent === agent);
   }
 
-  function available() {
-    return withVariables(entries()).map(({ entry: { collection, name }, variable }) => ({
+  function savedFor(agent: string, collection: string, name: string) {
+    return owned(agent).some((entry) => entry.collection === collection && entry.name === name);
+  }
+
+  function available(agent: string) {
+    return withVariables(owned(agent)).map(({ entry: { collection, name }, variable }) => ({
       collection,
       name,
       variable,
     }));
   }
 
-  function forCommand(command: string): Record<string, string> {
+  function forCommand(agent: string, command: string): Record<string, string> {
     if (!key) return {};
     const words = new Set(command.match(/\w+/g));
     try {
       return Object.fromEntries(
-        withVariables(entries())
+        withVariables(owned(agent))
           .filter(({ variable }) => words.has(variable))
           .map(({ entry, variable }) => [
             variable,
@@ -217,17 +247,32 @@ export function secretStore(directory: string, providerKey?: string) {
     }
   }
 
+  function list(agent: string) {
+    return owned(agent).map(({ id, collection, name }) => ({
+      id,
+      collection,
+      name,
+    }));
+  }
+
   return {
     savedFor: key ? savedFor : undefined,
     available: key ? available : undefined,
     forCommand,
     vault,
-    manage(change?: Change) {
-      return entries(change).map(({ id, collection, name }) => ({
-        id,
-        collection,
-        name,
-      }));
+    list,
+    change(change: Change) {
+      let agent: string | undefined;
+      access((entries, key) => {
+        agent = changeEntries(entries, key, change);
+        return entries;
+      });
+      return agent ? list(agent) : [];
+    },
+    divide(agents: string[]) {
+      if (!key) return;
+      const divided = access().every((entry) => entry.agent && agents.includes(entry.agent));
+      if (!divided) access((entries, key) => dividedEntries(entries, key, agents));
     },
   };
 }

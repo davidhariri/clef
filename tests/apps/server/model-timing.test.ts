@@ -197,6 +197,13 @@ async function expectHiddenTarget(id: string) {
 
 test("Nerd Mode measures each tool and answer stream independently and replays rates after restart", async () => {
   const requests: string[] = [];
+  await request(
+    "/v1/conversations/1/settings",
+    {
+      internet: true,
+    },
+    "PATCH",
+  );
   globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
     requests.push(await new Request(input, init).text());
     if (requests.length === 1) {
@@ -220,13 +227,6 @@ test("Nerd Mode measures each tool and answer stream independently and replays r
     return response(answer, 26, "stop", 50, 4);
   }, http);
 
-  await request(
-    "/v1/permissions",
-    {
-      internet: true,
-    },
-    "PATCH",
-  );
   const snapshot = await send();
   expect(requests).toHaveLength(2);
   expect(requests[1]).not.toContain("clef.outputRate");
@@ -350,6 +350,13 @@ test("one tool round places all steers before the next request and times the ans
   const requests: string[] = [];
   const notices: string[] = [];
   const delivered = Promise.withResolvers<void>();
+  await request(
+    "/v1/conversations/1/settings",
+    {
+      internet: true,
+    },
+    "PATCH",
+  );
   globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
     const outgoing = new Request(input, init);
     if (new URL(outgoing.url).pathname === "/v1/notifications") {
@@ -372,14 +379,6 @@ test("one tool round places all steers before the next request and times the ans
     }
     return response(text, 4);
   }, http);
-
-  await request(
-    "/v1/permissions",
-    {
-      internet: true,
-    },
-    "PATCH",
-  );
 
   const first = randomUUID();
   const second = randomUUID().toUpperCase();
@@ -725,6 +724,13 @@ test("a model without usage does not gain a usage row", async () => {
 test("a greeting starts a timed turn and blocks unsolicited tool calls even with Internet access on", async () => {
   const requests: string[] = [];
   const local = new Date(Date.now() - 210 * 60_000).toISOString().slice(0, 19).replace("T", " ");
+  await request(
+    "/v1/conversations/1/settings",
+    {
+      internet: true,
+    },
+    "PATCH",
+  );
   globalThis.fetch = mockOllama(async (input: RequestInfo | URL, init?: RequestInit) => {
     requests.push(await new Request(input, init).text());
     if (requests.length === 1) {
@@ -738,13 +744,6 @@ test("a greeting starts a timed turn and blocks unsolicited tool calls even with
     }
     return response(text, 4);
   }, http);
-  await request(
-    "/v1/permissions",
-    {
-      internet: true,
-    },
-    "PATCH",
-  );
   expect(
     (
       await request(`${chat}/greeting`, {

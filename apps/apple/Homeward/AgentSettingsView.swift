@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum AgentSettingsPage: Hashable {
-    case instructions, routines, newRoutine
+    case instructions, routines, newRoutine, connections, secrets
     case routine(UUID)
 
     static func path(to routine: UUID?) -> [AgentSettingsPage] {
@@ -11,6 +11,7 @@ enum AgentSettingsPage: Hashable {
 }
 
 struct AgentSettingsView: View {
+    let server: Server
     let api: ChatAPI
     let agentName: String
     let lookChanged: (AgentSettings) -> Void
@@ -26,8 +27,9 @@ struct AgentSettingsView: View {
     @State private var showingImageGenerator = false
     @State private var pickingLook = false
 
-    init(api: ChatAPI, agentName: String, path: [AgentSettingsPage] = [],
+    init(server: Server, api: ChatAPI, agentName: String, path: [AgentSettingsPage] = [],
          lookChanged: @escaping (AgentSettings) -> Void, finished: @escaping () -> Void) {
+        self.server = server
         self.api = api
         self.agentName = agentName
         self.lookChanged = lookChanged
@@ -46,6 +48,7 @@ struct AgentSettingsView: View {
 
                 if let saved, let draft = Binding($draft) {
                     modelChoices(draft, saved: saved).tint(Color.quiet)
+                    tools(draft)
                     if let model = saved.imageModel, saved.provider == .openai,
                        saved.selection == draft.wrappedValue.selection {
                         Section {
@@ -103,6 +106,8 @@ struct AgentSettingsView: View {
         case .instructions: CustomInstructions(api: api, agentName: agentName)
         case .routines: Routines(api: api, agentName: agentName)
         case .newRoutine: NewRoutine(api: api)
+        case .connections: ConnectionSettings(server: server, api: api)
+        case .secrets: SecretSettings(api: api)
         case .routine(let id): RoutineDetails(api: api, id: id)
         }
     }
@@ -128,6 +133,18 @@ struct AgentSettingsView: View {
                 self.saved?.copyLook(from: settings)
                 draft?.copyLook(from: settings)
                 lookChanged(settings)
+            }
+        }
+    }
+
+    private func tools(_ draft: Binding<AgentSettings>) -> some View {
+        Section {
+            NavigationLink("Connections", value: AgentSettingsPage.connections)
+            NavigationLink("Secrets", value: AgentSettingsPage.secrets)
+            if let internet = Binding(draft.internet) { Toggle("Internet access", isOn: internet) }
+        } footer: {
+            if draft.wrappedValue.internet != nil {
+                Text("Internet access lets this agent search the web, read public pages and use its connections. Exa receives its searches. Your server reads pages directly, so sites can see its IP address.")
             }
         }
     }

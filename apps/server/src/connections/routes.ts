@@ -8,11 +8,11 @@ import type { SavedConnection } from "./store.ts";
 export type ConnectionRequests = ConnectionManager & {
   agentName(id: string): string | undefined;
   resume(agent: string, connection: SavedConnection): void;
-  icon(site: string): Promise<Buffer>;
+  icon(site: string, agent: string | undefined): Promise<Buffer>;
 };
 
 const path =
-  /^\/v1\/connections(?:\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(\/sign-in|\/icon)?)?$/;
+  /^\/v1\/connections(?:\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(\/sign-in|\/icon)?|\?agent=([1-9]\d*))?$/;
 
 function record(value: unknown) {
   if (!value || typeof value !== "object" || Array.isArray(value))
@@ -24,19 +24,11 @@ function methodNotAllowed() {
   return new HttpError(405, "method_not_allowed", "Method is not allowed");
 }
 
-function summary(connections: ConnectionRequests, connection: SavedConnection) {
-  const { headers, client, addedBy, ...rest } = connection;
-  const name = addedBy && connections.agentName(addedBy);
+function summary({ headers, client, agent, signIn, ...rest }: SavedConnection) {
   return {
     ...rest,
-    site: connectionSite(connection.url),
+    site: connectionSite(rest.url),
     usesKey: Object.keys(headers).length > 0,
-    ...(name && {
-      addedBy: {
-        id: addedBy,
-        name,
-      },
-    }),
   };
 }
 
@@ -52,7 +44,7 @@ async function handleSignIn(
   id: string,
   request: IncomingMessage,
 ): Promise<unknown> {
-  if (request.method === "DELETE") return summary(connections, await connections.signOut(id));
+  if (request.method === "DELETE") return summary(await connections.signOut(id));
   if (request.method === "POST") {
     const { agent } = record(await readJson(request));
     const requester = requestingAgent(connections, agent);
@@ -63,7 +55,7 @@ async function handleSignIn(
     const connection = connections.required(id);
     if (!page) resume(connection);
     return {
-      ...summary(connections, connection),
+      ...summary(connection),
       ...(page && {
         signInUrl: page.url,
         signInReturns: page.returns,
@@ -78,7 +70,7 @@ async function handleSignIn(
   const requester = requestingAgent(connections, agent);
   const connection = await connections.finishSignIn(id, callback);
   if (requester && connection.status === "ready") connections.resume(requester, connection);
-  return summary(connections, connection);
+  return summary(connection);
 }
 
 async function handleConnection(
@@ -97,7 +89,6 @@ async function handleConnection(
   const endpoint = url === undefined ? undefined : connectionEndpoint(url);
   const moved = endpoint && endpoint.url !== current.url;
   return summary(
-    connections,
     await connections.change(
       id,
       name === undefined ? undefined : connectionName(name),
@@ -113,11 +104,12 @@ async function handleConnection(
 
 async function handleList(
   connections: ConnectionRequests,
+  owner: string | undefined,
   request: IncomingMessage,
 ): Promise<unknown> {
   if (request.method === "GET")
     return {
-      connections: connections.list().map((connection) => summary(connections, connection)),
+      connections: connections.list(requestingAgent(connections, owner)).map(summary),
       search: {
         ...searchAccount,
         site: connectionSite(searchAccount.url),
@@ -127,11 +119,15 @@ async function handleList(
 
   const { name, url, agent, signIn } = record(await readJson(request));
   const requester = requestingAgent(connections, agent);
-  const connection = await connections.add(connectionEndpoint(url), connectionName(name));
+  const connection = await connections.add(
+    requestingAgent(connections, owner) ?? requester,
+    connectionEndpoint(url),
+    connectionName(name),
+  );
   const waits = signIn === true && connection.canSignIn && !connection.signedIn;
   if (requester && connection.status === "ready" && !waits)
     connections.resume(requester, connection);
-  return summary(connections, connection);
+  return summary(connection);
 }
 
 export async function handleConnectionRequest(
@@ -143,15 +139,16 @@ export async function handleConnectionRequest(
   if (!route) return false;
 
   response.setHeader("cache-control", "no-store");
-  const [, id, action] = route;
+  const [, id, action, agent] = route;
   if (id && action === "/icon") {
     if (request.method !== "GET") throw methodNotAllowed();
-    sendIcon(response, await connections.icon(connectionSite(connections.required(id).url)));
+    const { url, agent } = connections.required(id);
+    sendIcon(response, await connections.icon(connectionSite(url), agent));
     return true;
   }
 
   let result: unknown;
-  if (!id) result = await handleList(connections, request);
+  if (!id) result = await handleList(connections, agent, request);
   else if (action) result = await handleSignIn(connections, id, request);
   else result = await handleConnection(connections, id, request);
   sendJson(response, 200, result);

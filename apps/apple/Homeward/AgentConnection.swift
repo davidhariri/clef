@@ -23,7 +23,6 @@ struct AgentConnection: Decodable, Equatable, Identifiable, Sendable {
     let canSignIn: Bool
     let signedIn: Bool
     let usesKey: Bool
-    let addedBy: AgentReference?
     var signInUrl: URL? = nil
     var signInReturns: Bool? = nil
 
@@ -34,8 +33,6 @@ struct AgentConnection: Decodable, Equatable, Identifiable, Sendable {
         case .error: usesKey ? "Check key" : "Not working"
         }
     }
-
-    var origin: String { "Added by \(addedBy?.name ?? "you")" }
 }
 
 struct ConnectionList: Decodable, Sendable {
@@ -44,12 +41,17 @@ struct ConnectionList: Decodable, Sendable {
 }
 
 enum ConnectionChange: Sendable {
-    case add(name: String, url: String, agent: String? = nil, signIn: Bool = false)
+    case add(name: String, url: String, owner: String?, agent: String? = nil, signIn: Bool = false)
     case rename(UUID, String)
     case remove(UUID)
     case startSignIn(UUID, agent: String? = nil)
     case finishSignIn(UUID, callback: URL, agent: String? = nil)
     case signOut(UUID)
+
+    var owner: String? {
+        if case .add(_, _, let owner, _, _) = self { return owner }
+        return nil
+    }
 
     var path: String {
         switch self {
@@ -71,7 +73,7 @@ enum ConnectionChange: Sendable {
 
         let body: Body?
         switch self {
-        case .add(let name, let url, let agent, let signIn):
+        case .add(let name, let url, _, let agent, let signIn):
             request.httpMethod = "POST"
             body = Body(name: name, url: url, agent: agent, signIn: signIn)
         case .rename(_, let name):
@@ -113,17 +115,17 @@ enum ConnectionError: String, Decodable, LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalid: "Enter a short name and the service’s HTTPS address."
-        case .duplicate: "This name or address is already in your connections."
-        case .full: "This server already has 50 connections. Remove one before adding another."
+        case .duplicate: "This name or address is already in this agent’s connections."
+        case .full: "This agent already has 50 connections. Remove one before adding another."
         case .failed: "There’s no MCP server at this address, or it isn’t answering."
-        case .needsKey: "This service needs a key. Save the key in Secrets, then ask an agent to connect it."
+        case .needsKey: "This service needs a key. Save the key in this agent’s secrets, then ask it to connect the service."
         case .missing: "This connection was already removed."
-        case .internetOff: "Turn on Internet access in Settings first."
+        case .internetOff: "Turn on Internet access in this agent’s settings first."
         case .signInDisabled: "Set HOMEWARD_PROVIDER_KEY on the server to sign in to connections."
         case .signInFailed: "The service couldn’t complete the sign-in. Try again."
         case .signInDenied: "Access wasn’t allowed. Sign in again to use your account."
         case .signInExpired: "This sign-in expired. Try again."
-        case .signInRefused: "This service doesn’t accept Homeward yet. Ask an agent to set up its sign-in with a client ID."
+        case .signInRefused: "This service doesn’t accept Homeward yet. Ask the agent to set up its sign-in with a client ID."
         case .unsupported: "Update your Homeward server to use connections."
         case .unavailable: "Couldn’t confirm the result. Check your connection and try again."
         }

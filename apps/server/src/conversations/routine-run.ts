@@ -176,7 +176,7 @@ export function routineTask(
     const script = await begin(runtime, input, run, context);
     if (script === undefined) return finish(runtime, input, run, "interrupted", context);
 
-    const result = await preflight(runtime.conversationId, script, runtime.signal);
+    const result = await preflight(String(runtime.conversationId), script, runtime.signal);
     runtime.signal.throwIfAborted();
     if (result.status !== "pass") return finish(runtime, input, run, result.status, context);
 

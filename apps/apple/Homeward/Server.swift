@@ -10,8 +10,8 @@ final class Server {
     private(set) var agents: [Conversation] = [] {
         didSet { showUnread() }
     }
-    private(set) var connections: [AgentConnection]?
     private(set) var searchOffer: ConnectionOffer?
+    private var connections: [String?: [AgentConnection]] = [:]
     private(set) var paused = Connection.paused {
         didSet {
             UserDefaults.standard.set(paused, forKey: Connection.pauseKey)
@@ -58,7 +58,7 @@ final class Server {
             stopDeliveries()
             if !paused { ReplyNotifications.shared.disconnect(connection) }
             agents = []
-            connections = nil
+            connections = [:]
             searchOffer = nil
             loadID = nil
             reached = false
@@ -166,17 +166,34 @@ final class Server {
         receive(agents)
     }
 
-    func loadConnections() async throws {
+    func connections(of agent: String?) -> [AgentConnection]? {
+        connections[agent]
+    }
+
+    func connection(at url: URL, for agent: String?) -> AgentConnection? {
+        connections[owner(of: url, for: agent)]?.first { $0.url == url }
+    }
+
+    func loadConnections(of agent: String?) async throws {
         guard let connection else { return }
 
-        let list = try await ChatAPI.connections(connection)
+        let list = try await ChatAPI.connections(connection, agent: agent)
         guard connection == self.connection else { return }
-        if list.connections != connections { connections = list.connections }
+        if list.connections != connections[agent] { connections[agent] = list.connections }
         if list.search != searchOffer { searchOffer = list.search }
     }
 
-    func refreshConnections() async {
-        try? await loadConnections()
+    func refreshConnections(of agent: String?) async {
+        try? await loadConnections(of: agent)
+    }
+
+    func refreshConnection(at url: URL, for agent: String?) async {
+        if searchOffer == nil { await refreshConnections(of: agent) }
+        await refreshConnections(of: owner(of: url, for: agent))
+    }
+
+    private func owner(of url: URL, for agent: String?) -> String? {
+        url == searchOffer?.url ? nil : agent
     }
 
     func create(_ title: String) async throws -> Conversation? {
