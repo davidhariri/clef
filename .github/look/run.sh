@@ -1,6 +1,7 @@
 W=$RUNNER_TEMP/look; mkdir -p $W/Mac.app/Contents/MacOS $W/Phone.app $W/shots
 . .github/look/screens
 if [ "$1" = mac ]; then PHONE=; PAD=; else MAC=; fi
+if [ "$1" = before ]; then git fetch -q --depth 1 origin 96599cef5ce67d29d04c55285f0d1db0ca8efb59; rm -r apps/apple/Homeward; git checkout -q FETCH_HEAD -- apps/apple; MAC="settings:0 settings:1 settings:2 settings:5 activity activity-call activity-usage"; PHONE=; PAD=; FLAGS="-D BEFORE"; fi
 defaults write com.apple.universalaccess reduceTransparency -bool false; killall cfprefsd
 python3 .github/look/server.py 8799 & 
 python3 - <<'P'
@@ -19,7 +20,7 @@ if [ -n "$MAC" ]; then
   xcodebuild -resolvePackageDependencies -project apps/apple/Homeward.xcodeproj -scheme Homeward -clonedSourcePackagesDirPath $W/p >/dev/null 2>&1
   F=$(dirname "$(find $W/p/artifacts -path '*macos-*' -name Sparkle.framework | head -1)")
   mkdir -p $W/assets; xcrun actool apps/apple/Homeward/Assets.xcassets --compile $W/assets --platform macosx --minimum-deployment-target 26.0 --accent-color AccentColor --output-partial-info-plist $W/a.plist >/dev/null 2>&1; mkdir -p $W/Mac.app/Contents/Resources; cp -R $W/assets/ $W/Mac.app/Contents/Resources/
-  xcrun --sdk macosx swiftc -parse-as-library -j 3 -swift-version 6 -target arm64-apple-macos26.0 -F "$F" -Xlinker -rpath -Xlinker "$F" $SRC -o $W/Mac.app/Contents/MacOS/LookProbe 2>&1 | grep -A6 error: | head -80
+  xcrun --sdk macosx swiftc $FLAGS -parse-as-library -j 3 -swift-version 6 -target arm64-apple-macos26.0 -F "$F" -Xlinker -rpath -Xlinker "$F" $SRC -o $W/Mac.app/Contents/MacOS/LookProbe 2>&1 | grep -A6 error: | head -80
   [ -f $W/Mac.app/Contents/MacOS/LookProbe ] || exit 1
   for d in NO YES; do for s in $MAC; do
     name=${s%%:*}; tab=${s##*:}; [ "$tab" = "$s" ] && tab=0
@@ -33,8 +34,8 @@ sim() {
   mkdir -p $W/ios; xcrun actool apps/apple/Homeward/Assets.xcassets --compile $W/Phone.app --platform iphonesimulator --minimum-deployment-target 18.0 --accent-color AccentColor --output-partial-info-plist $W/b.plist >/dev/null 2>&1
   D=$(xcrun simctl create Look$1 $2); xcrun simctl boot $D; xcrun simctl bootstatus $D >/dev/null; xcrun simctl install $D $W/Phone.app
   [ -n "$SIZE" ] && xcrun simctl ui $D content_size $SIZE
-  for d in NO YES; do for s in $3; do
-    xcrun simctl launch --terminate-running-process $D app.homeward.LookProbe -screen $s -dark $d -port 8799 -nerdMode YES >/dev/null; sleep 6; xcrun simctl io $D screenshot $W/shots/$1-$s-$d.png >/dev/null 2>&1
+  for d in NO YES; do for s in $3; do rm -f /tmp/window
+    xcrun simctl launch --terminate-running-process $D app.homeward.LookProbe -screen $s -dark $d -port 8799 -nerdMode YES >/dev/null; for i in $(seq 25); do [ -f /tmp/window ] && break; sleep 1; done; xcrun simctl io $D screenshot $W/shots/$1-$s-$d.png >/dev/null 2>&1
   done; done
   xcrun simctl delete $D
 }

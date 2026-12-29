@@ -6,7 +6,7 @@ struct ActivitySheet: View {
 
     var body: some View {
         let calls = messages.filter { $0.role == "usage" }
-        let steps = messages.filter { $0.role != "usage" }
+        let steps = messages.filter { $0.role != "usage" || calls.count > 1 }
 
         NavigationStack {
             ScrollView {
@@ -119,14 +119,28 @@ private struct ActivityStep: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             VStack(spacing: 4) {
-                MessageCardTile(content: Text(Image(systemName: message.activityIcon)))
+                if message.role == "usage" {
+                    Image(systemName: message.activityIcon)
+                        .font(.footnote)
+                        .foregroundStyle(Color.quiet)
+                        .accessibilityHidden(true)
+                } else {
+                    MessageCardTile(content: Text(Image(systemName: message.activityIcon)))
+                }
                 if !last { Color.line.frame(width: 1).frame(maxHeight: .infinity) }
             }
             .frame(width: tile)
 
             VStack(alignment: .leading, spacing: 8) {
-                title.frame(minHeight: tile)
-                detail
+                if message.role == "usage" {
+                    Text(ActivityStats(message: message).tokens)
+                        .font(settingsDetail)
+                        .foregroundStyle(Color.quiet)
+                        .monospacedDigit()
+                } else {
+                    title.frame(minHeight: tile)
+                    detail
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.bottom, last ? 0 : 20)

@@ -114,6 +114,11 @@ struct ActivityStats {
         return (Double(ms) / 1000).formatted(.number.precision(.fractionLength(1))) + " s"
     }
 
+    var tokens: String {
+        let counts = [message.input.map { "\(Self.count($0)) in" }, message.output.map { "\(Self.count($0)) out" }]
+        return (counts.compactMap { $0 } + ["\(cache) cached"] + [speed].compactMap { $0 }).joined(separator: " · ")
+    }
+
     var summary: String {
         [speed, latency, "\(cache) cached"].compactMap { $0 }.joined(separator: " · ")
     }

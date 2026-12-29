@@ -28,7 +28,7 @@ struct ProviderSettings: View {
             } header: {
                 Text("Models")
             } footer: {
-                Text("Pick a model in each agent’s info. Anyone connected to this server can use or remove these accounts.")
+                Text("Pick a model in each agent’s settings. Anyone connected to this server can use or remove these accounts.")
             }
 
             if let offer = server.searchOffer {

@@ -55,20 +55,22 @@ private struct Host: View {
 
     var body: some View {
         RootView(server: server)
-            .sheet(isPresented: $showing) { sheet.homewardStyle() }
+            .sheet(isPresented: $showing) { [messages] in sheet(messages).homewardStyle() }
             .task { await run() }
     }
 
     private var api: ChatAPI { ChatAPI(connection: server.connection!, id: agentID) }
 
-    @ViewBuilder private var sheet: some View {
+    @ViewBuilder private func sheet(_ messages: [Snapshot.Message]) -> some View {
         switch screen {
         case "agent": settings([])
         case "agent-instructions": settings([.instructions])
         case "agent-routines": settings([.routines])
         case "agent-routine": settings([.routines, .routine(UUID(uuidString: "00000000-0000-4000-8000-000000000001")!)])
+        #if !BEFORE
         case "agent-connections": settings([.connections])
         case "agent-secrets": settings([.secrets])
+        #endif
         case "agent-new-routine": settings([.routines, .newRoutine])
         case "activity": ActivitySheet(messages: messages.filter { $0.id.hasPrefix("a") })
         case "activity-call": ActivitySheet(messages: messages.filter { $0.id == "a2" })
@@ -92,7 +94,11 @@ private struct Host: View {
     #endif
 
     private func settings(_ path: [AgentSettingsPage]) -> some View {
+        #if BEFORE
+        AgentSettingsView(api: api, agentName: "Harbour", path: path) { _ in } finished: {}
+        #else
         AgentSettingsView(server: server, api: api, agentName: "Harbour", path: path) { _ in }
+        #endif
     }
 
     private func run() async {
@@ -125,9 +131,12 @@ private struct Host: View {
         #if os(macOS)
         let visible = NSApp.windows.filter(\.isVisible)
         let sheet = visible.compactMap(\.attachedSheet).first
-        let small = visible.first { $0.frame.width < 800 && $0.frame.height > 150 && $0.isKeyWindow }
+        let small = visible.first { $0.frame.width < 800 && $0.frame.height > 150 && $0.toolbar != nil }
         let window = screen == "chat" ? visible.first : sheet ?? small ?? visible.first
         try? "\(window?.windowNumber ?? 0)".write(toFile: "/tmp/window", atomically: true, encoding: .utf8)
+        #else
+        try? await Task.sleep(for: .seconds(1))
+        try? "1".write(toFile: "/tmp/window", atomically: true, encoding: .utf8)
         #endif
     }
 }

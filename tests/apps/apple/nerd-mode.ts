@@ -224,27 +224,17 @@ async function check(device: string, folder: string) {
   await tap(device, "Ran 2 commands · Called 1 tool");
   const activity = await inspect(device);
   find(activity, "Thinking");
-  find(activity, "codemode");
-  assert.equal(
-    activity.filter((node) => node.AXLabel === "bash" && node.type === "Button").length,
-    2,
-  );
-  await tap(device, "bash");
-  find(await inspect(device), command.text);
-  assert.equal(
-    (await inspect(device)).filter((node) => node.type === "Button" && node.AXLabel === "Done")
-      .length,
-    1,
-  );
-  await tap(device, "Copy");
-  assert.equal((await $`xcrun simctl pbpaste ${device}`.text()).trim(), command.text);
-  await tap(device, "Result");
-  find(await inspect(device), command.result);
+  find(activity, "1.6 s");
+  assert.equal(activity.filter((node) => node.AXLabel === "Command").length, 2);
+  find(activity, "pwd");
+  find(activity, command.result);
+  await tap(device, "Copy Input");
+  assert.equal((await $`xcrun simctl pbpaste ${device}`.text()).trim(), "pwd");
   command.result = "/workspace/updated";
   publish();
   await Bun.sleep(400);
   find(await inspect(device), command.result);
-  await tap(device, "Copy");
+  await tap(device, "Copy Result");
   assert.equal((await $`xcrun simctl pbpaste ${device}`.text()).trim(), command.result);
   await $`xcrun simctl io ${device} screenshot ${folder}/details.png`.quiet();
   await tap(device, "Done");
@@ -252,13 +242,15 @@ async function check(device: string, folder: string) {
 
   await tap(device, "57.5 tok/s · 1.6 s · 99.7% cached");
   const stats = await inspect(device);
-  find(stats, "Output speed: 57.5 tok/s");
-  find(stats, "Turn duration: 1.6 s");
-  find(stats, "Input tokens: 22,828");
-  find(stats, "Output tokens: 91");
+  find(stats, "57.5 tok/s");
+  find(stats, "1.6 s");
+  find(stats, "91 tokens");
+  find(stats, "22.8K of 22.8K input tokens came from the cache");
   await tap(device, "Done");
   await tap(device, "Cache break");
-  find(await inspect(device), "Cached input fell from 22,770 to 2,623 tokens");
+  const cache = await inspect(device);
+  find(cache, "22,770 cached tokens");
+  find(cache, "2,623 cached tokens");
   await tap(device, "Done");
 
   compaction.state = "streaming";

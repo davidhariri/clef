@@ -73,7 +73,7 @@ struct AgentSettingsView: View {
                 }
             }
             .disabled(saving)
-            .navigationTitle("Agent Info")
+            .navigationTitle("Agent Settings")
             .toolbarTitleDisplayMode(.inline)
             .navigationDestination(for: AgentSettingsPage.self) { destination($0) }
             .toolbar {

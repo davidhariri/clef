@@ -127,7 +127,7 @@ Swipe left on an agent to **Rename** or **Delete** it. Wait for any reply to fin
 
 Open **Settings** with the gear on the agent list. On a phone, go back from a conversation to see the list. On a Mac, press Command-Comma.
 
-Tap the agent’s name or avatar above the conversation to open **Agent Settings**. On a Mac, click the info button or press Command-I. Choose a provider and model, adjust **Thinking** if the model supports it, edit the instructions, or open **Look** to pick a shape and a color. The color is also used for your outgoing bubbles. Agent settings are saved on the server and apply across devices.
+Tap the agent’s name or avatar above the conversation to open **Agent Settings**. On a Mac, click the info button or press Command-I. Choose a model, adjust **Thinking** if the model supports it, or edit the instructions. Changes save right away. Click or tap the agent’s picture there to pick a shape and a color. The color is also used for your outgoing bubbles. Agent settings are saved on the server and apply across devices.
 
 Thinking can take longer and use more tokens. Homeward shows the choices available for the selected model. It starts with **Off** where possible, or **Model Default** if the model requires reasoning. When switching models, choose a level for the new model or leave it at the starting value.
 
@@ -135,9 +135,9 @@ Changing models keeps the conversation. The next request sends the conversation 
 
 Nerd Mode syncs through iCloud on the same Apple Account. You can also use it without iCloud.
 
-**Settings → Advanced → Nerd Mode** is off by default. Turn it on to inspect tool calls, results, and any thinking blocks the model shares. Compact activity rows group consecutive steps and count commands and tool calls. Tap a row to inspect each step, then switch between **Call** and **Result** for a tool. **Copy** copies the selected tab. This also works for saved chats and does not turn on model thinking or Internet access.
+**Nerd Mode** in Settings (under **General** on a Mac) is off by default. Turn it on to inspect tool calls, results, and any thinking blocks the model shares. Compact activity rows group consecutive steps and count commands and tool calls. Tap a row to see every step with its input and result. Long text is folded, and each block has its own copy button. This also works for saved chats and does not turn on model thinking or Internet access.
 
-Each model call records total input tokens, output tokens, and the percentage of input read from cache. Stats rows show output speed and turn duration when available, then the cache percentage. Tap a row for the token counts. Calls within an activity group keep their individual stats in its details. A separate **Cache break** row means the model reused fewer tokens than on its previous measured call in that chat. A longer prompt can lower the percentage without breaking the cache. A rate of 0% means the provider reported no reused tokens. Matching history alone does not guarantee a cache hit.
+Each model call records total input tokens, output tokens, and the percentage of input read from cache. Stats rows show output speed and turn duration when available, then the cache percentage. Tap a row for the token counts. The details of an activity group add up its calls and also list the stats of each one. A separate **Cache break** row means the model reused fewer tokens than on its previous measured call in that chat. A longer prompt can lower the percentage without breaking the cache. A rate of 0% means the provider reported no reused tokens. Matching history alone does not guarantee a cache hit.
 
 Nerd Mode also shows when history is being compacted in the background, when a reply must wait for compaction, and when the summary is applied. Pi starts background compaction before the context fills and applies the summary between requests. Compaction can still reduce cache reuse. Ollama may queue the summary and reply if it cannot run both at once.
 
@@ -155,8 +155,8 @@ Use an eligible ChatGPT plan instead of an OpenAI API key. Every device with acc
 
 1. On the server, generate a separate random 32-byte key once, for example with `openssl rand -hex 32`. Keep it in a secret manager, separate from your data and backups. Do not reuse your server token.
 2. Start Homeward with that same key in `HOMEWARD_PROVIDER_KEY` on every restart. For Docker, pass `-e HOMEWARD_PROVIDER_KEY`. Omit `OPENAI_API_KEY`: if set, it manages OpenAI instead and disables app sign-in. You can keep Ollama as the default.
-3. In **Settings → Providers**, choose **Continue with ChatGPT** and authorize Homeward in the browser. The server saves the connection encrypted in `providers.sqlite`. If your server does not have an encryption key, sign-in is unavailable.
-4. In **Agent Settings**, select OpenAI and a model. Signing in does not change any agent’s selection. Homeward offers the models listed for your plan that Pi supports. Existing agents with an unavailable model need a new selection.
+3. In **Settings → Providers**, choose **Sign In** next to ChatGPT and authorize Homeward in the browser. The server saves the connection encrypted in `providers.sqlite`. If your server does not have an encryption key, sign-in is unavailable.
+4. In **Agent Settings**, select an OpenAI model. Signing in does not change any agent’s selection. Homeward offers the models listed for your plan that Pi supports. Existing agents with an unavailable model need a new selection.
 
 Homeward checks for new models when you open **Agent Settings** if the list is at least five minutes old or the server has restarted. If OpenAI is unreachable, Homeward keeps the last list. You do not need to sign in again after a server update.
 
@@ -166,9 +166,9 @@ Disconnecting OpenAI removes the saved session for the whole server. It does not
 
 Anthropic and Google do not let Homeward use your Claude or Google AI plan. You can use an API key from either one. The server needs `HOMEWARD_PROVIDER_KEY`, as in [Sign in with ChatGPT](#sign-in-with-chatgpt). Homeward for Mac sets it for you.
 
-1. In **Settings → Providers**, find **Claude** or **Gemini** and choose **Create an API key**.
+1. In **Settings → Providers**, choose **Add Key** next to Claude or Gemini, then **Get a key**.
 2. Paste the key and connect. The server checks the key with the provider and saves it encrypted in `provider-keys.sqlite`.
-3. In **Agent Settings**, select the provider and a model. Connecting does not change any agent’s selection.
+3. In **Agent Settings**, select one of the provider’s models. Connecting does not change any agent’s selection.
 
 The provider bills the key for what your agents use. Claude Max, Ultra, and Team plans include [monthly API credits](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers) that you can claim. Without billing on a Gemini key, Google can use your chats to [improve its products](https://ai.google.dev/gemini-api/terms#unpaid-services).
 
@@ -202,7 +202,7 @@ Tap the agent’s name, open **Custom instructions**, enter guidance, then tap *
 
 Homeward creates an empty `agents/<id>/AGENTS.md` for each agent. Renaming the agent does not move this file. Homeward saves the text there, under the server’s config directory (normally `~/.config/homeward/` or `/data` in Docker), not in iCloud. It reads the file again for each request, so edits on the server do not require a restart. Use up to 8,192 bytes of UTF-8 text. If an agent writes more, it gets only the start and is told to shorten the file. The selected model receives these instructions. Do not include secrets. Local tools have the server user’s filesystem access, so the file is not a security boundary.
 
-You can also ask in your own words, such as “keep answers short from now on” or “forget that”. The agent edits this file itself and does not ask first. It also saves things worth remembering, such as your tastes, so open **Custom instructions** to see or change what it keeps. Only you can change its color, model, or thinking level, in Agent Settings.
+You can also ask in your own words, such as “keep answers short from now on” or “forget that”. The agent edits this file itself and does not ask first. It also saves things worth remembering, such as your tastes, so open **Agent Settings → Instructions** to see or change what it keeps. Only you can change its color, model, or thinking level, in Agent Settings.
 
 ### Routines
 
@@ -224,7 +224,7 @@ Shell commands do not inherit the server environment, so Homeward does not pass 
 
 Turn on **Agent Settings → Internet access** to let an agent search the web, read public HTTPS pages, and use its connections. It does not stop shell commands from using the network. This switch applies to that agent on all your devices. It is off by default. A new agent starts with it on if another agent has it on.
 
-Homeward uses Pi Web Access to send searches to [Exa](https://exa.ai/docs/reference/exa-mcp). No search API key or account is needed, even with a local model. Searches without an account have a rate limit. To search with your own Exa account, sign in under **Settings → Providers → Web Search**. One sign-in covers every agent and device on this server, and Exa counts the searches against that account. When Exa refuses a search, an agent can also offer the sign-in in your chat. If Exa is unavailable, Homeward does not send the query to another provider.
+Homeward uses Pi Web Access to send searches to [Exa](https://exa.ai/docs/reference/exa-mcp). No search API key or account is needed, even with a local model. Searches without an account have a rate limit. To search with your own Exa account, sign in under **Settings → Providers → Web search**. One sign-in covers every agent and device on this server, and Exa counts the searches against that account. When Exa refuses a search, an agent can also offer the sign-in in your chat. If Exa is unavailable, Homeward does not send the query to another provider.
 
 Your server downloads public HTTPS pages directly and extracts the article locally. It does not send page URLs to a separate reading service. Sites see your server's public IP address. Search terms and URLs can reveal details from the conversation, so keep Internet access off for sensitive work.
 
@@ -238,7 +238,7 @@ A Mac works differently. Homeward cannot get push notifications there, so it sho
 
 The official app needs no Apple credentials on your server. iOS asks for permission after your first successful send on each device. You can decline and keep chatting. If you already allowed notifications, update your server and open the updated app once on each device. Homeward sets up previews without another prompt.
 
-- **Check or change permission:** While connected, open Homeward's **Settings → Reply notifications**. Choose **Enable Notifications** or **Open Notification Settings**.
+- **Check or change permission:** While connected, open Homeward's **Settings**. Next to **Reply notifications**, choose **Turn On** or **Open Settings**.
 - **Control lock screen text:** In iOS, go to **Settings → Notifications → Homeward → Show Previews**. Choose **When Unlocked** to hide the text until you unlock the device.
 - **Open the chat:** Tap the alert. Homeward needs a connection to your server to load the full chat, but not to display the preview.
 
