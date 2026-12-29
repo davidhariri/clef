@@ -11,6 +11,15 @@ enum ReplyEvent: Sendable {
     case done(GenerateCompletionInfo)
 }
 
+private struct SavedModel: Downloader {
+    func download(
+        id: String, revision: String?, matching patterns: [String], useLatest: Bool,
+        progressHandler: @Sendable @escaping (Progress) -> Void
+    ) async throws -> URL {
+        throw CocoaError(.fileNoSuchFile)
+    }
+}
+
 actor LocalModel {
     private struct Conversation {
         let session: ChatSession
@@ -51,7 +60,9 @@ actor LocalModel {
 
     init(folder: URL, context: Int) async throws {
         Memory.cacheLimit = Self.spareMemory
-        let container = try await loadModelContainer(from: folder, using: ModelTokenizerLoader())
+        let container = try await loadModelContainer(
+            from: SavedModel(), using: ModelTokenizerLoader(),
+            configuration: .init(directory: folder, embeddingStorage: .backed))
         await container.update { $0.model = PictureReader($0.model) ?? $0.model }
         let configuration = await container.configuration
         self.container = container
