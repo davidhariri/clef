@@ -1,0 +1,23 @@
+name: Wall on a Mac
+on:
+  push:
+    branches:
+      - claude/project-thread-ytc9kj
+    paths:
+      - .github/workflows/wall-mac.yml
+concurrency:
+  group: wall-mac
+  cancel-in-progress: true
+jobs:
+  wall:
+    runs-on: xcode-27
+    continue-on-error: true
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun test tests/apps/server/wall.test.ts
+        continue-on-error: true
+      - run: bash tests/apps/server/wall-mac.sh
+        continue-on-error: true
