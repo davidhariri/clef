@@ -1,0 +1,53 @@
+set -u
+root=$PWD; work=$RUNNER_TEMP/look; mkdir -p $work
+bun .github/look/serve.ts > $work/serve.log 2>&1 &
+for i in $(seq 60); do grep -q READY $work/serve.log && break; sleep 1; done; cat $work/serve.log
+cp -R apps/apple/Homeward $work/sources
+sed -i '' 's|^        false$|        url.scheme?.lowercased() == "http"|' $work/sources/Connection.swift
+sed -i '' 's|address: connection.server, invited|address: URL(string: "https://sams-mac.tail1234.ts.net")!, invited|' $work/sources/Mobile/InvitationView.swift
+rm $work/sources/HomewardApp.swift
+show() { sips -s format jpeg -s formatOptions 62 -Z ${3:-1100} "$2" --out $work/$1.jpg > /dev/null; echo "PICTURE $1 $(base64 -i $work/$1.jpg | tr -d '\n')"; }
+
+app=build/Build/Products/Debug-iphonesimulator/Homeward.app
+if [ -d $app ]; then
+  probe=$work/Look.app; mkdir -p $probe
+  cp $app/Assets.car $probe/
+  cat > $probe/Info.plist <<P
+<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>app.homeward.look</string><key>CFBundleName</key><string>Look</string><key>CFBundleExecutable</key><string>Look</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>1</string><key>CFBundleVersion</key><string>1</string><key>MinimumOSVersion</key><string>18.0</string><key>UILaunchScreen</key><dict/><key>UIDeviceFamily</key><array><integer>1</integer></array><key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><true/></dict></dict></plist>
+P
+  xcrun --sdk iphonesimulator swiftc -parse-as-library -swift-version 6 -target arm64-apple-ios18.0-simulator $(find $work/sources -name '*.swift') .github/look/Look.swift -o $probe/Look 2>&1 | grep -A4 error: | head -60
+  codesign --force --sign - $probe
+  device=$(xcrun simctl list devices available | grep -m1 "iPhone 17 (" | grep -oE '[0-9A-F-]{36}')
+  xcrun simctl boot $device; xcrun simctl bootstatus $device > /dev/null; sleep 20
+  xcrun simctl install $device $probe
+  for look in light:rail light:chat light:mention light:unshared light:share light:shared light:member light:settings light:people light:person light:devices light:invite light:adddevice light:join light:signin light:connect light:membersettings dark:rail dark:chat dark:join; do
+    mode=${look%%:*}; name=${look##*:}
+    xcrun simctl ui $device appearance $mode
+    SIMCTL_CHILD_LOOK=$name xcrun simctl launch --terminate-running-process --console-pty $device app.homeward.look > $work/$name.log 2>&1 &
+    sleep 7
+    xcrun simctl io $device screenshot $work/$mode-$name.png > /dev/null 2>&1
+    grep -E "FAILED|Fatal" $work/$name.log
+    show ios-$mode-$name $work/$mode-$name.png 900
+  done
+  xcrun simctl shutdown $device
+fi
+
+mac=$work/LookMac.app/Contents; mkdir -p $mac/MacOS $mac/Resources
+cat > $mac/Info.plist <<P
+<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>app.homeward.lookmac</string><key>CFBundleName</key><string>Homeward</string><key>CFBundleExecutable</key><string>Look</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>1</string><key>CFBundleVersion</key><string>1</string><key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><true/></dict></dict></plist>
+P
+xcrun actool apps/apple/Homeward/Assets.xcassets --compile $mac/Resources --platform macosx --minimum-deployment-target 26.0 --accent-color AccentColor --output-partial-info-plist $work/partial.plist > /dev/null 2>&1
+/usr/libexec/PlistBuddy -c "Add NSAccentColorName string AccentColor" $mac/Info.plist
+frameworks=$(dirname "$(find build/SourcePackages/artifacts -path '*macos-*' -name Sparkle.framework | head -1)")
+xcrun --sdk macosx swiftc -parse-as-library -swift-version 6 -target arm64-apple-macos26.0 -F "$frameworks" -Xlinker -rpath -Xlinker "$frameworks" $(find $work/sources -name '*.swift') .github/look/Look.swift -o $mac/MacOS/Look 2>&1 | grep -A4 error: | head -60
+codesign --force --sign - $work/LookMac.app
+defaults write com.apple.universalaccess reduceTransparency -bool false; killall cfprefsd
+for name in window mention unshared share shared member people person join adddevice; do
+  LOOK=$name $mac/MacOS/Look > $work/mac-$name.log 2>&1 & pid=$!
+  sleep 8
+  screencapture -x $work/mac-$name.png
+  grep -E "FAILED|Fatal" $work/mac-$name.log
+  show mac-$name $work/mac-$name.png 1300
+  kill $pid; wait $pid 2>/dev/null
+done
+exit 0

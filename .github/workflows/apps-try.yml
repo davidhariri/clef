@@ -6,6 +6,7 @@ on:
     paths:
       - .github/workflows/apps-try.yml
       - apps/apple/**
+      - .github/look/**
 concurrency:
   group: apps-try
   cancel-in-progress: true
@@ -13,7 +14,7 @@ jobs:
   apps:
     runs-on: xcode-27
     continue-on-error: true
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,7 +27,4 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild build -project apps/apple/Homeward.xcodeproj -scheme Homeward -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO ARCHS=arm64 2>&1 | grep -E "(error|warning): |BUILD" | sort -u | head -80
-      - name: Check the Mac sources
-        continue-on-error: true
-        run: |
-          xcodebuild build -project apps/apple/Homeward.xcodeproj -scheme Homeward -destination 'generic/platform=macOS' -derivedDataPath build-mac CODE_SIGNING_ALLOWED=NO ARCHS=arm64 2>&1 | grep -E "(error|warning): |BUILD" | sort -u | head -80
+      - run: bash .github/look/run.sh
