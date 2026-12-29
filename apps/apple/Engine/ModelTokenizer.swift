@@ -1,10 +1,15 @@
 import Foundation
+import Hub
 import MLXLMCommon
 import Tokenizers
 
 struct ModelTokenizerLoader: MLXLMCommon.TokenizerLoader {
     func load(from directory: URL) async throws -> any MLXLMCommon.Tokenizer {
-        ModelTokenizer(source: try await AutoTokenizer.from(modelFolder: directory))
+        let files = LanguageModelConfigurationFromHub(modelFolder: directory)
+        var settings = try await files.tokenizerConfig?.dictionary() ?? [:]
+        settings["clean_up_tokenization_spaces"] = settings["clean_up_tokenization_spaces"] ?? false
+        return ModelTokenizer(
+            source: try AutoTokenizer.from(tokenizerConfig: Config(settings), tokenizerData: try await files.tokenizerData))
     }
 }
 

@@ -10,6 +10,12 @@ struct ReplyRequest: Decodable, Sendable {
 
     var thinks: Bool { reasoningEffort.map { $0 != "none" } ?? false }
 
+    var refusedCalls: Int {
+        let known = Set((tools ?? []).compactMap(\.toolName))
+        let recent = messages.reversed().prefix { $0.role != "user" }
+        return recent.flatMap { $0.toolCalls ?? [] }.count { !known.contains($0.function.name) }
+    }
+
     enum CodingKeys: String, CodingKey {
         case messages, tools
         case maxTokens = "max_tokens"
@@ -131,5 +137,13 @@ enum ReplyError: LocalizedError {
         case .tooLong(let tokens, let limit):
             "This model's maximum context length is \(limit) tokens. The messages have \(tokens) tokens."
         }
+    }
+}
+
+private extension JSONValue {
+    var toolName: String? {
+        guard case .object(let tool) = self, case .object(let function) = tool["function"],
+              case .string(let name) = function["name"] else { return nil }
+        return name
     }
 }

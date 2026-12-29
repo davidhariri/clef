@@ -23,6 +23,7 @@ actor LocalModel {
     private struct Reply {
         var text = ""
         var calls: [ReplyRequest.Call] = []
+        var refused = false
 
         func matches(_ message: ReplyRequest.Message) -> Bool {
             let sent = message.toolCalls ?? []
@@ -37,6 +38,7 @@ actor LocalModel {
     }
 
     private static let keptConversations = 2
+    private static let mostRefusedCalls = 3
     private static let spareMemory = 512 * 1024 * 1024
 
     private let container: ModelContainer
@@ -96,9 +98,11 @@ actor LocalModel {
         session.generateParameters.maxTokens = min(request.maxTokens ?? context, context)
         session.additionalContext = try? reasoning?.promptStrategy.additionalContext(forThinkingEnabled: request.thinks)
 
-        let reply = try await stream(session.streamDetails(to: input), into: events)
+        let reply = try await stream(
+            session.streamDetails(to: input), retries: request.refusedCalls < Self.mostRefusedCalls, into: events)
         await session.synchronize()
         try Task.checkCancellation()
+        guard !reply.refused else { return }
 
         kept.insert(
             Conversation(session: session, system: system, tools: request.tools, messages: messages, reply: reply),
@@ -108,6 +112,7 @@ actor LocalModel {
 
     private func stream(
         _ generation: AsyncThrowingStream<Generation, any Error>,
+        retries: Bool,
         into events: AsyncThrowingStream<ReplyEvent, any Error>.Continuation
     ) async throws -> Reply {
         var reply = Reply()
@@ -124,7 +129,10 @@ actor LocalModel {
                 events.yield(.call(sent))
             case .rejectedToolCall(let rejected):
                 report("Refused a tool call: \(rejected.reason.rawValue)")
-                throw ReplyError.toolCall
+                guard retries else { throw ReplyError.toolCall }
+
+                reply.refused = true
+                events.yield(.call(.init(refused: rejected)))
             case .info(let info):
                 note(info)
                 events.yield(.done(info))
@@ -192,6 +200,12 @@ actor LocalModel {
 }
 
 private extension ReplyRequest.Call {
+    init(refused call: RejectedToolCall) {
+        self.init(
+            id: "call_\(UUID().uuidString.lowercased())",
+            function: .init(name: call.toolName ?? "unreadable_tool_call", arguments: "{}"))
+    }
+
     init(_ call: ToolCall) {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]

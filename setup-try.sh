@@ -34,7 +34,7 @@ end repeat
 return seen
 end tell' 2>&1 | grep -v 'missing value | missing value' | cut -c1-200 | head -60
 }
-api() { curl -s -m 10 -H "Authorization: Bearer $(plutil -extract token raw -o - /tmp/keychain-localServer 2>/dev/null || python3 -c 'import json;print(json.load(open("/tmp/keychain-localServer"))["token"])')" "http://127.0.0.1:8787/v1/$1"; echo; }
+api() { curl -s -m 10 -H "Authorization: Bearer $(plutil -extract token raw -o - /tmp/keychain-localServer 2>/dev/null || python3 -c 'import json;print(json.load(open("/tmp/keychain-localServer"))["token"])')" "http://127.0.0.1:$(grep -ho "127.0.0.1:[0-9]*" ~/Library/Logs/Homeward/* | tail -1 | cut -d: -f2)/v1/$1"; echo; }
 
 for memory in 8 24; do
   echo "== $memory GB"
@@ -54,7 +54,7 @@ shot 24-3-download; api local-models | cut -c1-500
 key 53; sleep 5
 shot 24-4-cancelled; api local-models | cut -c1-300
 key 36
-for i in $(seq 1 50); do sleep 5; case "$(api local-models)" in *'"installing"'*) ;; *) break;; esac; done
+for i in $(seq 1 60); do sleep 5; case "$(api local-models)" in *'"installing"'*) ;; *) break;; esac; done
 sleep 8; shot 24-5-done; api local-models | cut -c1-400
 api conversations | cut -c1-300
 id=$(api conversations | python3 -c 'import json,sys;print(json.load(sys.stdin)["conversations"][0]["id"])')
