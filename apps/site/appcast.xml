@@ -5,22 +5,20 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>Homeward</title>
         <sparkle:bundleIdentifier>app.clef.chat</sparkle:bundleIdentifier>
         <item>
-            <title>0.1.85</title>
-            <pubDate>Tue, 29 Dec 2026 01:47:08 +0000</pubDate>
-            <sparkle:version>69</sparkle:version>
-            <sparkle:shortVersionString>0.1.85</sparkle:shortVersionString>
+            <title>0.1.86</title>
+            <pubDate>Tue, 29 Dec 2026 02:43:21 +0000</pubDate>
+            <sparkle:version>70</sparkle:version>
+            <sparkle:shortVersionString>0.1.86</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="markdown"><![CDATA[- Share to an agent from other apps on iPhone and iPad. Homeward now appears in the share sheet for links, text, photos and files. Pick an agent, add a message if you want, and send.
-- Agents you messaged recently are offered to iOS as suggestions in the top row of the share sheet.
-- Open Homeward once after you update, so that sharing can use your server connection.
+            <description sparkle:format="markdown"><![CDATA[- On iPhone and iPad, black no longer shows in the corners around the keyboard, in chats and in settings.
 
 
 ]]></description>
-            <enclosure url="https://github.com/davidhariri/homeward/releases/download/v0.1.0-alpha.85/Homeward.zip" length="73180817" type="application/octet-stream" sparkle:edSignature="xCbTWOZY/37mVifhEt58Hw0+R33Ega3wfcx/kak3v2f5bd1ATXBcAURpQmZUElN54vHUoRdW12rqHCyzJ23DDQ=="></enclosure>
+            <enclosure url="https://github.com/davidhariri/homeward/releases/download/v0.1.0-alpha.86/Homeward.zip" length="73180921" type="application/octet-stream" sparkle:edSignature="X6Sj9NOuh84SeADD+a+ZMFyzU3FqiV+AaPGQoIClSeoL3/6WclZTZSYmCD1Tcto56psOZKgVkqlKUxC0M3OWAw=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: Lcv2U7XcabaoBX7B2B/7vSXlRYosX14Ez+u4LlqGF1U5CVV0/dmpXnmmrC5uZEn162ZgDmfL/kUVFguIZIkHAw==
-length: 1655
+edSignature: J5BKygZhbbNRgnWeBJNW9IMF0fkIeTWBCGNjCqY/0xHEzMs73FOAJHsWVop7i3BxTRVzBaDXuB17w49J1gGQAQ==
+length: 1391
 -->
