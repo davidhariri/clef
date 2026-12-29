@@ -22,6 +22,8 @@ let prompts: {
   tools?: unknown;
 }[];
 let summaries: number;
+let long: number;
+let partial: string[];
 let summary: ReturnType<typeof Promise.withResolvers<void>>;
 
 function reply(text: string, input = inputTokens, reuse = cached) {
@@ -50,6 +52,8 @@ function reply(text: string, input = inputTokens, reuse = cached) {
     },
   });
 }
+
+let partialReply: () => Response;
 
 async function start() {
   server = await startServer({
@@ -90,6 +94,9 @@ beforeEach(async () => {
   paths = [];
   prompts = [];
   summaries = 0;
+  long = 1;
+  partial = [];
+  partialReply = () => reply(`Summary ${partial.length}`, 500, 0);
   summary = Promise.withResolvers<void>();
   globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
     const call = new Request(input, init);
@@ -119,8 +126,12 @@ beforeEach(async () => {
       await summary.promise;
       return reply("The user is researching an example. Continue their work.", 500, 0);
     }
+    if (JSON.stringify(body.messages[0]).includes("one part at a time")) {
+      partial.push(JSON.stringify(body.messages[1]));
+      return partialReply();
+    }
     prompts.push(body);
-    return reply("Answer ".repeat(prompts.length === 1 ? 6000 : 1));
+    return reply("Answer ".repeat(prompts.length <= long ? 6000 : 1));
   }, http);
   await start();
 });
@@ -302,4 +313,40 @@ test("Nerd Mode distinguishes a reply that must wait for the blocking threshold"
   summary.resolve();
   await pending;
   expect(prompts).toHaveLength(2);
+});
+
+async function longChat() {
+  long = 6;
+  inputTokens = 60_000;
+  for (let turn = 1; turn <= long; turn++) await send(`Question ${turn}`);
+  await server.close();
+  limit = 32768;
+  await start();
+  inputTokens = 2000;
+}
+
+test("a chat that is longer than a smaller context is summarized in parts", async () => {
+  await longChat();
+  await send("Follow-up");
+
+  expect(summaries).toBe(0);
+  expect(partial.length).toBeGreaterThan(3);
+  expect(Math.max(...partial.map((part) => part.length))).toBeLessThan(32768 * 2);
+  expect(partial[0]?.includes("Question 1")).toBe(true);
+  expect(partial[1]?.includes("Summary 1")).toBe(true);
+  expect(JSON.stringify(prompts[long]).includes(`Summary ${partial.length}`)).toBe(true);
+  expect(JSON.stringify(prompts[long]).length).toBeLessThan(32768 * 2);
+});
+
+test("a failed part falls back to one summary", async () => {
+  await longChat();
+  partialReply = () =>
+    new Response(null, {
+      status: 400,
+    });
+  summary.resolve();
+  await send("Follow-up");
+  expect(partial).toHaveLength(1);
+  expect(summaries).toBe(1);
+  expect(prompts).toHaveLength(long + 1);
 });
