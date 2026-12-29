@@ -1,0 +1,21 @@
+name: Agent setup look
+on:
+  push:
+    branches: [claude/project-thread-ytc9kj]
+permissions:
+  contents: read
+concurrency:
+  group: agent-setup-look
+  cancel-in-progress: true
+jobs:
+  look:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo xcode-select --switch "$(ls -d /Applications/Xcode_27.3*.app | sort | tail -1)"
+      - run: bash .github/look/run.sh || true
+      - run: git checkout apps && brew install cameroncooke/axe/axe oven-sh/bun/bun && bun install && bun tests/apps/apple/reactions.ts

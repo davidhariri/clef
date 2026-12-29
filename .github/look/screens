@@ -1,0 +1,2 @@
+MAC="agent agent-connections agent-secrets settings:0 settings:1"
+PHONE="agent agent-connections agent-secrets settings settings-providers"
