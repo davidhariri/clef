@@ -5,24 +5,25 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>Homeward</title>
         <sparkle:bundleIdentifier>app.clef.chat</sparkle:bundleIdentifier>
         <item>
-            <title>0.1.90</title>
-            <pubDate>Tue, 29 Dec 2026 19:50:24 +0000</pubDate>
-            <sparkle:version>74</sparkle:version>
-            <sparkle:shortVersionString>0.1.90</sparkle:shortVersionString>
+            <title>0.1.91</title>
+            <pubDate>Tue, 29 Dec 2026 21:50:14 +0000</pubDate>
+            <sparkle:version>75</sparkle:version>
+            <sparkle:shortVersionString>0.1.91</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="markdown"><![CDATA[If your server runs in Docker, keep it on alpha 89 until you move it into the Mac app. The alpha 90 apps still work with an alpha 89 server.
+            <description sparkle:format="markdown"><![CDATA[Update Homeward on your iPhone and iPad before you connect them to a Mac with this version, because the QR code has changed. The alpha 91 apps still work with an alpha 89 server.
 
-- Homeward for Mac offers Gemma 4 on Macs with 24 GB of memory or more again. In our tests, long chats with pictures now need about 10 GB instead of 30 GB. We haven't tried it on a Mac with 24 GB yet.
-- Homeward runs directly on your Mac or Linux computer, and Docker is no longer supported. To move a server into the Mac app, see "Run on a Mac without setup" in the README.
-- iPhone and iPad: this build also brings everything from alpha 89. Agents can read your location, calendar, reminders and Health if you turn it on for them under Agent Settings, Apple data. This needs a server on alpha 89 or later. Replying to a message shows the original in a thin outline. If reply alerts can't finish setup, Homeward repairs a rejected device key and tries again, and Settings shows the reason if it still fails.
+- Invite family or friends from Settings, People, with a QR code or a link. Everyone gets their own private agents. People you invite need access to your Tailscale network.
+- Share an agent to turn it into a group chat. It reads along and answers when someone mentions it or replies to it.
+- Unread counts, pins, reactions and alerts belong to each person. You can remove a lost device from Settings.
+- Agents are now kept apart on the Mac. Your own agents can still use your files, but not your saved passwords, key folders, login items or other apps. Shared agents and other people's agents can use only their own folder.
 
 
 ]]></description>
-            <enclosure url="https://github.com/davidhariri/homeward/releases/download/v0.1.0-alpha.90/Homeward.zip" length="83193607" type="application/octet-stream" sparkle:edSignature="MMqACdvN1lYOc5iTUzmbKmRCl9Mq4I1D6TfbBsXe1YW3+GSP9IM0GKrUNU1oeRqwUWrD/8GLWz/tW/BYKL5ADg=="></enclosure>
+            <enclosure url="https://github.com/davidhariri/homeward/releases/download/v0.1.0-alpha.91/Homeward.zip" length="83449214" type="application/octet-stream" sparkle:edSignature="biJbYpmBJxErqM2n2Cbbneb7hZ8ClJVaNwDdZxuqpvMKisjVBYvXXFQh6nJjdqKiiOObsPPqpOpg1QX1XjwUCw=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: I9SkQ1ywD1eMsDvr1ypzaXJrXXYH9+b8JHLu4fkn86WpNWNYh4BkSX+Qp744X+Wgs6puO/jUpz/QDbhv1JUPBQ==
-length: 2236
+edSignature: Q9Jlc8USLJcpg6cMEMR4x9BC81k/9JiDHstU3lLoCdiLQCSFhwHDmmbVKkNYjhN+jpfAtuczJfN6PPILd5RGBw==
+length: 2089
 -->
