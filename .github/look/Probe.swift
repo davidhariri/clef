@@ -5,15 +5,5 @@ let probeConnection = try! JSONDecoder().decode(Connection.self, from: Data(#"{"
 struct ProbeView: View {
     let server: Server
 
-    var body: some View {
-        #if os(iOS)
-        if UserDefaults.standard.bool(forKey: "settings") {
-            SettingsView(server: server).task { await ReplyNotifications.shared.connect(probeConnection) }
-        } else {
-            RootView(server: server)
-        }
-        #else
-        RootView(server: server)
-        #endif
-    }
+    var body: some View { RootView(server: server) }
 }

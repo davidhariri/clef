@@ -72,13 +72,20 @@ await $`xcrun simctl boot ${device}`;
 await $`xcrun simctl bootstatus ${device}`.quiet();
 await Bun.sleep(60000);
 await $`xcrun simctl install ${device} ${process.env.APP}`;
-await $`xcodebuild test -project tests/apps/apple/ShareTest.xcodeproj -scheme ShareTest -destination id=${device} -derivedDataPath ${folder}/test`
-  .env({
-    ...process.env,
-    TEST_RUNNER_ADDRESS: server.url.origin,
-    TEST_RUNNER_SCREENSHOTS: shots,
-  })
-  .nothrow();
+for (const look of [
+  "light",
+  "dark",
+]) {
+  await $`xcrun simctl ui ${device} appearance ${look}`;
+  await $`xcodebuild test -project tests/apps/apple/ShareTest.xcodeproj -scheme ShareTest -destination id=${device} -derivedDataPath ${folder}/test`
+    .env({
+      ...process.env,
+      TEST_RUNNER_ADDRESS: server.url.origin,
+      TEST_RUNNER_SCREENSHOTS: shots,
+      TEST_RUNNER_LOOK: look,
+    })
+    .nothrow();
+}
 await $`xcrun simctl spawn ${device} log show --last 10m --info --predicate ${'category == "notifications"'}`.nothrow();
 if (process.env.MAC)
   for (const look of [

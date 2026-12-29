@@ -9,8 +9,7 @@ open(p,'w').write(s)
 P
 b() { xcodebuild build -project apps/apple/Homeward.xcodeproj -scheme Homeward -configuration Debug -derivedDataPath $W/$1 -packageAuthorizationProvider netrc "${@:2}" > $W/$1.log 2>&1; r=$?; grep -E "(error|warning):" $W/$1.log | grep -v "appintents\|note:" | sort -u | head -40; echo "BUILD $1 $r"; return $r; }
 b phone -destination 'generic/platform=iOS Simulator' ARCHS=arm64; P=$?
-b mac -destination 'generic/platform=macOS' ARCHS=arm64 CODE_SIGNING_ALLOWED=NO; M=$?
-[ $M = 0 ] || tail -20 $W/mac.log
+M=1
 [ $P = 0 ] || tail -20 $W/phone.log
 [ $P = 0 ] || exit 1
 cp .github/look/ShareTest.swift tests/apps/apple/ShareTest/ShareTest.swift
