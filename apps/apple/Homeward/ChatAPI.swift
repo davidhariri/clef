@@ -1,20 +1,5 @@
 import SwiftUI
 
-struct Conversation: Decodable, Equatable, Identifiable, Sendable {
-    let id: String
-    var title: String?
-    var tint: AgentColor?
-    var shape: AgentShape?
-    let status: String
-    let lastMessage: String?
-    let activity: Double?
-    var unread: Int? = nil
-
-    var name: String { title ?? "Agent" }
-    var look: AgentLook { AgentLook(shape: shape ?? .home, color: tint ?? .teal) }
-    var validID: Bool { !id.isEmpty && id.allSatisfy { $0.isASCII && $0.isNumber } }
-}
-
 struct Snapshot: Decodable, Equatable, Sendable {
     struct Message: Decodable, Identifiable, Equatable, Sendable {
         let id: String
@@ -192,72 +177,7 @@ struct OpenAIProvider: Decodable, Sendable {
     let revoked: Bool?
 }
 
-enum ChatError: LocalizedError {
-    case invalidAddress, unauthorized, unavailable, keychain, tooLong, missingChat, responding, modelBusy, modelUnavailable, invalidSettings
-    case mentionUnavailable
-
-    var errorDescription: String? {
-        switch self {
-        case .invalidAddress: "Enter the HTTPS address of your Homeward server."
-        case .unauthorized: "Check the access token for this server."
-        case .unavailable: "Can’t reach Homeward. Check your connection."
-        case .keychain: "Couldn’t save the connection in Keychain."
-        case .tooLong: "This message is too long. Try a shorter one."
-        case .missingChat: "This agent is no longer available."
-        case .mentionUnavailable: "A mentioned agent changed or is no longer available."
-        case .responding: "Wait for this agent to finish replying before deleting it."
-        case .modelBusy: "Wait for this agent to finish replying before changing its model or thinking level."
-        case .invalidSettings: "Reopen Agent Settings to see the available models and thinking levels."
-        case .modelUnavailable: "Tap the agent’s name and choose an available model."
-        }
-    }
-}
-
-final class NoRedirects: NSObject, URLSessionTaskDelegate {
-    func urlSession(
-        _ session: URLSession, task: URLSessionTask,
-        willPerformHTTPRedirection response: HTTPURLResponse,
-        newRequest request: URLRequest
-    ) async -> URLRequest? {
-        nil
-    }
-}
-
-struct ChatAPI: Sendable, Identifiable {
-    static let session: URLSession = {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.httpShouldSetCookies = false
-        configuration.urlCache = nil
-        configuration.urlCredentialStorage = nil
-
-        return URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
-    }()
-
-    let connection: Connection
-    let id: String
-
-    static func request(
-        _ connection: Connection, path: String = "v1/conversations", id: String? = nil, action: String? = nil
-    ) -> URLRequest {
-        var url = connection.server.appending(path: path)
-        if let id { url.append(component: id) }
-        if let action { url.append(component: action) }
-
-        var request = URLRequest(url: url, timeoutInterval: 15)
-        request.setValue("Bearer " + connection.token, forHTTPHeaderField: "Authorization")
-
-        return request
-    }
-
-    static func check(_ response: URLResponse, expected: Int) throws {
-        switch (response as? HTTPURLResponse)?.statusCode {
-        case expected: return
-        case 401, 403: throw ChatError.unauthorized
-        case 413: throw ChatError.tooLong
-        default: throw ChatError.unavailable
-        }
-    }
-
+extension ChatAPI {
     static func internetAccess(_ connection: Connection, change: Bool? = nil) async throws -> Bool {
         struct Permissions: Codable {
             let internet: Bool
@@ -512,12 +432,6 @@ struct ChatAPI: Sendable, Identifiable {
         return try JSONDecoder().decode(Instructions.self, from: data).text
     }
 
-    static func conversations(_ connection: Connection) async throws -> [Conversation] {
-        let (data, response) = try await session.data(for: request(connection))
-        try check(response, expected: 200)
-        return try decodeConversations(data)
-    }
-
     func delete() async throws -> [Conversation] {
         var request = Self.request(connection, id: id)
         request.httpMethod = "DELETE"
@@ -530,17 +444,6 @@ struct ChatAPI: Sendable, Identifiable {
         }
 
         return try Self.decodeConversations(data)
-    }
-
-    private static func decodeConversations(_ data: Data) throws -> [Conversation] {
-        struct List: Decodable {
-            let conversations: [Conversation]
-        }
-
-        let chats = try JSONDecoder().decode(List.self, from: data).conversations
-        guard !chats.isEmpty, chats.allSatisfy(\.validID) else { throw ChatError.unavailable }
-
-        return chats
     }
 
     static func create(_ connection: Connection, title: String) async throws -> Conversation {
@@ -626,31 +529,6 @@ struct ChatAPI: Sendable, Identifiable {
         try Self.check(response, expected: 204)
     }
 
-    struct MessageInput: Encodable, Sendable {
-        let text: String
-        let utcOffsetMinutes: Int
-        let timeZone: String
-        let replyTo: String?
-        private(set) var attachments: [MessageAttachment]?
-        private(set) var mentions: [AgentMention]?
-
-        mutating func removeMentions() {
-            mentions = nil
-        }
-
-        init(text: String, replyTo: String?, files: [MessageAttachment], mentions: [AgentMention] = []) throws {
-            guard text.utf16.count <= 32_000 else { throw ChatError.tooLong }
-
-            self.mentions = mentions.isEmpty ? nil : mentions
-            self.text = text
-            self.replyTo = replyTo
-            utcOffsetMinutes = TimeZone.current.secondsFromGMT() / 60
-            timeZone = TimeZone.current.identifier
-            guard try JSONEncoder().encode(self).count <= 65_536 else { throw ChatError.tooLong }
-            attachments = files.isEmpty ? nil : files
-        }
-    }
-
     func attachment(entry: String, index: Int, info: AttachmentInfo) async throws -> MessageAttachment {
         guard info.supported, (0..<AttachmentInfo.maxCount).contains(index),
               !entry.isEmpty, entry != ".", entry != ".." else { throw AttachmentError.unsupported }
@@ -700,27 +578,6 @@ struct ChatAPI: Sendable, Identifiable {
         if [404, 502].contains((response as? HTTPURLResponse)?.statusCode) { return nil }
         try Self.check(response, expected: 200)
         return try? await AttachmentProcessor.shared.icon(data)
-    }
-
-    func send(_ input: MessageInput, key: UUID, installation: String?) async throws {
-        var request = Self.request(connection, id: id, action: "messages")
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue(key.uuidString, forHTTPHeaderField: "Idempotency-Key")
-        request.setValue(installation, forHTTPHeaderField: "X-Homeward-Installation")
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.withoutEscapingSlashes, .sortedKeys]
-        request.httpBody = try encoder.encode(input)
-
-        let (data, response) = try await Self.session.data(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode
-        if input.mentions != nil, status != 202,
-           let failure = try? JSONDecoder().decode([String: String].self, from: data),
-           let code = failure["error"], ["agent_renamed", "invalid_mentions", "not_found"].contains(code) {
-            throw ChatError.mentionUnavailable
-        }
-        if status == 409 { throw ChatError.modelUnavailable }
-        try Self.check(response, expected: 202)
     }
 
     func snapshot() async throws -> Snapshot {

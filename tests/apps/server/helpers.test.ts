@@ -9,6 +9,7 @@ import {
   type Conversations,
   openConversations,
 } from "../../../apps/server/src/conversations/index.ts";
+import { openLocalModels } from "../../../apps/server/src/local-models/index.ts";
 import { openProviders } from "../../../apps/server/src/providers/index.ts";
 import { secretStore } from "../../../apps/server/src/secrets/index.ts";
 import { mockOllama } from "./fixtures/ollama.ts";
@@ -30,9 +31,10 @@ const children: typeof calls = [];
 let chats: Conversations;
 let directory: string;
 
-function open(modelId = "ollama/default") {
+async function open(modelId = "ollama/default") {
   return openConversations({
     providers: openProviders(directory),
+    localModels: await openLocalModels(directory),
     secrets: secretStore(directory),
     dataDirectory: directory,
     modelId,

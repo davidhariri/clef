@@ -1,12 +1,5 @@
 import SwiftUI
 
-struct AgentReference: Decodable, Equatable, Sendable {
-    let id: String
-    let name: String
-
-    var mention: String { "@\(name)\u{A0}#\(id)" }
-}
-
 struct AgentExchangeBubble: ViewModifier {
     func body(content: Content) -> some View {
         content

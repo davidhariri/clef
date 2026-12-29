@@ -20,6 +20,8 @@
 		<string>Homeward App Store Clef</string>
 		<key>app.clef.chat.previews</key>
 		<string>Homeward App Store Previews</string>
+		<key>app.clef.chat.share</key>
+		<string>Homeward App Store Share</string>
 	</dict>
 </dict>
 </plist>

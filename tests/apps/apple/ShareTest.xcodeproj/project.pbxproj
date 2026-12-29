@@ -1,0 +1,80 @@
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 77;
+	objects = {
+		CF0000000000000000000001 = {
+			isa = PBXProject;
+			buildConfigurationList = CF0000000000000000000006;
+			mainGroup = CF0000000000000000000002;
+			preferredProjectObjectVersion = 77;
+			targets = (CF0000000000000000000004);
+		};
+		CF0000000000000000000002 = {
+			isa = PBXGroup;
+			children = (CF0000000000000000000003, CF0000000000000000000005);
+			sourceTree = "<group>";
+		};
+		CF0000000000000000000003 = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = ShareTest;
+			sourceTree = "<group>";
+		};
+		CF0000000000000000000004 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CF0000000000000000000007;
+			buildPhases = (CF0000000000000000000010);
+			fileSystemSynchronizedGroups = (CF0000000000000000000003);
+			name = ShareTest;
+			productName = ShareTest;
+			productReference = CF0000000000000000000005;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		CF0000000000000000000005 = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.cfbundle;
+			path = ShareTest.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		CF0000000000000000000006 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (CF0000000000000000000008);
+			defaultConfigurationName = Debug;
+		};
+		CF0000000000000000000007 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (CF0000000000000000000009);
+			defaultConfigurationName = Debug;
+		};
+		CF0000000000000000000008 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		CF0000000000000000000009 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = app.homeward.ShareTest;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = iphonesimulator;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		CF0000000000000000000010 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+	};
+	rootObject = CF0000000000000000000001;
+}

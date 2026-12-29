@@ -13,23 +13,23 @@
 			preferredProjectObjectVersion = 77;
 			projectDirPath = "";
 			projectRoot = "";
-			packageReferences = (CF0000000000000000000040, CF0000000000000000000050, CF0000000000000000000051, CF0000000000000000000052);
-			targets = (CF0000000000000000000006, CF0000000000000000000020, CF0000000000000000000053);
+			packageReferences = (CF0000000000000000000040, CF0000000000000000000150, CF0000000000000000000151, CF0000000000000000000152);
+			targets = (CF0000000000000000000006, CF0000000000000000000020, CF0000000000000000000050, CF0000000000000000000153);
 		};
 		CF0000000000000000000002 = {
 			isa = PBXGroup;
-			children = (CF0000000000000000000004, CF0000000000000000000021, CF0000000000000000000054, CF0000000000000000000003);
+			children = (CF0000000000000000000004, CF0000000000000000000021, CF0000000000000000000051, CF0000000000000000000154, CF0000000000000000000003);
 			sourceTree = "<group>";
 		};
 		CF0000000000000000000003 = {
 			isa = PBXGroup;
-			children = (CF0000000000000000000005, CF0000000000000000000022, CF0000000000000000000055);
+			children = (CF0000000000000000000005, CF0000000000000000000022, CF0000000000000000000052, CF0000000000000000000155);
 			name = Products;
 			sourceTree = "<group>";
 		};
 		CF0000000000000000000004 = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (CF0000000000000000000031);
+			exceptions = (CF0000000000000000000031, CF0000000000000000000061);
 			path = Homeward;
 			sourceTree = "<group>";
 		};
@@ -42,9 +42,9 @@
 		CF0000000000000000000006 = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = CF0000000000000000000010;
-			buildPhases = (CF0000000000000000000007, CF0000000000000000000043, CF0000000000000000000008, CF0000000000000000000030, CF0000000000000000000023, CF0000000000000000000056);
+			buildPhases = (CF0000000000000000000007, CF0000000000000000000043, CF0000000000000000000008, CF0000000000000000000030, CF0000000000000000000023, CF0000000000000000000156);
 			buildRules = ();
-			dependencies = (CF0000000000000000000024, CF0000000000000000000057);
+			dependencies = (CF0000000000000000000024, CF0000000000000000000054, CF0000000000000000000157);
 			fileSystemSynchronizedGroups = (CF0000000000000000000004);
 			name = Homeward;
 			packageProductDependencies = (CF0000000000000000000041);
@@ -80,9 +80,9 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
-				CURRENT_PROJECT_VERSION = 68;
+				CURRENT_PROJECT_VERSION = 69;
 				MARKETING_VERSION = 0.1.0;
-				"MARKETING_VERSION[sdk=macosx*]" = 0.1.84;
+				"MARKETING_VERSION[sdk=macosx*]" = 0.1.85;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
 				SDKROOT = auto;
@@ -99,9 +99,9 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
-				CURRENT_PROJECT_VERSION = 68;
+				CURRENT_PROJECT_VERSION = 69;
 				MARKETING_VERSION = 0.1.0;
-				"MARKETING_VERSION[sdk=macosx*]" = 0.1.84;
+				"MARKETING_VERSION[sdk=macosx*]" = 0.1.85;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
 				SDKROOT = auto;
@@ -189,7 +189,7 @@
 		};
 		CF0000000000000000000031 = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (AdaptiveColor.swift, AgentColor.swift, AgentShape.swift);
+			membershipExceptions = (AdaptiveColor.swift, AgentColor.swift, AgentShape.swift, Mobile/AgentPicture.swift);
 			target = CF0000000000000000000020;
 		};
 		CF0000000000000000000022 = {
@@ -203,7 +203,7 @@
 			buildActionMask = 2147483647;
 			dstPath = "";
 			dstSubfolderSpec = 13;
-			files = (CF0000000000000000000025);
+			files = (CF0000000000000000000025, CF0000000000000000000055);
 			name = "Embed App Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -299,6 +299,95 @@
 			name = Release;
 		};
 		CF0000000000000000000050 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CF0000000000000000000057;
+			buildPhases = (CF0000000000000000000056, CF0000000000000000000060);
+			fileSystemSynchronizedGroups = (CF0000000000000000000051);
+			name = Share;
+			productName = Share;
+			productReference = CF0000000000000000000052;
+			productType = "com.apple.product-type.app-extension";
+		};
+		CF0000000000000000000051 = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Share;
+			sourceTree = "<group>";
+		};
+		CF0000000000000000000052 = {
+			isa = PBXFileReference;
+			explicitFileType = "wrapper.app-extension";
+			path = Share.appex;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		CF0000000000000000000054 = {
+			isa = PBXTargetDependency;
+			platformFilter = ios;
+			target = CF0000000000000000000050;
+		};
+		CF0000000000000000000055 = {
+			isa = PBXBuildFile;
+			fileRef = CF0000000000000000000052;
+			platformFilter = ios;
+			settings = { ATTRIBUTES = (RemoveHeadersOnCopy); };
+		};
+		CF0000000000000000000056 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CF0000000000000000000057 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (CF0000000000000000000058, CF0000000000000000000059);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		CF0000000000000000000058 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = ShareInfo.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = app.clef.chat.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SKIP_INSTALL = YES;
+				STORE_PROFILE = "Homeward App Store Share";
+			};
+			name = Debug;
+		};
+		CF0000000000000000000059 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = ShareInfo.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = app.clef.chat.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SKIP_INSTALL = YES;
+				STORE_PROFILE = "Homeward App Store Share";
+			};
+			name = Release;
+		};
+		CF0000000000000000000061 = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (AdaptiveColor.swift, AgentAvatar.swift, AgentColor.swift, AgentMention.swift, AgentShape.swift, Assets.xcassets, ChatRequests.swift, Connection.swift, Conversation.swift, KeychainItem.swift, MessageAttachment.swift, Mobile/AgentPicture.swift, Mobile/AgentSuggestion.swift, Mobile/ShareAccess.swift, PlatformStyle.swift, PrivacyInfo.xcprivacy, WebPicture.swift);
+			target = CF0000000000000000000050;
+		};
+		CF0000000000000000000060 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CF0000000000000000000150 = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/ml-explore/mlx-swift";
 			requirement = {
@@ -306,7 +395,7 @@
 				version = 0.33.1;
 			};
 		};
-		CF0000000000000000000051 = {
+		CF0000000000000000000151 = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/ml-explore/mlx-swift-lm";
 			requirement = {
@@ -314,7 +403,7 @@
 				revision = e1862000dc1abe22317b907bf56ca84e1d23ee01;
 			};
 		};
-		CF0000000000000000000052 = {
+		CF0000000000000000000152 = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/huggingface/swift-transformers";
 			requirement = {
@@ -322,120 +411,120 @@
 				version = 1.3.5;
 			};
 		};
-		CF0000000000000000000060 = {
+		CF0000000000000000000160 = {
 			isa = XCSwiftPackageProductDependency;
-			package = CF0000000000000000000050;
+			package = CF0000000000000000000150;
 			productName = MLX;
 		};
-		CF0000000000000000000070 = {
+		CF0000000000000000000170 = {
 			isa = PBXBuildFile;
-			productRef = CF0000000000000000000060;
+			productRef = CF0000000000000000000160;
 		};
-		CF0000000000000000000061 = {
+		CF0000000000000000000161 = {
 			isa = XCSwiftPackageProductDependency;
-			package = CF0000000000000000000051;
+			package = CF0000000000000000000151;
 			productName = MLXLMCommon;
 		};
-		CF0000000000000000000071 = {
+		CF0000000000000000000171 = {
 			isa = PBXBuildFile;
-			productRef = CF0000000000000000000061;
+			productRef = CF0000000000000000000161;
 		};
-		CF0000000000000000000062 = {
+		CF0000000000000000000162 = {
 			isa = XCSwiftPackageProductDependency;
-			package = CF0000000000000000000051;
+			package = CF0000000000000000000151;
 			productName = MLXLLM;
 		};
-		CF0000000000000000000072 = {
+		CF0000000000000000000172 = {
 			isa = PBXBuildFile;
-			productRef = CF0000000000000000000062;
+			productRef = CF0000000000000000000162;
 		};
-		CF0000000000000000000063 = {
+		CF0000000000000000000163 = {
 			isa = XCSwiftPackageProductDependency;
-			package = CF0000000000000000000051;
+			package = CF0000000000000000000151;
 			productName = MLXVLM;
 		};
-		CF0000000000000000000073 = {
+		CF0000000000000000000173 = {
 			isa = PBXBuildFile;
-			productRef = CF0000000000000000000063;
+			productRef = CF0000000000000000000163;
 		};
-		CF0000000000000000000064 = {
+		CF0000000000000000000164 = {
 			isa = XCSwiftPackageProductDependency;
-			package = CF0000000000000000000052;
+			package = CF0000000000000000000152;
 			productName = Tokenizers;
 		};
-		CF0000000000000000000074 = {
+		CF0000000000000000000174 = {
 			isa = PBXBuildFile;
-			productRef = CF0000000000000000000064;
+			productRef = CF0000000000000000000164;
 		};
-		CF0000000000000000000053 = {
+		CF0000000000000000000153 = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = CF0000000000000000000080;
-			buildPhases = (CF0000000000000000000058, CF0000000000000000000059, CF0000000000000000000083);
+			buildConfigurationList = CF0000000000000000000180;
+			buildPhases = (CF0000000000000000000158, CF0000000000000000000159, CF0000000000000000000183);
 			buildRules = ();
 			dependencies = ();
-			fileSystemSynchronizedGroups = (CF0000000000000000000054);
+			fileSystemSynchronizedGroups = (CF0000000000000000000154);
 			name = Engine;
-			packageProductDependencies = (CF0000000000000000000060, CF0000000000000000000061, CF0000000000000000000062, CF0000000000000000000063, CF0000000000000000000064);
+			packageProductDependencies = (CF0000000000000000000160, CF0000000000000000000161, CF0000000000000000000162, CF0000000000000000000163, CF0000000000000000000164);
 			productName = Engine;
-			productReference = CF0000000000000000000055;
+			productReference = CF0000000000000000000155;
 			productType = "com.apple.product-type.application";
 		};
-		CF0000000000000000000054 = {
+		CF0000000000000000000154 = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = Engine;
 			sourceTree = "<group>";
 		};
-		CF0000000000000000000055 = {
+		CF0000000000000000000155 = {
 			isa = PBXFileReference;
 			explicitFileType = wrapper.application;
 			path = "Homeward Engine.app";
 			sourceTree = BUILT_PRODUCTS_DIR;
 		};
-		CF0000000000000000000056 = {
+		CF0000000000000000000156 = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
 			dstPath = Contents/Helpers;
 			dstSubfolderSpec = 1;
-			files = (CF0000000000000000000084);
+			files = (CF0000000000000000000184);
 			name = "Embed Engine";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		CF0000000000000000000057 = {
+		CF0000000000000000000157 = {
 			isa = PBXTargetDependency;
 			platformFilters = (macos);
-			target = CF0000000000000000000053;
+			target = CF0000000000000000000153;
 		};
-		CF0000000000000000000084 = {
+		CF0000000000000000000184 = {
 			isa = PBXBuildFile;
-			fileRef = CF0000000000000000000055;
+			fileRef = CF0000000000000000000155;
 			platformFilters = (macos);
 			settings = { ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy); };
 		};
-		CF0000000000000000000058 = {
+		CF0000000000000000000158 = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = ();
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		CF0000000000000000000059 = {
+		CF0000000000000000000159 = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
-			files = (CF0000000000000000000070, CF0000000000000000000071, CF0000000000000000000072, CF0000000000000000000073, CF0000000000000000000074);
+			files = (CF0000000000000000000170, CF0000000000000000000171, CF0000000000000000000172, CF0000000000000000000173, CF0000000000000000000174);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		CF0000000000000000000083 = {
+		CF0000000000000000000183 = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = ();
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		CF0000000000000000000080 = {
+		CF0000000000000000000180 = {
 			isa = XCConfigurationList;
-			buildConfigurations = (CF0000000000000000000081, CF0000000000000000000082);
+			buildConfigurations = (CF0000000000000000000181, CF0000000000000000000182);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		CF0000000000000000000081 = {
+		CF0000000000000000000181 = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ARCHS = arm64;
@@ -452,7 +541,7 @@
 			};
 			name = Debug;
 		};
-		CF0000000000000000000082 = {
+		CF0000000000000000000182 = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ARCHS = arm64;

@@ -104,6 +104,8 @@ One SwiftUI app target supports iPhone, iPhone Duo, iPad, and Mac. The Mac app i
 
 A separate notification service extension decrypts reply previews and draws the picture of the agent. The system places the message field and the conversation on separate sides of an active fold. The app accepts a server address and a client token. The user can enter the values or scan a QR code. The app saves both values in a Keychain item that stays on the device.
 
+A share extension sends links, text, photos and files from other apps to an agent. It gets the agent list from the server and sends the message through the same API as the app. While the app is connected, it keeps a copy of the server login and the installation ID in a device-only Keychain group for this extension. The app deletes the copy when the user disconnects or changes the server. The app and the extension tell iOS the name, picture, and conversation ID of an agent when a message is sent or arrives in the open chat. They do not include the text. iOS uses this data on the device to suggest agents in the share sheet.
+
 Apple does not supply App Attest on a Mac. Thus, the Mac app does not register for push notifications. While it is open, it checks the agent list and shows a local alert for a new reply. It shows no alerts after the user quits the app.
 
 After a successful connection to a remote server, the app saves a separate copy in iCloud Keychain if available. A new installation can copy this connection to its own Keychain item. A change to the shared copy does not change an existing installation.
@@ -418,7 +420,7 @@ sequenceDiagram
 
 1. The app gets a device token from APNs. It sends the token directly to the relay. The app uses Apple App Attest to sign a short-lived challenge and the token. The relay checks the proof.
 2. The relay encrypts the token and an expiry time with its own handle key. It returns this **push handle** to the app. The handle lasts 30 days. The app reuses it until the last day or until the device token changes.
-3. The app creates a random 256-bit **preview key**. This key stays in a device-only Keychain group that the app shares with the extension. It does not sync through iCloud. The extension cannot read the server login. The app replaces the key when the installation, server address, or access token changes.
+3. The app creates a random 256-bit **preview key**. This key stays in a device-only Keychain group that the app shares with the extension. It does not sync through iCloud. The notification extension cannot read the server login. The app replaces the key when the installation, server address, or access token changes.
 4. The app sends the installation ID, handle, and preview key to its server in one authenticated `PUT /v1/notifications` request over HTTPS. The server saves them in `notifications.sqlite`. It does not receive the APNs token or App Attest proof.
 
 On launch, a connected app with permission registers with its server again. This adds previews to existing subscriptions without a new permission request. When the user disconnects or the app detects that notifications are off, it sends `handle: null` to remove this subscription. Other installations keep their subscriptions.

@@ -83,7 +83,11 @@ private struct MainView: View {
         .onChange(of: reading, initial: true) { chat.reading = reading }
         .onChange(of: nerdMode) { if !nerdMode { chat.hideDiagnostics() } }
         .task(id: server.reachable) {
-            if server.reachable { await connection.remember() }
+            guard server.reachable else { return }
+            #if os(iOS)
+            try? ShareAccess(connection: connection, installation: notifications.installation).save()
+            #endif
+            await connection.remember()
         }
         .task(id: active) {
             if active { await notifications.connect(connection) }
