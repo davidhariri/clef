@@ -188,6 +188,9 @@ final class Server {
     func delete(_ id: String) async throws {
         try await save { connection in
             receive(try await ChatAPI(connection: connection, id: id).delete())
+            #if os(iOS)
+            AgentSuggestion.remove(id)
+            #endif
         }
     }
 
@@ -203,5 +206,8 @@ final class Server {
 
     private func stopDeliveries() {
         for chat in chats.allObjects { chat.disconnect() }
+        #if os(iOS)
+        ShareAccess.remove()
+        #endif
     }
 }

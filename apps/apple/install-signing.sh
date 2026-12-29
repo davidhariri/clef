@@ -19,6 +19,9 @@ security list-keychains -d user -s "$keychain" login.keychain-db
 
 mkdir -p "$profiles"
 printf %s "$PROFILE" | base64 --decode > "$profiles/app.$PROFILE_EXTENSION"
-if [ -n "${EXTENSION_PROFILE:-}" ]; then
-  printf %s "$EXTENSION_PROFILE" | base64 --decode > "$profiles/extension.$PROFILE_EXTENSION"
+if [ -n "${PREVIEWS_PROFILE:-}" ]; then
+  printf %s "$PREVIEWS_PROFILE" | base64 --decode > "$profiles/previews.$PROFILE_EXTENSION"
+fi
+if [ -n "${SHARE_PROFILE:-}" ]; then
+  printf %s "$SHARE_PROFILE" | base64 --decode > "$profiles/share.$PROFILE_EXTENSION"
 fi

@@ -43,6 +43,7 @@ final class NotificationService: UNNotificationServiceExtension {
         )
         let interaction = INInteraction(intent: intent, response: nil)
         interaction.direction = .incoming
+        interaction.groupIdentifier = id
         interaction.donate(completion: nil)
         return try content.updating(from: intent)
     }

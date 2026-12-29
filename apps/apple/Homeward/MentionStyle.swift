@@ -1,11 +1,5 @@
 import SwiftUI
 
-#if os(macOS)
-typealias PlatformFont = NSFont
-#else
-typealias PlatformFont = UIFont
-#endif
-
 extension NSTextStorage {
     func style(_ mention: AgentMention, size: CGFloat, color: PlatformColor) {
         let hidden: [NSAttributedString.Key: Any] = [
