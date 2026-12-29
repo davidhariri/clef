@@ -93,7 +93,7 @@ Homeward saves the server address and token in Keychain. With iCloud Keychain on
 
 A new server starts with **Chief**. Each agent has one ongoing conversation and its own instructions. Choose an agent in the sidebar. On a narrow screen, tap Back to see the list. Tap **New Agent** and enter a name. Messages never change the name.
 
-To keep an agent at the top of the sidebar, right-click it and choose **Pin**. On iPhone and iPad, swipe right or touch and hold. Pinned agents stay in place while the others move with new messages. Drag them to change their order. The server saves the pins, so they are the same on all your devices.
+To keep an agent at the top of the sidebar, right-click it and choose **Pin**. On iPhone and iPad, swipe right or touch and hold. Pinned agents stay in place while the others move with new messages. On a Mac, drag them to change their order. The server saves the pins, so they are the same on all your devices.
 
 When you first open an empty conversation, Homeward asks the model for a short greeting. This counts as a model call. You can send a message without waiting.
 
