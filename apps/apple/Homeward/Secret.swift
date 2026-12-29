@@ -12,7 +12,7 @@ struct SecretMetadata: Decodable, Identifiable, Sendable {
 }
 
 enum SecretChange: Sendable {
-    case add(collection: String, name: String, value: String, requestedBy: String? = nil)
+    case add(collection: String, name: String, value: String)
     case replace(UUID, value: String)
     case delete(UUID)
 
@@ -23,13 +23,13 @@ enum SecretChange: Sendable {
         }
     }
 
-    func apply(to request: inout URLRequest) throws {
+    func apply(to request: inout URLRequest, agent: String) throws {
         switch self {
-        case .add(let collection, let name, let value, let requestedBy):
+        case .add(let collection, let name, let value):
             request.httpMethod = "POST"
-            var body = ["collection": collection, "name": name, "value": value]
-            body["requestedBy"] = requestedBy
-            request.httpBody = try JSONEncoder().encode(body)
+            request.httpBody = try JSONEncoder().encode([
+                "agent": agent, "collection": collection, "name": name, "value": value
+            ])
         case .replace(_, let value):
             request.httpMethod = "PUT"
             request.httpBody = try JSONEncoder().encode(["value": value])
@@ -57,7 +57,7 @@ enum SecretError: String, Decodable, LocalizedError {
         case .locked: "Homeward can’t open your secrets. Check the saved data and the original HOMEWARD_PROVIDER_KEY on the server."
         case .changed: "This secret changed on another device. Close the editor and refresh the list."
         case .duplicate: "That name is already in this collection. Choose a different name or replace the existing value."
-        case .full: "This server already has 100 secrets. Delete one before adding another."
+        case .full: "This agent already has 100 secrets. Delete one before adding another."
         case .tooLarge: "Use a value of at most 4,096 UTF-8 bytes."
         case .invalid: "Use single-line names of up to 64 characters and enter a value."
         case .unsupported: "Update your Homeward server to manage secrets."

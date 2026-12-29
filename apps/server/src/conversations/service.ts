@@ -9,7 +9,7 @@ import {
   type LiveState,
   type Storage,
 } from "@earendil-works/pi-durable";
-import { codingEnvironment } from "../coding/index.ts";
+import { codingEnvironment, divideSharedFolders } from "../coding/index.ts";
 import {
   type ConnectionRequests,
   connectionSite,
@@ -34,7 +34,7 @@ import { fileBytes, type fileContent } from "./attachments.ts";
 import { type Catalog, type ConversationSummary, openCatalog } from "./catalog.ts";
 import { resumeConnected } from "./connected.ts";
 import { openStorage } from "./erasure.ts";
-import { helperOwner } from "./helper-state.ts";
+import { agentOf } from "./helper-state.ts";
 import { installHelpers } from "./helpers.ts";
 import { installImageGeneration } from "./image-generation.ts";
 import { type Selection, selectedAgents } from "./mentions.ts";
@@ -84,7 +84,6 @@ type StoredFile = {
 export type Conversations = {
   routines: ReturnType<typeof routines>;
   customInstructions: CustomInstructions;
-  web: WebAccess;
   connections: ConnectionRequests;
   push: Notifications;
   close(): Promise<void>;
@@ -114,7 +113,7 @@ export type Conversations = {
 };
 
 export type ConversationOptions = {
-  secrets: Pick<SecretStore, "available" | "forCommand" | "savedFor" | "vault">;
+  secrets: Pick<SecretStore, "available" | "divide" | "forCommand" | "savedFor" | "vault">;
   providers: Providers;
   dataDirectory: string;
   modelId: string;
@@ -139,7 +138,7 @@ export async function openConversations(options: ConversationOptions): Promise<C
   const { storage, erase, finishErasing } = await openStorage(options.dataDirectory);
   const erased = await finishErasing();
   const registry = createRegistry();
-  const coding = await codingEnvironment(options.dataDirectory, options.secrets.forCommand);
+  const coding = codingEnvironment(options.dataDirectory, options.secrets.forCommand, agentOf);
   registry.install(coding.extension);
   const harness: Harness = await Harness.open(
     storage,
@@ -149,13 +148,8 @@ export async function openConversations(options: ConversationOptions): Promise<C
       env: async (target, context) => {
         const agent = await target.read.snapshot(AgentDoc, target.conversationId, context);
         await prepare(agent?.model, context.abortSignal);
-        const helper = await target.read.snapshot(helperOwner, target.conversationId, context);
-        const conversationId = helper?.agent ?? target.conversationId;
-        return catalog.has(String(conversationId))
-          ? coding.environment({
-              conversationId,
-            })
-          : undefined;
+        const owner = await agentOf(target.read, target.conversationId, context);
+        return catalog.has(owner) ? coding.environment(owner) : undefined;
       },
       settings: {
         steeringMode: "all",
@@ -177,24 +171,32 @@ export async function openConversations(options: ConversationOptions): Promise<C
     },
   );
   if (erased.length) await catalog.forgetErased(erased);
+  const agents = catalog.chats().map(({ id }) => String(id));
+  await divideSharedFolders(options.dataDirectory, agents);
+  divideSecrets(options.secrets, agents);
   const mutate = conversationMutations();
   installCustomInstructions(registry, files, catalog);
   if (options.providers.subscription) {
     registry.install(temporaryChatGPTSessionHeaders((id) => catalog.find(id)?.cacheSessionId));
   }
 
-  const web = await openWeb(harness, registry, () => connections);
+  const web = openWeb(
+    registry,
+    (id) => catalog.find(id)?.internet === true,
+    agentOf,
+    () => connections,
+  );
+  catalog.state.subscribe(web.stopDenied);
   registry.install(receiptExtension(harness, storage));
   const connections = openConnections({
     directory: options.dataDirectory,
+    agents,
     secrets: options.secrets,
     internet: web.permission,
   });
-  const connectionUse = useConnections(connections);
+  const connectionUse = useConnections(connections, agentOf);
   registry.install(connectionUse);
-  registry.install(
-    manageConnections(connections, ({ conversationId }) => catalog.has(String(conversationId))),
-  );
+  registry.install(manageConnections(connections, agentOf));
 
   for (const chat of catalog.chats()) {
     const conversation = await catalog.get(String(chat.id));
@@ -274,8 +276,17 @@ export async function openConversations(options: ConversationOptions): Promise<C
     pictures,
     reactionNotes(harness, catalog, push),
     mutate,
+    options.secrets,
     (id) => erase(harness, id),
   );
+}
+
+function divideSecrets(secrets: ConversationOptions["secrets"], agents: string[]) {
+  try {
+    secrets.divide(agents);
+  } catch (error) {
+    logWarning("Could not give agents their own secrets", error);
+  }
 }
 
 async function abortBackground(harness: Harness, id: ConversationId) {
@@ -325,6 +336,7 @@ function createConversations(
   pictures: Pictures,
   notes: ReactionNotes,
   mutate: Mutate,
+  secrets: ConversationOptions["secrets"],
   erase: (id: number) => Promise<void>,
 ): Conversations {
   let closed = false;
@@ -449,7 +461,6 @@ function createConversations(
         return mutate(id, () => files.set(agentId(id), text));
       },
     },
-    web,
     connections,
     push,
     generateImage,
@@ -476,6 +487,11 @@ function createConversations(
         const result = await catalog.remove(id);
         if (result === "removed") {
           pictures.remove(id);
+          connections.forget(id);
+          divideSecrets(
+            secrets,
+            catalog.chats().map((chat) => String(chat.id)),
+          );
           void erase(Number(id)).catch((error: unknown) => {
             if (!closed) logWarning("Could not erase a deleted agent yet", error);
           });
@@ -544,7 +560,7 @@ function createConversations(
       const offered = sent?.connection && connectionSite(sent.connection.url) === host;
       if (!catalog.has(id) || !(offered || (text && linksTo(text, host)))) return;
 
-      const bytes = await web.icon(host);
+      const bytes = await web.icon(host, id);
       return {
         bytes,
         type: bytes[0] === 0 ? "image/x-icon" : "image/png",

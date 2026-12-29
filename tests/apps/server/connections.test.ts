@@ -65,9 +65,10 @@ beforeEach(async () => {
     if (!next) throw new Error("Unexpected model request");
     return next;
   }, http);
-  await call("/v1/permissions", "PATCH", {
+  await call("/v1/conversations/1/settings", "PATCH", {
     internet: true,
   });
+  requests.length = 0;
 });
 
 afterEach(async () => {
@@ -94,12 +95,12 @@ function call(path: string, method = "GET", body?: unknown) {
   });
 }
 
-async function connections() {
-  return (await (await call("/v1/connections")).json()).connections;
+async function connections(agent = 1) {
+  return (await (await call(`/v1/connections?agent=${agent}`)).json()).connections;
 }
 
 async function connect(url: string, others: object = {}) {
-  return call("/v1/connections", "POST", {
+  return call("/v1/connections?agent=1", "POST", {
     name: "Tasks",
     url,
     ...others,
@@ -191,7 +192,7 @@ function prompt(request = requests.at(-1)) {
     .join("\n");
 }
 
-test("an agent connects a service when asked, uses it at once and shares it with the others", async () => {
+test("an agent connects a service when asked, uses it at once and keeps it to itself", async () => {
   const tasks = service();
   const result = await ask(
     "Connect my tasks and tell me what is late",
@@ -286,10 +287,6 @@ test("an agent connects a service when asked, uses it at once and shares it with
       canSignIn: false,
       signedIn: false,
       usesKey: false,
-      addedBy: {
-        id: "1",
-        name: expect.any(String),
-      },
     },
   ]);
 
@@ -303,7 +300,8 @@ test("an agent connects a service when asked, uses it at once and shares it with
     text: "Can you see my tasks?",
   });
   await settled(other.id);
-  expect(prompt()).toContain("Connected now: [");
+  expect(prompt()).not.toContain("Connected now: [");
+  expect(await connections(other.id)).toEqual([]);
 });
 
 test("connecting changes no tool and only adds to the end of the guidance", async () => {
@@ -674,7 +672,7 @@ test("an Exa account explains a limit, spent credits and a lost sign-in", async 
   }
 
   await call(exa.signIn, "DELETE");
-  expect(await connections()).toMatchObject([
+  expect((await (await call("/v1/connections")).json()).connections).toMatchObject([
     {
       name: "Exa",
       signedIn: false,
@@ -881,6 +879,7 @@ test("a registered app signs in with its ID and a saved secret", async () => {
     device: true,
   });
   await call("/v1/secrets", "POST", {
+    agent: "1",
     collection: "Tasks",
     name: "Secret",
     value: "quiet",
@@ -995,6 +994,7 @@ test("a service with a key uses a saved secret by name and never shows its value
   });
   expect((await connect(tasks.url)).status).toBe(502);
   await call("/v1/secrets", "POST", {
+    agent: "1",
     collection: "Tasks",
     name: "Key",
     value,
@@ -1031,7 +1031,7 @@ test("a service with a key uses a saved secret by name and never shows its value
 test("connections follow the Internet access setting", async () => {
   const tasks = service();
   await connect(tasks.url);
-  await call("/v1/permissions", "PATCH", {
+  await call("/v1/conversations/1/settings", "PATCH", {
     internet: false,
   });
   await ask(

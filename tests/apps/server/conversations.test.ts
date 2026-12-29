@@ -1226,6 +1226,7 @@ test("settings require authentication and reject unknown fields, malformed color
     ],
     tint: null,
     shape: "home",
+    internet: false,
   });
 
   for (const change of [
@@ -1320,6 +1321,17 @@ test("settings require authentication and reject unknown fields, malformed color
     ].map((shape) => ({
       shape,
     })),
+    ...[
+      1,
+      null,
+      "true",
+    ].map((internet) => ({
+      internet,
+    })),
+    {
+      internet: true,
+      constructor: 1,
+    },
   ]) {
     const response = await request(route, "PATCH", change);
     expect(response.status).toBe(400);
@@ -1363,6 +1375,7 @@ test("tint changes reach other regular and Nerd Mode clients without exposing th
       thinkingLevel: "off",
       tint,
       shape: "home",
+      internet: false,
       models: [
         local,
         secondLocal,
@@ -1465,6 +1478,7 @@ test("agent model, tint and shape survive restarts, concurrent edits, creation r
     thinkingLevel: "off",
     tint: 123,
     shape: "mug",
+    internet: false,
     models: [
       local,
       secondLocal,
@@ -1475,6 +1489,7 @@ test("agent model, tint and shape survive restarts, concurrent edits, creation r
     thinkingLevel: "off",
     tint: null,
     shape: "home",
+    internet: false,
     models: [
       local,
       secondLocal,
@@ -1871,6 +1886,7 @@ test("only the selected approved provider gets the next request and only OpenAI 
       thinkingLevel: "off",
       tint: null,
       shape: "home",
+      internet: false,
       models: [
         local,
         cloud,
@@ -1927,6 +1943,7 @@ test("a removed local model blocks new work until an explicit selection, never f
       thinkingLevel: "off",
       tint: 10,
       shape: "home",
+      internet: false,
       models: [
         cloud,
         local,

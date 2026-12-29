@@ -51,7 +51,7 @@ struct SearchAccountSection: View {
     }
 
     private var account: AgentConnection? {
-        server.connections?.first { $0.url == offer.url }
+        server.connection(at: offer.url, for: nil)
     }
 
     private func perform(_ action: Action) async {
@@ -61,7 +61,7 @@ struct SearchAccountSection: View {
         do {
             switch action {
             case .signIn:
-                try await ConnectionSignIn(server: server, connection: connection, browser: browser).connect(offer)
+                try await ConnectionSignIn(server: server, connection: connection, browser: browser, agent: nil).connect(offer)
             case .disconnect:
                 if let account { try await ChatAPI.changeConnection(connection, .remove(account.id)) }
             }
@@ -70,6 +70,6 @@ struct SearchAccountSection: View {
         } catch {
             if !Task.isCancelled { message = ConnectionError.message(for: error) }
         }
-        await server.refreshConnections()
+        await server.refreshConnections(of: nil)
     }
 }

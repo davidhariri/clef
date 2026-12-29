@@ -19,7 +19,7 @@ struct AddRequestedSecret: View {
         .disabled(api == nil)
         .privacySensitive()
         .sheet(item: $presenting) { api in
-            SecretEditor(connection: api.connection, secret: nil, collections: [], requested: (api.id, request)) { _ in
+            SecretEditor(api: api, secret: nil, collections: [], requested: request) { _ in
                 saved = true
             }
         }
@@ -30,10 +30,10 @@ struct SecretEditor: View {
     private enum Field { case collection, name, value }
     private enum Action { case save, delete }
 
-    let connection: Connection
+    let api: ChatAPI
     let secret: SecretMetadata?
     let collections: [String]
-    var requested: (agent: String, labels: SecretRequest)? = nil
+    var requested: SecretRequest? = nil
     let updated: ([SecretMetadata]) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -50,8 +50,8 @@ struct SecretEditor: View {
             SettingsForm {
                 if secret != nil || requested != nil {
                     Section {
-                        LabeledContent("Collection", value: secret?.collection ?? requested?.labels.collection ?? "")
-                        LabeledContent("Name", value: secret?.name ?? requested?.labels.name ?? "")
+                        LabeledContent("Collection", value: secret?.collection ?? requested?.collection ?? "")
+                        LabeledContent("Name", value: secret?.name ?? requested?.name ?? "")
                     }
                     .privacySensitive()
                 } else {
@@ -68,11 +68,11 @@ struct SecretEditor: View {
                         .onSubmit { focus = nil }
                 } footer: {
                     if requested != nil {
-                        Text("Homeward encrypts the value on your server. Your agents can use it in their commands and scripts. Homeward hides it in the output. Connected devices can see both names.")
+                        Text("Homeward encrypts the value on your server. This agent can use it in its commands and scripts. Homeward hides it in the output. Connected devices can see both names.")
                     } else {
                         Text(secret == nil
-                             ? "Homeward encrypts the value on your server. Your agents can use it in their commands and scripts. You can replace it, but you can’t view it after saving."
-                             : "Saving replaces the value for everyone on this server. You can’t undo this.")
+                             ? "Homeward encrypts the value on your server. This agent can use it in its commands and scripts. You can replace it, but you can’t view it after saving."
+                             : "Saving replaces the value for this agent on all your devices. You can’t undo this.")
                     }
                 }
 
@@ -103,7 +103,7 @@ struct SecretEditor: View {
                 Button("Cancel", role: .cancel) {}
                 Button("Delete", role: .destructive) { action = .delete }
             } message: {
-                Text("This removes the secret for everyone on this server. You can’t undo this.")
+                Text("This removes the secret from this agent on all your devices. You can’t undo this.")
             }
             .alert("Couldn’t confirm changes", isPresented: Binding(
                 get: { failure != nil }, set: { if !$0 { failure = nil } }
@@ -163,14 +163,13 @@ struct SecretEditor: View {
         if let secret {
             change = action == .delete ? .delete(secret.id) : .replace(secret.id, value: value)
         } else if let requested {
-            change = .add(collection: requested.labels.collection, name: requested.labels.name,
-                          value: value, requestedBy: requested.agent)
+            change = .add(collection: requested.collection, name: requested.name, value: value)
         } else {
             change = .add(collection: collection, name: name, value: value)
         }
 
         do {
-            let result = try await ChatAPI.secrets(connection, change: change)
+            let result = try await api.secrets(change: change)
             try Task.checkCancellation()
             value = ""
             updated(result)
@@ -178,7 +177,7 @@ struct SecretEditor: View {
         } catch {
             if !Task.isCancelled {
                 if requested != nil, error as? SecretError == .duplicate {
-                    failure = "There’s already a secret with this name. Nothing was replaced. Check Settings → Secrets."
+                    failure = "There’s already a secret with this name. Nothing was replaced. Check Secrets in this agent’s settings."
                 } else {
                     failure = SecretError.message(for: error)
                 }

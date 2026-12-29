@@ -62,12 +62,12 @@ export function openPictures(
 
   const save: FetchPicture = async (agent, source, signal) =>
     store(agent, {
-      ...(await download(source, signal)),
+      ...(await download(agent, source, signal)),
       source,
     });
 
   const saveForLinks: FetchLinkPictures = async (agent, links, signal) =>
-    (await linkPictures(links, signal)).map((picture) => picture && store(agent, picture));
+    (await linkPictures(agent, links, signal)).map((picture) => picture && store(agent, picture));
 
   return {
     save,

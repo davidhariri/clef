@@ -20,6 +20,8 @@ import {
 } from "@earendil-works/pi-durable";
 import type { InstructionFiles } from "../custom-instructions/index.ts";
 import { HttpError } from "../http/index.ts";
+import { allAgentsHadInternet, offerWeb } from "../web/index.ts";
+import { helperState } from "./helper-state.ts";
 import { messageState } from "./message-state.ts";
 import { type ModelChoice, modelRef } from "./model.ts";
 import { imageModel } from "./openai-images.ts";
@@ -54,6 +56,7 @@ export type Chat = {
   cacheSessionId?: string;
   tint?: number | null;
   shape?: AgentShape;
+  internet?: boolean;
   title: string;
 };
 
@@ -140,6 +143,16 @@ async function unreadEntries(conversation: Conversation, readThrough: number) {
   return entries;
 }
 
+async function useInternet(tx: Tx, agent: ConversationId, internet: boolean) {
+  const { helpers } = await tx.doc(helperState, agent);
+  for (const id of [
+    agent,
+    ...helpers.map(({ conversation }) => conversation),
+  ]) {
+    await offerWeb(tx, id, internet);
+  }
+}
+
 async function initializeCatalog(
   harness: Harness,
   agent: () => AgentChange,
@@ -147,6 +160,7 @@ async function initializeCatalog(
 ) {
   const current = await harness.snapshot(catalog, context);
   if (current) {
+    const hadInternet = await allAgentsHadInternet(harness);
     await harness.commit(async (tx) => {
       for (const chat of (await tx.doc(catalog)).chats) {
         chat.cacheSessionId ??= randomUUID();
@@ -154,6 +168,10 @@ async function initializeCatalog(
         const id = chat.id as ConversationId;
         const state = await tx.doc(messageState, id);
         state.readThrough ??= await latestEntry(tx, id);
+        if (chat.internet === undefined) {
+          chat.internet = hadInternet;
+          await useInternet(tx, id, hadInternet);
+        }
       }
     }, context);
     return;
@@ -166,10 +184,12 @@ async function initializeCatalog(
 
   await root.commit(async (tx) => {
     (await tx.doc(messageState, root.id)).readThrough = 0;
+    await useInternet(tx, root.id, false);
     (await tx.doc(catalog)).chats.push({
       id: root.id,
       cacheSessionId: randomUUID(),
       key: "",
+      internet: false,
       title: "Chief",
     });
   }, context);
@@ -178,6 +198,7 @@ async function initializeCatalog(
 export type SettingsChange = {
   tint?: number | null;
   shape?: AgentShape;
+  internet?: boolean;
   selection?: ModelChoice;
   thinkingLevel?: string;
 };
@@ -269,13 +290,21 @@ export async function openCatalog(
     return conversation;
   }
 
+  async function changeChat(tx: Tx, chat: Chat, { tint, shape, internet }: SettingsChange) {
+    if (tint !== undefined) chat.tint = tint;
+    if (shape) chat.shape = shape;
+    if (internet === undefined) return;
+
+    chat.internet = internet;
+    await useInternet(tx, chat.id as ConversationId, internet);
+  }
+
   function changeSettings(id: string, change: SettingsChange, options: ModelChoice[]) {
     return harness.commit(async (tx) => {
       const chat = (await tx.doc(catalog)).chats.find((item) => String(item.id) === id);
       if (!chat) throw new HttpError(404, "not_found", "Conversation was not found");
 
-      if (change.tint !== undefined) chat.tint = change.tint;
-      if (change.shape) chat.shape = change.shape;
+      await changeChat(tx, chat, change);
       if (change.selection || change.thinkingLevel !== undefined) {
         await changeModel(tx, chat.id as ConversationId, change, options.filter(approved));
       }
@@ -293,8 +322,10 @@ export async function openCatalog(
   async function settings(id: string, change?: SettingsChange) {
     if (!has(id)) throw new HttpError(404, "not_found", "Conversation was not found");
 
+    const changesModel = change?.selection || change?.thinkingLevel !== undefined;
+    if (change && !changesModel) await changeSettings(id, change, []);
     const options = await choices();
-    if (change) await changeSettings(id, change, options);
+    if (change && changesModel) await changeSettings(id, change, options);
 
     const chat = find(id);
     if (!chat) throw new HttpError(404, "not_found", "Conversation was not found");
@@ -305,6 +336,7 @@ export async function openCatalog(
       imageModel: imageFor(selection),
       tint: chat.tint ?? null,
       shape: chat.shape ?? defaultShape,
+      internet: chat.internet === true,
       models: options,
     };
   }
@@ -330,13 +362,14 @@ export async function openCatalog(
     }, context);
   }
 
-  async function newChat(tx: Tx, key: string, title: string): Promise<Chat> {
+  async function newChat(tx: Tx, key: string, title: string, internet: boolean): Promise<Chat> {
     const chat = await tx.createConversation({
       ownership: {
         kind: "ownerless",
       },
     });
     await configure(tx, chat.id, agent());
+    await useInternet(tx, chat.id, internet);
     (await tx.doc(messageState, chat.id)).readThrough = 0;
     files.prepare(chat.id, "new");
 
@@ -344,6 +377,7 @@ export async function openCatalog(
       id: chat.id,
       cacheSessionId: randomUUID(),
       key,
+      internet,
       title,
     };
   }
@@ -360,7 +394,12 @@ export async function openCatalog(
         return undefined;
       }
 
-      const chat = await newChat(tx, key, title);
+      const chat = await newChat(
+        tx,
+        key,
+        title,
+        index.chats.some(({ internet }) => internet),
+      );
       index.chats.push(chat);
       return chat.id;
     }, context);
@@ -398,7 +437,7 @@ export async function openCatalog(
       index.chats.splice(position, 1);
       index.pinned = withoutPin(index.pinned, chat.id);
       if (!index.chats.length) {
-        index.chats.push(await newChat(tx, "", "Chief"));
+        index.chats.push(await newChat(tx, "", "Chief", chat.internet === true));
       }
 
       unreadCounts.delete(conversationId);

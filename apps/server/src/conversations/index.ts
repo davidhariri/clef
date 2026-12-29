@@ -1,3 +1,4 @@
+export type { AgentOf } from "./helper-state.ts";
 export { handleConversationRequest } from "./routes.ts";
 export {
   type ConversationOptions,
