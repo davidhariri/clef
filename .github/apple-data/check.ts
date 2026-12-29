@@ -42,6 +42,7 @@ const asking = setInterval(async () => {
 const device = (await $`xcrun simctl create Look com.apple.CoreSimulator.SimDeviceType.iPhone-17`.text()).trim();
 await $`xcrun simctl boot ${device}`;
 await $`xcrun simctl bootstatus ${device}`.quiet();
+await Bun.sleep(90000);
 await $`xcrun simctl keychain ${device} add-root-cert ${certificate}`;
 await $`xcrun simctl location ${device} set 43.6426,-79.3871`;
 await $`xcrun simctl install ${device} ${process.env.APP}`;

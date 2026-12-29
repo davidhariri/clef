@@ -57,9 +57,9 @@ final class ShareTest: XCTestCase {
     @MainActor
     private func health(_ app: XCUIApplication, _ name: String) {
         let remote = XCUIApplication(bundleIdentifier: "com.apple.HealthPrivacyService")
-        for holder in [app, remote] {
+        for holder in (0..<12).flatMap({ _ in [app, remote] }) {
             let all = holder.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Select All' OR label BEGINSWITH 'Turn On All'")).firstMatch
-            guard all.waitForExistence(timeout: 20) else { continue }
+            guard all.waitForExistence(timeout: 8) else { continue }
             all.tap(); sleep(1); capture(name)
             for _ in 0..<4 {
                 let button = holder.buttons.matching(NSPredicate(format: "label IN {'Allow', 'Share', 'Continue', 'Done', 'Next'}")).firstMatch
