@@ -43,6 +43,8 @@ Homeward was called Clef before. If your agents are in `~/.config/clef/` or `~/.
 
 To use Ollama instead of OpenAI, set `HOMEWARD_MODEL=ollama/<model>` in `config.env`. Replace `<model>` with an installed model from `ollama list` that supports tools. Restart Homeward. Omit `OPENAI_API_KEY`. Homeward connects to Ollama on port `11434` and does not fall back to OpenAI.
 
+To start new agents with a model that Homeward runs itself, set `HOMEWARD_MODEL=local/<model>`, for example `local/qwen4-35b-a3b`. Download the model in the Mac app first.
+
 Homeward reads the model's active context limit from Ollama before preparing a reply. If the model is unloaded, Homeward loads it first. Ollama must report `context_length` in `/api/ps`; an unknown limit produces a retryable chat error instead of a guessed limit. A limit below 16,384 tokens also produces an error, because the instructions and tools for agents do not fit. Ollama starts with 4k on computers with less than 24 GB of graphics memory, so set **Context length** to 32k or more in its settings. Cloud models use their provider catalog limits.
 
 To offer additional models, set `HOMEWARD_MODELS` to a comma-separated list in the same format as `HOMEWARD_MODEL`. For example, with `HOMEWARD_MODEL=ollama/llama3.2`, add `HOMEWARD_MODELS=ollama/gemma3` to offer a second installed model. Restart the server after changing the list. The default applies to new agents. Existing agents keep their selection. If you remove a model, select another one for each affected agent before sending more messages. For API billing, specify the OpenAI model ID without a prefix and supply `OPENAI_API_KEY` in the server environment. For a ChatGPT plan, use [Sign in with ChatGPT](#sign-in-with-chatgpt) instead.

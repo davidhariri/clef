@@ -43,6 +43,12 @@ function choice(selection: string): ModelChoice {
     };
   }
 
+  if (selection.startsWith("local/"))
+    return {
+      provider: "local",
+      model: selection.slice("local/".length),
+    };
+
   return {
     provider: "openai",
     model: selection,
@@ -138,7 +144,9 @@ export function selectModels(
   }
 
   async function choicesWithOptions() {
-    const configured = subscription ? local : choices;
+    const configured = subscription
+      ? local
+      : choices.filter(({ provider }) => provider !== "local");
     const [options] = await Promise.all([
       Promise.all(configured.map((entry) => modelOptions(models, entry))),
       providers.refreshModels(models),
