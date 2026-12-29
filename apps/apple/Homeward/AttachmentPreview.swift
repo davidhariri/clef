@@ -20,7 +20,7 @@ struct PendingAttachments: View {
                     if attachments.preparing {
                         ProgressView()
                             .frame(width: 74, height: 74)
-                            .background(.quaternary, in: RoundedRectangle(cornerRadius: 15))
+                            .background(Color.incomingBubble, in: RoundedRectangle(cornerRadius: 15))
                             .padding(.top, 10)
                             .accessibilityLabel("Preparing attachments")
                     }

@@ -339,7 +339,7 @@ private struct ComposerSurface: ViewModifier {
         } else {
             content
                 .background(.regularMaterial, in: shape)
-                .overlay(shape.strokeBorder(.quaternary))
+                .overlay(shape.strokeBorder(Color.line))
         }
     }
 }
