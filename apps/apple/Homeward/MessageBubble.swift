@@ -74,6 +74,9 @@ struct MessageBody: View {
         if message.error?.localizedCaseInsensitiveContains("does not support tools") == true {
             return "This model doesn’t support tools. Choose another model in Agent Settings."
         }
+        if message.error?.contains("context length is too small") == true {
+            return "Ollama’s context length is too small for agents. In Ollama’s settings, set it to 32k or more, then send your message again."
+        }
         return "\(agentName) couldn’t finish this reply."
     }
 

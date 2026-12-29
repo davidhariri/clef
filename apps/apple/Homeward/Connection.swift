@@ -24,6 +24,11 @@ struct Connection: Codable, Hashable, Sendable {
 
     var isLocal: Bool { Self.isLoopback(server) }
 
+    var unreachableAdvice: String? {
+        guard server.host?.hasSuffix(".ts.net") == true else { return nil }
+        return "Open Tailscale on this device and check that it’s connected. Your Mac also needs to be awake and connected to Tailscale."
+    }
+
     private static func isLoopback(_ url: URL) -> Bool {
         #if os(macOS)
         url.scheme?.lowercased() == "http" && url.host == "127.0.0.1"

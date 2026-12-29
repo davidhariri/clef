@@ -5,24 +5,27 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>Homeward</title>
         <sparkle:bundleIdentifier>app.clef.chat</sparkle:bundleIdentifier>
         <item>
-            <title>0.1.83</title>
-            <pubDate>Mon, 28 Dec 2026 21:04:23 +0000</pubDate>
-            <sparkle:version>67</sparkle:version>
-            <sparkle:shortVersionString>0.1.83</sparkle:shortVersionString>
+            <title>0.1.84</title>
+            <pubDate>Tue, 29 Dec 2026 01:09:25 +0000</pubDate>
+            <sparkle:version>68</sparkle:version>
+            <sparkle:shortVersionString>0.1.84</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="markdown"><![CDATA[- Your agents can now search the web with your own Exa account. Sign in once under Settings, Providers, Web Search. It covers every agent and device on your server.
-- If Exa refuses a search because of its free limit, your agent can offer the sign-in in the chat, then search again after you sign in.
-- Search still works without an account. A refused search no longer sends Exa a second request.
-
-Update your server to this version to use the Exa sign-in.
+            <description sparkle:format="markdown"><![CDATA[- If you open Homeward from Downloads, it offers to move itself to Applications, so your agents keep working in the background.
+- Setup shows how to get Ollama, notices it when it starts, and asks if your agents may search the web.
+- Connect an iPhone or iPad from the File menu.
+- The first screen on iPhone and iPad shows what to do, in order. If your Mac can't be reached, Homeward says what to check.
+- If Ollama's context length is too small for agents, the chat now says so and tells you what to set.
+- Paste copied pictures into a message on iPhone, iPad and Mac, up to four at a time.
+- Links in a chat open inside the app on iPhone and iPad. Touch and hold a link for Open in Browser and Share.
+- The top of a chat is now a soft blur under a floating title, and agent names no longer show a number.
 
 
 ]]></description>
-            <enclosure url="https://github.com/davidhariri/homeward/releases/download/v0.1.0-alpha.83/Homeward.zip" length="73158603" type="application/octet-stream" sparkle:edSignature="WZnMfApniaTBQQoO8PmXZg3PkITPaAcXNcp5rS2zc2rYHOGYl+1oMaFS5Mx5XIjPydyTwbWtqABZ28/K2V6vBw=="></enclosure>
+            <enclosure url="https://github.com/davidhariri/homeward/releases/download/v0.1.0-alpha.84/Homeward.zip" length="73179926" type="application/octet-stream" sparkle:edSignature="WxuyJK0b9dBvPB7BqUYgvkTs+oOBGEwq3/NCLcw66mSd7wG1GtIhiA+6dibpug69wcseRFVzpeGM+26zuKjDCw=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: RMB/WqYgep6+aza+LOgVYH+fxS2ffat9AjOFBotE2Akq6SCudj9BGQrKCZYln3pNxvb38y02zAAsfa/jKpViCQ==
-length: 1742
+edSignature: 4mLwHBVdDDei7p5Os+e87UnIVxikG3SJ3jOuknUz6NsJDMK0ub7mkddmnkgJmOZbkRdFSe/ax4gp0YPvqEFRAg==
+length: 2093
 -->

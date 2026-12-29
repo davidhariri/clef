@@ -3,6 +3,9 @@ import type { CompactionPolicy } from "@earendil-works/pi-durable";
 
 const unavailable =
   "Could not read Ollama's active context limit. Check that Ollama is running, then try again.";
+const minimumContext = 16384;
+const tooSmall =
+  "Ollama's context length is too small for agents. Set it to 32k or more in Ollama's settings, then try again.";
 
 function canonicalName(model: string) {
   return model.slice(model.lastIndexOf("/") + 1).includes(":") ? model : `${model}:latest`;
@@ -79,6 +82,7 @@ export function ollamaContext(provider: Provider) {
   const modelOverrides: Record<string, CompactionPolicy> = {};
   const pending = new Map<string, Promise<void>>();
   const attempted = new Set<string>();
+  const failures = new Map<string, string>();
 
   async function refresh(id: string, signal?: AbortSignal) {
     const model = provider.getModels().find((item) => item.id === id);
@@ -94,11 +98,18 @@ export function ollamaContext(provider: Provider) {
       : timeout;
     try {
       const limit = await discoverContext(model.baseUrl, id, requestSignal);
+      if (limit < minimumContext) throw new Error(tooSmall);
+
       model.contextWindow = limit;
       const compaction = policy(limit);
       model.maxTokens = Math.min(4096, compaction.reserveTokens);
       modelOverrides[`ollama/${id}`] = compaction;
-    } catch {
+      failures.delete(id);
+    } catch (error) {
+      failures.set(
+        id,
+        error instanceof Error && error.message === tooSmall ? tooSmall : unavailable,
+      );
       model.contextWindow = 0;
       delete modelOverrides[`ollama/${id}`];
     }
@@ -125,7 +136,8 @@ export function ollamaContext(provider: Provider) {
             if (!attempted.has(model.id) || pending.has(model.id))
               await prepare(model.id, options?.signal);
             const current = provider.getModels().find((item) => item.id === model.id);
-            if (!current || current.contextWindow <= 0) throw new Error(unavailable);
+            if (!current || current.contextWindow <= 0)
+              throw new Error(failures.get(model.id) ?? unavailable);
             return provider.streamSimple(
               {
                 ...model,

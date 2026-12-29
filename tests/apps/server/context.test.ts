@@ -227,6 +227,20 @@ test.each([
   expect(summaries).toBe(0);
 });
 
+test("a context too small for the instructions is explained and works once it is raised", async () => {
+  limit = 4096;
+  const result = await send("Hello");
+  expect(prompts).toHaveLength(0);
+  expect(summaries).toBe(0);
+  expect(result.messages.findLast((item) => item.role === "assistant")?.error).toContain(
+    "context length is too small",
+  );
+
+  limit = 32768;
+  await send("Try again");
+  expect(prompts).toHaveLength(1);
+});
+
 test("an unavailable Ollama fails visibly and a later message retries discovery", async () => {
   available = false;
   const result = await send("Hello");
