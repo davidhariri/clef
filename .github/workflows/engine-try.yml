@@ -1,0 +1,46 @@
+name: Engine try
+on:
+  push:
+    branches: [claude/project-thread-uizfio]
+concurrency:
+  group: engine-try-arm64
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: mac
+            scheme: Homeward
+            destination: generic/platform=macOS
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo xcode-select --switch "$(ls -d /Applications/Xcode_27.3*.app | sort | tail -1)"
+      - run: sysctl hw.ncpu hw.memsize; xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+      - run: npm install --global bun@1.5.0 && bun install --frozen-lockfile --ignore-scripts
+      - name: resolve
+        timeout-minutes: 12
+        run: time xcodebuild -resolvePackageDependencies -project apps/apple/Homeward.xcodeproj -scheme ${{ matrix.scheme }} -packageAuthorizationProvider netrc -derivedDataPath "$RUNNER_TEMP/dd" | tail -40
+      - name: compile
+        run: |
+          set -o pipefail
+          (while sleep 60; do echo "$(date +%T) $(grep -c '^SwiftCompile\|^CompileC\|^CompileMetalFile' "$RUNNER_TEMP/log") $(tail -1 "$RUNNER_TEMP/log" | cut -c1-150)"; done) &
+          time xcodebuild build -project apps/apple/Homeward.xcodeproj -scheme ${{ matrix.scheme }} -configuration Release \
+            -destination '${{ matrix.destination }}' -packageAuthorizationProvider netrc -derivedDataPath "$RUNNER_TEMP/dd" \
+            ARCHS=arm64 CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual > "$RUNNER_TEMP/log" 2>&1 || { grep -E 'error:' "$RUNNER_TEMP/log" | sort -u | head -60; tail -30 "$RUNNER_TEMP/log"; exit 1; }
+          grep -E 'apps/apple/.*warning' "$RUNNER_TEMP/log" | sort -u | head || true
+      - if: matrix.name != 'ios'
+        run: |
+          cd "$RUNNER_TEMP/dd/Build/Products/Release"
+          ls; du -sh *.app; find *.app -type f -size +100k | head -50
+          echo RESOLVED; base64 -i "$GITHUB_WORKSPACE/apps/apple/Homeward.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+          ditto -c -k --keepParent "$([ ${{ matrix.name }} = mac ] && echo Homeward.app || echo 'Homeward Engine.app')" "$RUNNER_TEMP/${{ matrix.name }}.zip"
+      - if: matrix.name != 'ios'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ runner.temp }}/${{ matrix.name }}.zip

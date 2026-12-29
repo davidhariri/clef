@@ -85,7 +85,7 @@ struct SettingsForm<Content: View>: View {
             #endif
         }
         .scrollContentBackground(.hidden)
-        .background(Color.surface)
+        .pageBackground()
         #if os(macOS)
         .toolbarBackground(Color.surface, for: .windowToolbar)
         .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
@@ -104,6 +104,11 @@ extension View {
 
     func homewardText() -> some View {
         foregroundStyle(Color.ink, Color.quiet)
+    }
+
+    /// Fills behind the keyboard too. A plain color background stops at its top edge.
+    func pageBackground(_ color: Color = .surface) -> some View {
+        background { color.ignoresSafeArea() }
     }
 
     func homewardSheet() -> some View {

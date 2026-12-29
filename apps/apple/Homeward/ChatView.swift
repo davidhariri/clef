@@ -14,7 +14,7 @@ struct ChatView: View {
             .homewardText()
             #endif
             .modifier(BubbleFlights())
-            .background(Color.surface)
+            .pageBackground()
             .navigationTitle(chat.agentName)
             .toolbarTitleDisplayMode(.inline)
             .toolbar { toolbar }
