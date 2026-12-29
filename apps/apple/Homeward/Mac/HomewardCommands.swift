@@ -2,9 +2,12 @@
 import SwiftUI
 
 struct HomewardCommands: Commands {
+    let server: Server
     @FocusedValue(ChatSession.self) private var chat
     @FocusedValue(AgentEditor.self) private var editor
     @Environment(\.openWindow) private var openWindow
+
+    private var managesServer: Bool { !server.paused && server.runsHere }
 
     var body: some Commands {
         SidebarCommands()
@@ -23,12 +26,12 @@ struct HomewardCommands: Commands {
                 .keyboardShortcut("n", modifiers: [.command, .shift])
             Divider()
             Button("Connect iPhone or iPad…", systemImage: "iphone") { editor?.pairing = true }
-                .disabled(editor == nil || chat?.server.reachable != true || !Quit.managesServer)
+                .disabled(editor == nil || chat?.server.reachable != true || !managesServer)
         }
 
         CommandGroup(after: .appTermination) {
             Button("Quit and Stop Agents", systemImage: "power", action: Quit.stoppingAgents)
-                .disabled(!Quit.managesServer)
+                .disabled(!managesServer)
         }
 
         CommandMenu("Agent") {
