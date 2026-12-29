@@ -5,6 +5,7 @@ import type { ConversationId, Harness } from "@earendil-works/pi-durable";
 import { SqliteStorage } from "@earendil-works/pi-durable/storage/sqlite";
 import { openNodeSqliteDatabase } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { logWarning } from "../log/index.ts";
+import type { Wall } from "../wall/index.ts";
 import { agentsToErase } from "./catalog.ts";
 import { helperOwner } from "./helper-state.ts";
 
@@ -36,7 +37,7 @@ const documentStatements = [
   `DELETE FROM documents WHERE id IN (${conversationDocuments}) AND kind <> ?2`,
 ];
 
-export async function openStorage(directory: string) {
+export async function openStorage(directory: string, wall: Wall) {
   const db = await openNodeSqliteDatabase(join(directory, "conversations.sqlite"));
   await db.exec("PRAGMA secure_delete=ON");
   const storage = await SqliteStorage.open(db);
@@ -51,6 +52,7 @@ export async function openStorage(directory: string) {
   }
 
   async function eraseFiles(agent: number) {
+    await wall.leave(String(agent));
     await rm(join(directory, "agents", String(agent)), {
       recursive: true,
       force: true,

@@ -30,6 +30,7 @@ import { logWarning } from "../log/index.ts";
 import { type Notifications, notifications } from "../notifications/index.ts";
 import type { Providers } from "../providers/index.ts";
 import type { SecretStore } from "../secrets/index.ts";
+import { noWall, type Wall } from "../wall/index.ts";
 import { openWeb, type WebAccess, webExtension } from "../web/index.ts";
 import { agentMessaging } from "./agent-messages.ts";
 import { fileBytes, type fileContent } from "./attachments.ts";
@@ -121,6 +122,7 @@ export type ConversationOptions = {
   secrets: Pick<SecretStore, "available" | "divide" | "forCommand" | "savedFor" | "vault">;
   providers: Providers;
   localModels: LocalModels;
+  wall?: Wall;
   dataDirectory: string;
   modelId: string;
   additionalModelIds: readonly string[];
@@ -142,10 +144,17 @@ export async function openConversations(options: ConversationOptions): Promise<C
     "To react to the latest user message instead of sending a reply, answer with just one emoji.",
   ].join(" ");
 
-  const { storage, erase, finishErasing } = await openStorage(options.dataDirectory);
+  const { wall = noWall } = options;
+  const { storage, erase, finishErasing } = await openStorage(options.dataDirectory, wall);
   const erased = await finishErasing();
   const registry = createRegistry();
-  const coding = codingEnvironment(options.dataDirectory, options.secrets.forCommand, agentOf);
+  const coding = codingEnvironment(
+    options.dataDirectory,
+    options.secrets.forCommand,
+    agentOf,
+    wall,
+    () => "computer",
+  );
   registry.install(coding.extension);
   const harness: Harness = await Harness.open(
     storage,
@@ -192,6 +201,7 @@ export async function openConversations(options: ConversationOptions): Promise<C
     (id) => catalog.find(id)?.internet === true,
     agentOf,
     () => connections,
+    wall.isolate,
   );
   catalog.state.subscribe(web.stopDenied);
   registry.install(receiptExtension(harness, storage));
@@ -292,7 +302,11 @@ export async function openConversations(options: ConversationOptions): Promise<C
     reactionNotes(harness, catalog, push),
     mutate,
     options.secrets,
-    (id) => erase(harness, id),
+    async (id) => {
+      await coding.restart(String(id));
+      await erase(harness, id);
+    },
+    coding.close,
   );
 }
 
@@ -354,6 +368,7 @@ function createConversations(
   mutate: Mutate,
   secrets: ConversationOptions["secrets"],
   erase: (id: number) => Promise<void>,
+  closeTools: () => Promise<void>,
 ): Conversations {
   let closed = false;
 
@@ -490,6 +505,7 @@ function createConversations(
       devices.close();
       catalog.state.dispose();
       await harness.close(BACKGROUND_CONTEXT);
+      await closeTools();
       pictures.close();
       connections.close();
     },

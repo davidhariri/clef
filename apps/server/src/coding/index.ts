@@ -1,4 +1,3 @@
-import { mkdir } from "node:fs/promises";
 import { delimiter, join } from "node:path";
 import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/chord/context";
 import { defineExtension, section } from "@earendil-works/pi-durable";
@@ -10,6 +9,8 @@ import {
 } from "@earendil-works/pi-durable/tools";
 import type { AgentOf } from "../conversations/index.ts";
 import type { SecretStore } from "../secrets/index.ts";
+import type { Reach, Wall } from "../wall/index.ts";
+import { type AgentProcess, agentProcess, workerCommand } from "./agent-process.ts";
 import { SecretExecutionEnv } from "./environment.ts";
 import { agentFolders } from "./folders.ts";
 
@@ -28,7 +29,11 @@ export function codingEnvironment(
   directory: string,
   secrets: SecretStore["forCommand"],
   agentOf: AgentOf,
+  wall: Wall,
+  reach: (agent: string) => Reach,
 ) {
+  const processes = new Map<string, AgentProcess>();
+
   function shell(agent: string) {
     const { home, pi, sessions, temporary } = agentFolders(directory, agent);
     return {
@@ -71,22 +76,37 @@ export function codingEnvironment(
     ],
   });
 
-  async function environment(agent: string) {
-    const folders = agentFolders(directory, agent);
-    await Promise.all(
-      Object.values(folders).map((path) =>
-        mkdir(path, {
-          recursive: true,
-          mode: 0o700,
-        }),
-      ),
-    );
+  function processOf(agent: string) {
+    const known = processes.get(agent);
+    if (known) return known;
 
-    return new SecretExecutionEnv(folders.workspace, (command) => secrets(agent, command));
+    const { workspace, ...folders } = agentFolders(directory, agent);
+    const command = workerCommand([
+      workspace,
+      ...Object.values(folders),
+    ]);
+    const started = agentProcess(() => wall.enter(agent, reach(agent), command), shell(agent));
+    processes.set(agent, started);
+    return started;
+  }
+
+  function environment(agent: string) {
+    return new SecretExecutionEnv(
+      agent,
+      agentFolders(directory, agent).workspace,
+      processOf(agent),
+      (command) => secrets(agent, command),
+    );
+  }
+
+  async function restart(agent: string) {
+    const current = processes.get(agent);
+    processes.delete(agent);
+    await current?.close();
   }
 
   async function preflight(agent: string, script: string, signal: AbortSignal) {
-    const workspace = await environment(agent);
+    const workspace = environment(agent);
     let bytes = 0;
     let output = "";
     const result = await workspace.exec(
@@ -135,6 +155,14 @@ export function codingEnvironment(
     environment,
     extension,
     preflight,
+    restart,
+    async close() {
+      await Promise.all(
+        [
+          ...processes.keys(),
+        ].map(restart),
+      );
+    },
   };
 }
 

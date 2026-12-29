@@ -7,6 +7,7 @@ import { openConversations } from "./conversations/index.ts";
 import { type LocalModelOptions, openLocalModels } from "./local-models/index.ts";
 import { openProviders } from "./providers/index.ts";
 import { secretStore } from "./secrets/index.ts";
+import { openWall } from "./wall/index.ts";
 
 export type ServerOptions = {
   providerKey?: string | undefined;
@@ -17,6 +18,7 @@ export type ServerOptions = {
   localModels?: LocalModelOptions | undefined;
   port: number;
   token: string;
+  separateAgents?: boolean;
 };
 
 export type RunningServer = {
@@ -42,6 +44,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     secrets,
     providers,
     localModels,
+    wall: await openWall(options.dataDirectory, options.separateAgents === true),
     dataDirectory: options.dataDirectory,
     modelId: options.modelId ?? defaultModel,
     additionalModelIds: options.additionalModelIds ?? [],

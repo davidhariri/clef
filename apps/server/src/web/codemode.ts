@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import type { Context } from "@earendil-works/chord";
 import { defineTool, type ToolExecutionApi } from "@earendil-works/pi-durable";
 import type { ConnectionManager } from "../connections/index.ts";
+import type { Wall } from "../wall/index.ts";
 import { accountSearch, signInOffer } from "./account.ts";
 import { iconLimit, pictureLimit } from "./download.ts";
 import { refusal, type SearchAnswer, type SearchRequest, type SearchResults } from "./search.ts";
@@ -38,7 +39,26 @@ function answerSearches(child: ChildProcess, search: Search, signal: AbortSignal
   });
 }
 
-export function runWebTask(
+export type RunWebTask = ReturnType<typeof webTasks>;
+
+export function webTasks(isolate: Wall["isolate"]) {
+  const [program = "", ...args] = isolate([
+    process.execPath,
+    "--no-env-file",
+    "--no-install",
+    worker,
+  ]);
+  return (
+    task: keyof typeof outputLimits,
+    value: string,
+    signal: AbortSignal,
+    search?: Search,
+  ): Promise<Buffer> => runWebTask(program, args, task, value, signal, search);
+}
+
+function runWebTask(
+  program: string,
+  args: string[],
   task: keyof typeof outputLimits,
   value: string,
   signal: AbortSignal,
@@ -52,30 +72,22 @@ export function runWebTask(
 
   running += share;
   return new Promise<Buffer>((resolve, reject) => {
-    const child = spawn(
-      process.execPath,
-      [
-        "--no-env-file",
-        "--no-install",
-        worker,
+    const child = spawn(program, args, {
+      env: {},
+      signal,
+      timeout: 45_000,
+      killSignal: "SIGKILL",
+      stdio: [
+        "pipe",
+        "pipe",
+        "ignore",
+        ...(search
+          ? [
+              "ipc" as const,
+            ]
+          : []),
       ],
-      {
-        env: {},
-        signal,
-        timeout: 45_000,
-        killSignal: "SIGKILL",
-        stdio: [
-          "pipe",
-          "pipe",
-          "ignore",
-          ...(search
-            ? [
-                "ipc" as const,
-              ]
-            : []),
-        ],
-      },
-    );
+    });
     const parts: Buffer[] = [];
     let bytes = 0;
     child.stdout?.on("data", (part: Buffer) => {
@@ -106,6 +118,7 @@ export const codeModeName = "codemode";
 export function codeMode(
   permit: (api: ToolExecutionApi, context: Context) => Promise<AbortSignal>,
   connections: () => ConnectionManager,
+  runWebTask: RunWebTask,
 ) {
   return defineTool({
     name: codeModeName,

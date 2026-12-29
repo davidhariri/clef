@@ -3,6 +3,7 @@ FROM oven/bun:1.5.0-slim
 ENV NODE_ENV=production
 ENV HOMEWARD_HOME=/data
 ENV HOMEWARD_HOST=0.0.0.0
+ENV HOMEWARD_SEPARATE_AGENTS=1
 ENV HOMEWARD_OLLAMA_HOST=host.docker.internal
 
 RUN apt-get update \
@@ -21,8 +22,6 @@ RUN --mount=type=cache,target=/root/.bun/install/cache bun install --frozen-lock
 COPY apps/server/src apps/server/src
 
 RUN mkdir -m 700 /data && chown bun:bun /data
-
-USER bun
 
 EXPOSE 8787
 VOLUME ["/data"]

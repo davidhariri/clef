@@ -1,9 +1,9 @@
-import { runWebTask } from "./codemode.ts";
+import type { RunWebTask } from "./codemode.ts";
 
 const maximumIcons = 200;
 const maximumDownloads = 2;
 
-export function openIcons() {
+export function openIcons(runWebTask: RunWebTask) {
   const saved = new Map<string, Promise<Buffer>>();
   const lanes: Promise<unknown>[] = [];
   let started = 0;

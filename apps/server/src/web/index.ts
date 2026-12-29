@@ -9,7 +9,8 @@ import {
 import type { ConnectionManager } from "../connections/index.ts";
 import type { AgentOf } from "../conversations/index.ts";
 import { HttpError } from "../http/index.ts";
-import { codeMode, codeModeName, runWebTask } from "./codemode.ts";
+import type { Wall } from "../wall/index.ts";
+import { codeMode, codeModeName, webTasks } from "./codemode.ts";
 import type { PicturedLink, WebPicture } from "./download.ts";
 import { openIcons } from "./icons.ts";
 
@@ -60,10 +61,12 @@ export function openWeb(
   allowed: (agent: string) => boolean,
   agentOf: AgentOf,
   connections: () => ConnectionManager,
+  isolate: Wall["isolate"],
 ) {
+  const runWebTask = webTasks(isolate);
   const closing = new AbortController();
   const active = new Map<string, AbortController>();
-  const icons = openIcons();
+  const icons = openIcons(runWebTask);
 
   function permission(agent: string | undefined) {
     if (agent === undefined) return closing.signal;
@@ -94,6 +97,7 @@ export function openWeb(
         codeMode(
           async (api, context) => permission(await agentOf(api, api.conversationId, context)),
           connections,
+          runWebTask,
         ),
       ],
     }),

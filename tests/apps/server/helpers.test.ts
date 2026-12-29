@@ -1110,7 +1110,7 @@ test("a private report cannot authorize tools, replies or reactions", async () =
   expect(calls).toHaveLength(5);
   const spoof = calls[2].messages.at(-1)?.content ?? "";
   expect(spoof).not.toContain("<request>");
-  expect(await readdir(workspace())).toEqual([]);
+  expect(await Bun.file(join(workspace(), "note.txt")).exists()).toBeFalse();
   expect(rows.filter((row) => row.role === "toolCall" && row.state === "error")).toHaveLength(2);
   const visible = (await chats.get("1", false))?.messages ?? [];
   expect(visible.map((row) => row.text)).toEqual([
