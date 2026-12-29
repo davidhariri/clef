@@ -296,63 +296,91 @@ separated("no agent can reach the server, saved keys, login items or other apps"
   expect(await stat(item).catch(() => undefined)).toBeUndefined();
 });
 
-separated("no agent can use a program outside the wall to get around it", async () => {
-  const socket = join(tmpdir(), `${randomUUID().slice(0, 8)}.sock`);
-  const outside = createServer((client) => client.end("reached-outside")).listen(socket);
-  await once(outside, "listening");
-  const label = `homeward-wall-${randomUUID()}`;
-  const { agent, token: nora } = await guest();
-  try {
-    for (const [id, as] of [
-      [
-        "1",
-        token,
-      ],
-      [
-        agent,
-        nora,
-      ],
-    ] as const) {
-      expect(await bash(id, `nc -U '${socket}' < /dev/null; true`, as)).not.toContain("reached");
-      const mark = join(directory, "agents", id, "workspace", "escaped");
-      await bash(id, `echo '* * * * * /usr/bin/true ${label}' | crontab -; true`, as);
-      await bash(id, `echo '/usr/bin/true ${label}' | at now + 1 minute; true`, as);
-      await bash(id, `launchctl submit -l ${label} -- /usr/bin/touch '${mark}'; sleep 1`, as);
-      expect(await stat(mark).catch(() => undefined)).toBeUndefined();
-      expect(
-        await bash(
-          id,
-          "(nc -lU own.sock > heard &) ; sleep 1; echo mine | nc -U own.sock; cat heard",
-          as,
-        ),
-      ).toContain("mine");
-      expect(
-        await bash(
-          id,
-          "curl -sI --max-time 20 https://github.com > /dev/null && echo looked-up",
-          as,
-        ),
-      ).toContain("looked-up");
+separated(
+  "an agent can use only its own sockets, and can look up names",
+  async () => {
+    const socket = join(tmpdir(), `${randomUUID().slice(0, 8)}.sock`);
+    const outside = createServer((client) => client.end("reached-outside")).listen(socket);
+    await once(outside, "listening");
+    const { agent, token: nora } = await guest();
+    try {
+      for (const [id, as] of [
+        [
+          "1",
+          token,
+        ],
+        [
+          agent,
+          nora,
+        ],
+      ] as const) {
+        expect(await bash(id, `nc -w 1 -U '${socket}' < /dev/null; true`, as)).not.toContain(
+          "reached",
+        );
+        const own =
+          "cd ~ && (nc -lU own.sock > heard 2>&1 &); sleep 0.5; echo mine | nc -w 1 -U own.sock; cat heard";
+        expect(await bash(id, own, as)).toContain("mine");
+        const lookup =
+          "curl -sI --max-time 10 https://github.com > /dev/null && echo looked-up; true";
+        expect(await bash(id, lookup, as)).toContain("looked-up");
+      }
+    } finally {
+      outside.close();
     }
-    const crontab = Bun.spawnSync([
-      "crontab",
-      "-l",
-    ]);
-    expect(crontab.stdout.toString()).not.toContain(label);
-    const jobs = Bun.spawnSync([
-      "launchctl",
-      "list",
-    ]);
-    expect(jobs.stdout.toString()).not.toContain(label);
-  } finally {
-    outside.close();
-    Bun.spawnSync([
-      "launchctl",
-      "remove",
-      label,
-    ]);
-  }
-});
+  },
+  30_000,
+);
+
+separated(
+  "an agent cannot leave a job for a program outside the wall",
+  async () => {
+    const label = `homeward-wall-${randomUUID()}`;
+    const limited = "perl -e 'alarm 3; exec @ARGV'";
+    const { agent, token: nora } = await guest();
+    try {
+      for (const [id, as] of [
+        [
+          "1",
+          token,
+        ],
+        [
+          agent,
+          nora,
+        ],
+      ] as const) {
+        const mark = join(directory, "agents", id, "workspace", "escaped");
+        await bash(id, `echo '0 0 1 1 * true ${label}' | ${limited} crontab -; true`, as);
+        const later = await bash(id, `echo 'true' | ${limited} at now + 1 year; true`, as);
+        expect(later).not.toMatch(/job \d+ at/);
+        await bash(
+          id,
+          `${limited} launchctl submit -l ${label} -- /usr/bin/touch '${mark}'; sleep 1`,
+          as,
+        );
+        expect(await stat(mark).catch(() => undefined)).toBeUndefined();
+      }
+      for (const list of [
+        [
+          "crontab",
+          "-l",
+        ],
+        [
+          "launchctl",
+          "list",
+        ],
+      ]) {
+        expect(Bun.spawnSync(list).stdout.toString()).not.toContain(label);
+      }
+    } finally {
+      Bun.spawnSync([
+        "launchctl",
+        "remove",
+        label,
+      ]);
+    }
+  },
+  30_000,
+);
 
 separated("files from an earlier version stay usable after an update", async () => {
   await server.close();
