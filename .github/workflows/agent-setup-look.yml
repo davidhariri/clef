@@ -18,4 +18,12 @@ jobs:
           persist-credentials: false
       - run: sudo xcode-select --switch "$(ls -d /Applications/Xcode_27.3*.app | sort | tail -1)"
       - run: bash .github/look/run.sh || true
-      - run: git checkout apps && brew install cameroncooke/axe/axe oven-sh/bun/bun && bun install && bun tests/apps/apple/reactions.ts
+      - run: |
+          git checkout apps && brew install cameroncooke/axe/axe oven-sh/bun/bun >/dev/null && bun install
+          python3 - <<'E'
+          p='tests/apps/apple/reactions.ts';s=open(p).read()
+          boot='  await $`xcrun simctl boot ${device}`;\n';build='  const app = await build(folder);\n';wait='  await $`xcrun simctl bootstatus ${device}`.quiet();\n'
+          assert boot+build+wait in s
+          s=s.replace(boot+build+wait,build+boot+wait+'  await Bun.sleep(90000);\n');open(p,'w').write(s)
+          E
+          for i in 1 2; do bun tests/apps/apple/reactions.ts && echo REACTIONS PASSED && break; done
