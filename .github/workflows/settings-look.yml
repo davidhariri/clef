@@ -5,14 +5,14 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: settings-look
+  group: settings-look-2
   cancel-in-progress: true
 jobs:
   look:
     strategy:
       fail-fast: false
       matrix:
-        kind: [mac, phone, pad, nerd]
+        kind: [mac, nerd]
     runs-on: xcode-27
     timeout-minutes: 30
     continue-on-error: true

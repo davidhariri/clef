@@ -61,8 +61,9 @@ private struct UsageSummary: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: 0) { stats }
-                VStack(alignment: .leading, spacing: 12) { stats }
+                table(columns: 4)
+                table(columns: 2)
+                table(columns: 1)
             }
 
             if let share = usage.cachedShare, let cached = usage.cached, let input = usage.input {
@@ -81,23 +82,35 @@ private struct UsageSummary: View {
         .modifier(MessageCard())
     }
 
-    @ViewBuilder
-    private var stats: some View {
-        if let time = usage.time { stat("Time", time) }
-        if let speed = usage.speed { stat("Speed", speed) }
-        if let output = usage.output { stat("Output", "\(ActivityStats.count(output)) tokens") }
-        if let share = usage.cachedShare { stat("Cached", share.formatted(.percent.precision(.fractionLength(0...1)))) }
+    private var stats: [(label: String, value: String)] {
+        let values: [(String, String?)] = [
+            ("Time", usage.time),
+            ("Speed", usage.speed),
+            ("Output", usage.output.map { "\(ActivityStats.count($0)) tokens" }),
+            ("Cached", usage.cachedShare?.formatted(.percent.precision(.fractionLength(0...1))))
+        ]
+        return values.compactMap { label, value in value.map { (label: label, value: $0) } }
     }
 
-    private func stat(_ label: LocalizedStringKey, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(settingsDetail).foregroundStyle(Color.quiet)
-            Text(verbatim: value).font(.headline)
+    private func table(columns: Int) -> some View {
+        let items = stats
+
+        return Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 12) {
+            ForEach(Array(stride(from: 0, to: items.count, by: columns)), id: \.self) { start in
+                GridRow {
+                    ForEach(items[start..<min(start + columns, items.count)], id: \.label) { stat in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: stat.label).font(settingsDetail).foregroundStyle(Color.quiet)
+                            Text(verbatim: stat.value).font(.headline)
+                        }
+                        .lineLimit(1)
+                        .fixedSize()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
         }
-        .lineLimit(1)
-        .fixedSize()
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
     }
 }
 

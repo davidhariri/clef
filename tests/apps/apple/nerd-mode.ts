@@ -188,9 +188,17 @@ type Element = {
 };
 
 async function inspect(device: string) {
-  const nodes: Element[] = await $`axe describe-ui --udid ${device}`.json();
-  for (const node of nodes) nodes.push(...node.children);
-  return nodes;
+  const deadline = Date.now() + 90000;
+  while (true) {
+    const screen = await $`axe describe-ui --udid ${device}`.nothrow().quiet();
+    if (screen.exitCode === 0) {
+      const nodes: Element[] = screen.json();
+      for (const node of nodes) nodes.push(...node.children);
+      return nodes;
+    }
+    assert(Date.now() < deadline, screen.stderr.toString());
+    await Bun.sleep(500);
+  }
 }
 
 function find(nodes: Element[], text: string) {
@@ -209,8 +217,12 @@ async function tap(device: string, text: string) {
 }
 
 async function check(device: string, folder: string) {
-  await Bun.sleep(1500);
-  const before = await inspect(device);
+  let before = await inspect(device);
+  const deadline = Date.now() + 60000;
+  while (Date.now() < deadline && !before.some((node) => node.AXLabel?.includes(answer))) {
+    await Bun.sleep(500);
+    before = await inspect(device);
+  }
   await Bun.write(`${folder}/initial-ui.json`, JSON.stringify(before, null, 2));
   await $`xcrun simctl io ${device} screenshot ${folder}/phone.png`.quiet();
   find(before, "Ran 2 commands · Called 1 tool");
