@@ -46,7 +46,7 @@ actor LocalModel {
         }
     }
 
-    private static let keptConversations = 2
+    private static let memoryForChats = Int(ProcessInfo.processInfo.physicalMemory / 8)
     private static let mostRefusedCalls = 3
     private static let spareMemory = 512 * 1024 * 1024
 
@@ -55,6 +55,7 @@ actor LocalModel {
     private let defaults: GenerateParameters
     private let reasoning: ReasoningConfig?
     private let context: Int
+    private let loadedMemory: Int
     private var kept: [Conversation] = []
     private var last: Task<Void, Never>?
 
@@ -70,6 +71,7 @@ actor LocalModel {
         tokenizer = await container.tokenizer
         defaults = container.defaultGenerateParameters
         reasoning = configuration.reasoningConfig
+        loadedMemory = Memory.activeMemory
     }
 
     nonisolated func reply(to request: ReplyRequest) -> AsyncThrowingStream<ReplyEvent, any Error> {
@@ -119,7 +121,9 @@ actor LocalModel {
         kept.insert(
             Conversation(session: session, system: system, tools: request.tools, messages: messages, reply: reply),
             at: 0)
-        kept.removeLast(max(0, kept.count - Self.keptConversations))
+        while kept.count > 1, Memory.activeMemory - loadedMemory > Self.memoryForChats {
+            kept.removeLast()
+        }
     }
 
     private func stream(
@@ -207,7 +211,7 @@ actor LocalModel {
             "read \(info.promptTokenCount) and reused \(info.cachedPromptTokenCount) tokens in "
                 + "\(info.promptTime.formatted(.number.precision(.fractionLength(1)))) s, wrote \(info.generationTokenCount) in "
                 + "\(info.generateTime.formatted(.number.precision(.fractionLength(1)))) s, "
-                + "using \(gigabytes(Memory.activeMemory)) GB, at most \(gigabytes(Memory.peakMemory)) GB")
+                + "keeping \(kept.count) other chats, using \(gigabytes(Memory.activeMemory)) GB, at most \(gigabytes(Memory.peakMemory)) GB")
     }
 }
 

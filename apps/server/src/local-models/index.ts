@@ -169,7 +169,12 @@ export async function openLocalModels(directory: string, options?: LocalModelOpt
     async use(id: string) {
       const model = known.find((entry) => entry.id === id && installed.has(id));
       if (!model || !engine) throw new Error("This model is not installed on this Mac");
-      return engine.use(id, folder(id), model.contextWindow);
+      return engine.use(
+        id,
+        folder(id),
+        model.contextWindow,
+        memory >= 2 * model.minimumMemoryGB * gigabyte,
+      );
     },
     async handle(request: IncomingMessage, response: ServerResponse) {
       if (request.url !== root && !request.url?.startsWith(`${root}/`)) return false;
