@@ -41,7 +41,8 @@ export async function openLocalModels(directory: string, options?: LocalModelOpt
     await mkdir(folders, {
       recursive: true,
     });
-  for (const model of known) if (existsSync(partialFolder(folder(model.id)))) install(model);
+  for (const model of known)
+    if (fits(model) && existsSync(partialFolder(folder(model.id)))) install(model);
 
   function folder(id: string) {
     return join(folders, id);
@@ -163,7 +164,7 @@ export async function openLocalModels(directory: string, options?: LocalModelOpt
   return {
     known,
     get installed() {
-      return known.filter(({ id }) => installed.has(id));
+      return known.filter((model) => fits(model) && installed.has(model.id));
     },
     async use(id: string) {
       const model = known.find((entry) => entry.id === id && installed.has(id));
