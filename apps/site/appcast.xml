@@ -5,25 +5,22 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>Homeward</title>
         <sparkle:bundleIdentifier>app.clef.chat</sparkle:bundleIdentifier>
         <item>
-            <title>0.1.91</title>
-            <pubDate>Tue, 29 Dec 2026 21:50:14 +0000</pubDate>
-            <sparkle:version>75</sparkle:version>
-            <sparkle:shortVersionString>0.1.91</sparkle:shortVersionString>
+            <title>0.1.92</title>
+            <pubDate>Tue, 29 Dec 2026 22:48:36 +0000</pubDate>
+            <sparkle:version>76</sparkle:version>
+            <sparkle:shortVersionString>0.1.92</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="markdown"><![CDATA[Update Homeward on your iPhone and iPad before you connect them to a Mac with this version, because the QR code has changed. The alpha 91 apps still work with an alpha 89 server.
-
-- Invite family or friends from Settings, People, with a QR code or a link. Everyone gets their own private agents. People you invite need access to your Tailscale network.
-- Share an agent to turn it into a group chat. It reads along and answers when someone mentions it or replies to it.
-- Unread counts, pins, reactions and alerts belong to each person. You can remove a lost device from Settings.
-- Agents are now kept apart on the Mac. Your own agents can still use your files, but not your saved passwords, key folders, login items or other apps. Shared agents and other people's agents can use only their own folder.
+            <description sparkle:format="markdown"><![CDATA[- Switching between agents is faster with the model that runs on your Mac, because it keeps more chats ready.
+- On a Mac with 64 GB of memory or more, Homeward can download and run Qwen4 35B itself. The download is about 32 GB.
+- Your own agents can no longer use Docker or scheduled jobs to get to the files of other agents. This also means that they can't run Docker commands on the Mac.
 
 
 ]]></description>
-            <enclosure url="https://github.com/davidhariri/homeward/releases/download/v0.1.0-alpha.91/Homeward.zip" length="83449214" type="application/octet-stream" sparkle:edSignature="biJbYpmBJxErqM2n2Cbbneb7hZ8ClJVaNwDdZxuqpvMKisjVBYvXXFQh6nJjdqKiiOObsPPqpOpg1QX1XjwUCw=="></enclosure>
+            <enclosure url="https://github.com/davidhariri/homeward/releases/download/v0.1.0-alpha.92/Homeward.zip" length="83450220" type="application/octet-stream" sparkle:edSignature="YlfP1Tz3KJxMArm+OqDXjP8iLXFUTxP+C57i2I+mhwmJhR4SgVa2nkVakik1Dlyc5YlgK4EIL/ak8cBpr3ZQBw=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: Q9Jlc8USLJcpg6cMEMR4x9BC81k/9JiDHstU3lLoCdiLQCSFhwHDmmbVKkNYjhN+jpfAtuczJfN6PPILd5RGBw==
-length: 2089
+edSignature: bB3YP37L2/oOd6LkOJixcUsxrf/+9NU20xQa/QOJ8F3xQy+asQ7z+l38H4EjEX7dtl7RYuXX6MyTPDCDjQxtCw==
+length: 1675
 -->
