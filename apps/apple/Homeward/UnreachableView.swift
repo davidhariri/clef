@@ -36,7 +36,7 @@ struct UnreachableView: View {
     private var detail: String {
         runsHere
             ? "Homeward stopped working in the background on this Mac."
-            : "Check your internet connection and that the server is on. Homeward will keep trying."
+            : connection.unreachableAdvice ?? "Check your internet connection and that the server is on. Homeward will keep trying."
     }
 
     private var action: LocalizedStringKey {

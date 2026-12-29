@@ -3,7 +3,7 @@ import SwiftUI
 
 struct SetupView: View {
     private enum Step {
-        case place, model, address
+        case move, place, model, address
     }
 
     private enum Model: Hashable {
@@ -13,11 +13,12 @@ struct SetupView: View {
     var current: Connection?
     var cancel: (() -> Void)?
     let connected: (Connection) -> Void
-    @State private var step = Step.place
+    @State private var step = AppLocation.isTemporary ? Step.move : .place
     @State private var here = true
     @State private var model = Model.chatGPT
-    @State private var localModels: [String] = []
+    @State private var installedModels: [String]?
     @State private var localModel = ""
+    @State private var internet = false
     @State private var working = false
     @State private var error: String?
     @State private var cancelSignIn: (() -> Void)?
@@ -26,21 +27,36 @@ struct SetupView: View {
     var body: some View {
         Group {
             switch step {
+            case .move: move
             case .place: place
             case .model: models
             case .address: address
             }
         }
-        .frame(width: 520, height: current == nil ? 420 : 340)
+        .frame(width: 520, height: current == nil ? 480 : 400)
         .task(id: working) {
             if working { await setUp() }
         }
         .task(id: step) {
             guard step == .model else { return }
-            localModels = await LocalModels.installed()
-            if !localModels.contains(localModel) { localModel = localModels.first ?? "" }
+            while !Task.isCancelled {
+                if !working { await findModels() }
+                try? await Task.sleep(for: .seconds(2))
+            }
         }
         .onDisappear { cancelSignIn?() }
+    }
+
+    private var move: some View {
+        page("Move Homeward to Applications", detail: "Your agents work in the background, so Homeward needs a permanent place.") {
+            EmptyView()
+        } actions: {
+            if let cancel { Button("Cancel", action: cancel).keyboardShortcut(.cancelAction) }
+            Spacer()
+            Button("Move and Reopen") { working = true }
+                .prominentButton()
+                .keyboardShortcut(.defaultAction)
+        }
     }
 
     private var place: some View {
@@ -60,7 +76,7 @@ struct SetupView: View {
 
     private var models: some View {
         page("Choose a Model", detail: "You can change this later for each agent.") {
-            SetupChoice(title: "ChatGPT", detail: "Sign in with your ChatGPT plan.",
+            SetupChoice(title: "ChatGPT", detail: "The quickest way to start. Uses your ChatGPT plan.",
                         selected: model == .chatGPT) { model = .chatGPT } icon: {
                 Image("OpenAI").resizable().frame(width: 60, height: 60)
             }
@@ -76,6 +92,17 @@ struct SetupView: View {
                 }
                 .fixedSize()
             }
+            if localModels.isEmpty {
+                Link(installedModels == nil ? "Get Ollama" : "Find a Model for Ollama", destination: ollama)
+                    .font(.callout)
+                    .foregroundStyle(.tint)
+            }
+            Toggle(isOn: $internet) {
+                Text("Let agents search the web")
+                Text("Exa receives the searches. You can change this in Settings.").foregroundStyle(Color.quiet)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 4)
         } actions: {
             if cancelSignIn == nil { Button("Back") { step = .place } }
             Spacer()
@@ -103,7 +130,14 @@ struct SetupView: View {
     }
 
     private var localDetail: String {
-        localModels.isEmpty ? "Install Ollama and a model that can use tools first." : "Private and free. Uses Ollama."
+        guard let installedModels else { return "Private and free. Open Ollama on this Mac to use it." }
+        return installedModels.isEmpty ? "Ollama needs a model that can use tools." : "Private and free. Uses Ollama."
+    }
+
+    private var localModels: [String] { installedModels ?? [] }
+
+    private var ollama: URL {
+        URL(string: installedModels == nil ? "https://ollama.com/download" : "https://ollama.com/search?c=tools")!
     }
 
     private func page(
@@ -120,7 +154,7 @@ struct SetupView: View {
             Text(title)
                 .font(current == nil ? .largeTitle.bold() : .title2.bold())
                 .padding(.top, current == nil ? 8 : 24)
-            Text(detail).foregroundStyle(Color.quiet).padding(.top, 4)
+            Text(detail).multilineTextAlignment(.center).foregroundStyle(Color.quiet).padding(.top, 4)
             VStack(spacing: 10, content: choices)
                 .padding(.top, 20)
                 .disabled(working)
@@ -132,7 +166,7 @@ struct SetupView: View {
             HStack {
                 if working, cancelSignIn == nil {
                     ProgressView().controlSize(.small)
-                    Text("Starting Homeward…").foregroundStyle(Color.quiet)
+                    Text(step == .move ? "Moving Homeward…" : "Starting Homeward…").foregroundStyle(Color.quiet)
                     Spacer()
                 } else {
                     actions()
@@ -156,6 +190,12 @@ struct SetupView: View {
         }
     }
 
+    private func findModels() async {
+        installedModels = await LocalModels.installed()
+        if !localModels.contains(localModel) { localModel = localModels.first ?? "" }
+        if localModels.isEmpty { model = .chatGPT }
+    }
+
     private func setUp() async {
         error = nil
         defer {
@@ -164,6 +204,8 @@ struct SetupView: View {
         }
 
         do {
+            if step == .move { return try await AppLocation.moveToApplications() }
+
             let connection = try await step == .place ? LocalServer.start() : startWithModel()
             try Task.checkCancellation()
             if step == .place, try await !hasModel(connection) {
@@ -191,6 +233,7 @@ struct SetupView: View {
     private func startWithModel() async throws -> Connection {
         let connection = try await LocalServer.start(model: model == .local ? "ollama/\(localModel)" : nil)
         if model == .chatGPT { try await signIn(connection) }
+        if internet { _ = try await ChatAPI.internetAccess(connection, change: true) }
         try await useModel(connection)
         return connection
     }

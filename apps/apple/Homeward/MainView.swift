@@ -12,6 +12,8 @@ struct RootView: View {
         } else {
             #if os(macOS)
             SetupView(connected: server.connect)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.surface.ignoresSafeArea())
                 .toolbar(removing: .title)
                 .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
             #else
@@ -60,6 +62,7 @@ private struct MainView: View {
         #if os(macOS)
         .focusedSceneValue(chat)
         .focusedSceneValue(editor)
+        .sheet(isPresented: $editor.pairing) { PhonePairing(connection: connection) }
         #else
         .sheet(isPresented: $showingSettings) { SettingsView(server: server) }
         #endif

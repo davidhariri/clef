@@ -6,6 +6,7 @@ final class AgentEditor {
     var name = ""
     var deleting: Conversation?
     var configuring: Conversation?
+    var pairing = false
     private(set) var renaming: Conversation?
     private(set) var settingsPath: [AgentSettingsPage] = []
 

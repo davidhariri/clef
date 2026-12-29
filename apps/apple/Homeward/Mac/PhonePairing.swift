@@ -31,6 +31,7 @@ struct PhonePairing: View {
         .padding(.horizontal, 40)
         .padding(.bottom, 24)
         .frame(width: 520, height: 340)
+        .background(Color.surface)
         .task { await find() }
         .task(id: starting) {
             if starting { await share() }
@@ -72,7 +73,7 @@ struct PhonePairing: View {
                         "On your iPhone or iPad, install Tailscale and sign in with the same account.",
                         "Open Homeward and tap Scan QR Code."
                     ])
-                    Text("Anyone who scans this code can use your agents.").font(.callout).foregroundStyle(Color.quiet)
+                    Text("Anyone who scans this code can use your agents. They answer while this Mac is awake.").font(.callout).foregroundStyle(Color.quiet)
                 }
             }
         }
