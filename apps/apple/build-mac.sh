@@ -16,7 +16,7 @@ cd "$(dirname "$0")/../.."
 xcodebuild archive -project apps/apple/Homeward.xcodeproj -scheme Homeward -configuration Release \
   -destination 'generic/platform=macOS' -archivePath "$output/Homeward.xcarchive" \
   -packageAuthorizationProvider netrc -quiet \
-  CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="${SIGNING_IDENTITY:-Developer ID Application}" \
+  ARCHS=arm64 CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="${SIGNING_IDENTITY:-Developer ID Application}" \
   DEVELOPMENT_TEAM=QVX44SZ46V PROVISIONING_PROFILE_SPECIFIER='$(DEVELOPER_ID_PROFILE)'
 
 xcodebuild -exportArchive -archivePath "$output/Homeward.xcarchive" \
