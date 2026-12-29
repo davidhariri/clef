@@ -10,6 +10,10 @@ concurrency:
 jobs:
   look:
     runs-on: xcode-27
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [mac, phone, pad]
     timeout-minutes: 35
     continue-on-error: true
     steps:
@@ -17,4 +21,4 @@ jobs:
         with:
           persist-credentials: false
       - run: sudo xcode-select --switch "$(ls -d /Applications/Xcode_27.3*.app | sort | tail -1)"
-      - run: bash .github/look/run.sh || true
+      - run: bash .github/look/run.sh ${{ matrix.part }} || true
