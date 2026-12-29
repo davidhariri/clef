@@ -439,6 +439,21 @@ test("unread counts, reactions and pins belong to each person", async () => {
   expect((await summary(server.owner)).pinned).toBeNull();
 });
 
+test("someone who joins later finds the shared chats already read, and their own Chief", async () => {
+  const { id, nora } = await kitchen();
+  await nora.say(id, "We are out of milk");
+
+  const ana = await server.invite("Ana");
+  expect(ana.status).toBe(201);
+  const chats = await ana.chats();
+  expect(chats).toHaveLength(2);
+  expect(chats.find((chat: { id: string }) => chat.id === id)).toMatchObject({
+    shared: true,
+    unread: 0,
+  });
+  expect((await ana.get(`/conversations/${id}`)).messages.at(-1).text).toBe("We are out of milk");
+});
+
 test("members can chat but not change a shared agent, and the owner can take it back", async () => {
   const nora = await server.invite("Nora");
   const theo = await server.invite("Theo");

@@ -547,13 +547,13 @@ export async function openCatalog(
   function join(person: string) {
     return harness.commit(async (tx) => {
       const { chats } = await tx.doc(catalog);
-      await giveFirstChat(tx, chats, person, false);
       for (const chat of chats) {
         if (!chat.shared || creatorOf(chat) === person) continue;
         const id = chat.id as ConversationId;
         const state = await tx.doc(messageState, id);
         if (!state.others?.[person]) catchUp(state, chat, person, await latestEntry(tx, id));
       }
+      await giveFirstChat(tx, chats, person, false);
     }, context);
   }
 

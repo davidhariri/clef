@@ -11,7 +11,7 @@ rm $work/sources/HomewardApp.swift
 show() { sips -s format jpeg -s formatOptions 62 -Z ${3:-1100} "$2" --out $work/$1.jpg > /dev/null; echo "PICTURE $1 $(base64 -i $work/$1.jpg | tr -d '\n')"; }
 
 if [ "$1" = ios ]; then
-LOOKS="light:rail light:chat light:mention light:unshared light:share light:shared light:member light:settings light:people light:person light:devices light:invite light:adddevice light:join light:signin light:connect light:membersettings dark:chat dark:shared dark:join"
+LOOKS="light:rail light:mention light:unshared light:share light:shared light:member light:settings light:people light:person light:devices light:invite light:adddevice light:join light:signin light:connect light:membersettings dark:chat dark:shared dark:join"
 app=build/Build/Products/Debug-iphonesimulator/Homeward.app
 if [ -d $app ]; then
   probe=$work/Look.app; mkdir -p $probe
