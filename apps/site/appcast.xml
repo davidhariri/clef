@@ -5,20 +5,24 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>Homeward</title>
         <sparkle:bundleIdentifier>app.clef.chat</sparkle:bundleIdentifier>
         <item>
-            <title>0.1.86</title>
-            <pubDate>Tue, 29 Dec 2026 02:43:21 +0000</pubDate>
-            <sparkle:version>70</sparkle:version>
-            <sparkle:shortVersionString>0.1.86</sparkle:shortVersionString>
+            <title>0.1.87</title>
+            <pubDate>Tue, 29 Dec 2026 11:38:18 +0000</pubDate>
+            <sparkle:version>71</sparkle:version>
+            <sparkle:shortVersionString>0.1.87</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="markdown"><![CDATA[- On iPhone and iPad, black no longer shows in the corners around the keyboard, in chats and in settings.
+            <description sparkle:format="markdown"><![CDATA[- Sending messages and getting replies on the Mac drops far fewer frames, most of all in Nerd Mode.
+- Scrolling on the Mac no longer redraws replies with links on every frame.
+- A long chat in Nerd Mode on the Mac keeps following new messages.
+- The remove button on attached pictures is smaller on the Mac, and its ring matches the background.
+- The "Send Homeward to Your Mac" link now uses homeward.dhariri.com.
 
 
 ]]></description>
-            <enclosure url="https://github.com/davidhariri/homeward/releases/download/v0.1.0-alpha.86/Homeward.zip" length="73180921" type="application/octet-stream" sparkle:edSignature="X6Sj9NOuh84SeADD+a+ZMFyzU3FqiV+AaPGQoIClSeoL3/6WclZTZSYmCD1Tcto56psOZKgVkqlKUxC0M3OWAw=="></enclosure>
+            <enclosure url="https://github.com/davidhariri/homeward/releases/download/v0.1.0-alpha.87/Homeward.zip" length="73181477" type="application/octet-stream" sparkle:edSignature="C8RiQLtvzGhf0IpfKezWLhnajFRRoMpkxffhr7+HJmKjL8Kl3BiKGZD81CVJ06J8n4lcRF0nhiFbZcDHana8BQ=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: J5BKygZhbbNRgnWeBJNW9IMF0fkIeTWBCGNjCqY/0xHEzMs73FOAJHsWVop7i3BxTRVzBaDXuB17w49J1gGQAQ==
-length: 1391
+edSignature: g1+oev5vac+GQNZc3cDNPvvpAPVd+pDfNc46fhP7tCG3pjIwbioEyBwx9MyZxn8G+rpocGNbZeI8o/5iQyX9Dw==
+length: 1700
 -->

@@ -7,6 +7,7 @@ final class AgentEditor {
     var deleting: Conversation?
     var configuring: Conversation?
     var pairing = false
+    var error: String?
     private(set) var renaming: Conversation?
     private(set) var settingsPath: [AgentSettingsPage] = []
 
@@ -29,6 +30,17 @@ final class AgentEditor {
         naming = true
     }
 
+    func togglePin(_ agent: Conversation, on server: Server) {
+        let pinned = server.pinnedAgents.map(\.id)
+        pin(pinned.contains(agent.id) ? pinned.filter { $0 != agent.id } : pinned + [agent.id], on: server)
+    }
+
+    func pin(_ ids: [String], on server: Server) {
+        Task {
+            do { try await server.pin(ids) } catch { self.error = error.localizedDescription }
+        }
+    }
+
     func configure(_ agent: Conversation?, path: [AgentSettingsPage] = []) {
         settingsPath = path
         configuring = agent
@@ -44,13 +56,14 @@ struct AgentList: View {
     let compact: Bool
     let created: (Conversation) -> Void
     @Environment(\.scenePhase) private var phase
-    @State private var error: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        List(server.agents, selection: $selection) { agent in
-            row(agent)
+        List(selection: $selection) {
+            rows
         }
         .listStyle(.sidebar)
+        .animation(reduceMotion ? nil : .default, value: server.pinnedAgents.map(\.id))
         .scrollContentBackground(.hidden)
         .pageBackground(compact ? .surface : .sidebar)
         .disabled(server.saving)
@@ -105,12 +118,38 @@ struct AgentList: View {
             Text("This erases “\(agent.name)” with its chat, routines and files, on all devices. You can’t undo this.")
         }
         .alert("Couldn’t update agents", isPresented: Binding(
-            get: { error != nil },
-            set: { if !$0 { error = nil } }
+            get: { editor.error != nil },
+            set: { if !$0 { editor.error = nil } }
         )) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text(error ?? "")
+            Text(editor.error ?? "")
+        }
+    }
+
+    @ViewBuilder
+    private var rows: some View {
+        let pinned = server.pinnedAgents
+        let recent = server.recentAgents
+
+        if pinned.isEmpty {
+            ForEach(recent) { row($0) }
+        } else {
+            Section {
+                ForEach(pinned) { row($0) }
+                    .onMove { movePins(from: $0, to: $1) }
+                    .moveDisabled(server.readOnly)
+            } header: {
+                heading("Pinned")
+            }
+
+            if !recent.isEmpty {
+                Section {
+                    ForEach(recent) { row($0) }
+                } header: {
+                    heading("Recent")
+                }
+            }
         }
     }
 
@@ -172,8 +211,12 @@ struct AgentList: View {
         }
         .modifier(RowBackground(selected: selection == agent.id, compact: compact))
         .contextMenu {
+            pinButton(agent)
             renameButton(agent)
             deleteButton(agent)
+        }
+        .swipeActions(edge: .leading) {
+            pinButton(agent).tint(Color.brand)
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             deleteButton(agent).tint(.red)
@@ -209,6 +252,31 @@ struct AgentList: View {
         .accessibilityElement(children: .combine)
     }
 
+    private func heading(_ title: LocalizedStringKey) -> some View {
+        Text(title)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Color.quiet)
+            .textCase(nil)
+            #if os(macOS)
+            .padding(.leading, 8)
+            #else
+            .padding(.leading, compact ? -16 : 0)
+            #endif
+    }
+
+    private func movePins(from source: IndexSet, to destination: Int) {
+        var ids = server.pinnedAgents.map(\.id)
+        ids.move(fromOffsets: source, toOffset: destination)
+        editor.pin(ids, on: server)
+    }
+
+    private func pinButton(_ agent: Conversation) -> some View {
+        Button(agent.pinned == nil ? "Pin" : "Unpin", systemImage: agent.pinned == nil ? "pin" : "pin.slash") {
+            editor.togglePin(agent, on: server)
+        }
+        .disabled(server.readOnly)
+    }
+
     private func renameButton(_ agent: Conversation) -> some View {
         Button("Rename…", systemImage: "pencil") { editor.rename(agent) }
             .disabled(server.readOnly)
@@ -223,7 +291,7 @@ struct AgentList: View {
         do {
             try await server.refresh()
         } catch {
-            if !Task.isCancelled && server.agents.isEmpty { self.error = error.localizedDescription }
+            if !Task.isCancelled && server.agents.isEmpty { editor.error = error.localizedDescription }
         }
     }
 
@@ -231,7 +299,7 @@ struct AgentList: View {
         do {
             try await change()
         } catch {
-            self.error = error.localizedDescription
+            editor.error = error.localizedDescription
         }
     }
 
