@@ -25,6 +25,7 @@ final class Server {
     private(set) var retries = 0
     private var loadID: UUID?
     private var reached = false
+    private var savingPins: [String]?
     @ObservationIgnored private let chats = NSHashTable<ChatSession>.weakObjects()
 
     init(connection: Connection? = .saved()) {
@@ -45,6 +46,14 @@ final class Server {
         return reached ? "Reconnecting…" : "Connecting…"
     }
 
+    var pinnedAgents: [Conversation] {
+        agents.filter { $0.pinned != nil }.sorted { ($0.pinned ?? 0) < ($1.pinned ?? 0) }
+    }
+
+    var recentAgents: [Conversation] {
+        agents.filter { $0.pinned == nil }
+    }
+
     func agent(_ id: String?) -> Conversation? {
         agents.first { $0.id == id }
     }
@@ -61,6 +70,7 @@ final class Server {
             connections = [:]
             searchOffer = nil
             loadID = nil
+            savingPins = nil
             reached = false
             reachable = false
         }
@@ -118,6 +128,7 @@ final class Server {
         var sorted = agents.sorted { ($0.activity ?? 0) > ($1.activity ?? 0) }
         let reading = Set(chats.allObjects.filter(\.reading).compactMap(\.agentID))
         for index in sorted.indices where reading.contains(sorted[index].id) { sorted[index].unread = 0 }
+        if let savingPins { sorted = Self.pin(savingPins, in: sorted) }
 
         if sorted != self.agents {
             self.agents = sorted
@@ -209,6 +220,39 @@ final class Server {
             let agent = try await ChatAPI(connection: connection, id: id).rename(title)
             guard let index = agents.firstIndex(where: { $0.id == id }) else { return }
             agents[index] = agent
+        }
+    }
+
+    func pin(_ ids: [String]) async throws {
+        guard let connection, !readOnly else { return }
+
+        var saved = pinnedAgents.map(\.id)
+        let saving = savingPins != nil
+        savingPins = ids
+        agents = Self.pin(ids, in: agents)
+        guard !saving else { return }
+
+        do {
+            while let next = savingPins, next != saved {
+                try await ChatAPI.pin(connection, ids: next)
+                guard connection == self.connection else { return }
+                saved = next
+            }
+            savingPins = nil
+            loadID = nil
+        } catch {
+            guard connection == self.connection else { return }
+            savingPins = nil
+            agents = Self.pin(saved, in: agents)
+            throw error
+        }
+    }
+
+    private static func pin(_ ids: [String], in agents: [Conversation]) -> [Conversation] {
+        agents.map { agent in
+            var agent = agent
+            agent.pinned = ids.firstIndex(of: agent.id)
+            return agent
         }
     }
 

@@ -9,6 +9,7 @@ struct Conversation: Decodable, Equatable, Identifiable, Sendable {
     let lastMessage: String?
     let activity: Double?
     var unread: Int? = nil
+    var pinned: Int? = nil
 
     var name: String { title ?? "Agent" }
     var look: AgentLook { AgentLook(shape: shape ?? .home, color: tint ?? .teal) }

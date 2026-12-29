@@ -62,6 +62,7 @@ export type Chat = {
 
 const catalog = defineDoc<{
   chats: Chat[];
+  pinned?: number[];
   deletedKeys?: string[];
   erasing?: number[];
 }>({
@@ -101,10 +102,15 @@ export type ConversationSummary = {
   lastMessage: string;
   status: "idle" | "responding";
   unread: number;
+  pinned: number | null;
 };
 
 const unreadPage = 128;
 const maximumUnreadEntries = 512;
+
+function withoutPin(pinned: number[] = [], id: number) {
+  return pinned.filter((item) => item !== id);
+}
 
 async function latestEntry(tx: Tx, conversationId: ConversationId) {
   const page = await tx.scanEntries(
@@ -429,6 +435,7 @@ export async function openCatalog(
       const routines = await tx.doc(routineState);
       routines.items = routines.items.filter((item) => item.agent !== id);
       index.chats.splice(position, 1);
+      index.pinned = withoutPin(index.pinned, chat.id);
       if (!index.chats.length) {
         index.chats.push(await newChat(tx, "", "Chief", chat.internet === true));
       }
@@ -436,6 +443,25 @@ export async function openCatalog(
       unreadCounts.delete(conversationId);
       return "removed";
     }, context);
+  }
+
+  function pin(ids: string[]) {
+    return harness.commit(async (tx) => {
+      const index = await tx.doc(catalog);
+      index.pinned = ids.flatMap((id) => {
+        const chat = index.chats.find((item) => String(item.id) === id);
+        return chat
+          ? [
+              chat.id,
+            ]
+          : [];
+      });
+    }, context);
+  }
+
+  function pinPosition(id: number) {
+    const position = state?.value?.pinned?.indexOf(id) ?? -1;
+    return position < 0 ? null : position;
   }
 
   function forgetErased(erased: number[]) {
@@ -530,6 +556,7 @@ export async function openCatalog(
       lastMessage: last ? (sent ? sentText(sent) : messageText(last)).slice(0, 180) : "",
       status: live?.run && !isQuietTurn(messages) ? "responding" : "idle",
       unread: await unread(conversation, latest.items[0]?.id),
+      pinned: pinPosition(chat.id),
     };
   }
 
@@ -545,6 +572,7 @@ export async function openCatalog(
     remove,
     forgetErased,
     setTitle,
+    pin,
     read,
     totalUnread,
     summary,
