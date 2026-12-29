@@ -1,0 +1,27 @@
+name: Agent setup look
+on:
+  push:
+    branches: [claude/project-thread-ytc9kj]
+permissions:
+  contents: read
+concurrency:
+  group: agent-setup-look
+  cancel-in-progress: true
+jobs:
+  look:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo xcode-select --switch "$(ls -d /Applications/Xcode_27.3*.app | sort | tail -1)"
+      - uses: oven-sh/setup-bun@v2
+      - run: |
+          bun install --frozen-lockfile --ignore-scripts
+          bun .github/look/mock.ts & bun .github/look/serve.ts &
+          xcodebuild -resolvePackageDependencies -project apps/apple/Homeward.xcodeproj -scheme Homeward -clonedSourcePackagesDirPath $RUNNER_TEMP/p >/dev/null 2>&1
+          F=$(dirname "$(find $RUNNER_TEMP/p/artifacts -path '*macos-*' -name Sparkle.framework | head -1)")
+          xcrun --sdk macosx swiftc -parse-as-library -j 3 -swift-version 6 -target arm64-apple-macos26.0 -F "$F" -Xlinker -rpath -Xlinker "$F" $(find apps/apple/Homeward -name '*.swift' ! -name HomewardApp.swift) .github/look/SetupProbe.swift -o $RUNNER_TEMP/probe 2>&1 | grep -A6 error:
+          $RUNNER_TEMP/probe; echo "exit $?"
