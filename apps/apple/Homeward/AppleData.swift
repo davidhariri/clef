@@ -87,16 +87,17 @@ final class AppleDataReader {
     private let health = HealthReader()
     #endif
 
-    func requestPermission(for data: AppleData) async -> Bool {
+    func requestPermission(for data: AppleData) async throws -> Bool {
         switch data {
-        case .location: await location.requestPermission()
-        case .calendar: (try? await events.requestFullAccessToEvents()) ?? false
-        case .reminders: (try? await events.requestFullAccessToReminders()) ?? false
+        case .location: return await location.requestPermission()
+        case .calendar: return (try? await events.requestFullAccessToEvents()) ?? false
+        case .reminders: return (try? await events.requestFullAccessToReminders()) ?? false
         case .health:
             #if os(iOS)
-            await health.requestPermission()
+            try await health.requestPermission()
+            return true
             #else
-            false
+            return false
             #endif
         }
     }

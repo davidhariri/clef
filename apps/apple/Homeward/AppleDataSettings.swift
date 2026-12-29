@@ -86,8 +86,14 @@ struct AppleDataSettings: View {
     private func allow(_ data: AppleData) async {
         saving = true
         defer { saving = false }
-        guard await AppleDataReader.shared.requestPermission(for: data) else {
-            refused = data
+        failure = nil
+        do {
+            guard try await AppleDataReader.shared.requestPermission(for: data) else {
+                refused = data
+                return
+            }
+        } catch {
+            failure = "Couldn’t ask for access to \(data.title). Try again."
             return
         }
         guard let allowed else { return }

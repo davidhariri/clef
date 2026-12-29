@@ -23,15 +23,6 @@ struct ProbeView: View {
     private func seed() async {
         #if os(iOS)
         do {
-            let events = EKEventStore()
-            let event = EKEvent(eventStore: events)
-            event.title = "Ferry"; event.location = "Dock 2"; event.calendar = events.defaultCalendarForNewEvents
-            event.startDate = .now.addingTimeInterval(7200); event.endDate = .now.addingTimeInterval(10800)
-            try events.save(event, span: .thisEvent)
-            let reminder = EKReminder(eventStore: events)
-            reminder.title = "Buy tickets"; reminder.calendar = events.defaultCalendarForNewReminders()
-            reminder.dueDateComponents = Calendar.current.dateComponents([.year, .month, .day], from: .now)
-            try events.save(reminder, commit: true)
             let store = HKHealthStore()
             let types: Set<HKSampleType> = [HKQuantityType(.stepCount), HKQuantityType(.activeEnergyBurned), HKQuantityType(.restingHeartRate), HKQuantityType(.heartRateVariabilitySDNN), HKQuantityType(.bodyMass), HKCategoryType(.sleepAnalysis), HKWorkoutType.workoutType()]
             try await store.requestAuthorization(toShare: types, read: [])

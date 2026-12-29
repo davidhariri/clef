@@ -9,6 +9,13 @@ final class ShareTest: XCTestCase {
         continueAfterFailure = true
         let app = XCUIApplication(bundleIdentifier: "app.clef.chat")
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        app.launchArguments = ["-address", settings["ADDRESS"]!, "-seed", "YES"]
+        app.launch()
+        health(app, "0-seed-health")
+        let seeded = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Seed '")).firstMatch
+        _ = app.staticTexts["Seed done"].waitForExistence(timeout: 30)
+        print("SEEDED \(seeded.exists ? seeded.label : "none")")
+        app.terminate()
         app.launchArguments = ["-address", settings["ADDRESS"]!]
         app.launch()
         let link = app.buttons["Apple data"].firstMatch
@@ -33,15 +40,7 @@ final class ShareTest: XCTestCase {
             sleep(3)
         }
         capture("5-on")
-        app.terminate()
-        app.launchArguments += ["-seed", "YES"]
-        app.launch()
-        health(app, "6-seed-health")
-        let seeded = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Seed '")).firstMatch
-        _ = app.staticTexts["Seed done"].waitForExistence(timeout: 30)
-        print("SEEDED \(seeded.exists ? seeded.label : "none")")
-        sleep(60)
-        capture("7-seeded")
+        sleep(75)
         app.terminate()
         app.launchArguments = ["-address", settings["ADDRESS"]!, "-direct", "YES", "-AppleInterfaceStyle", "Dark"]
         XCUIDevice.shared.appearance = .dark

@@ -41,16 +41,11 @@ struct HealthReader: Sendable {
     private static let eveningOffset: TimeInterval = 6 * 3600
     private let store = HKHealthStore()
 
-    func requestPermission() async -> Bool {
+    func requestPermission() async throws {
         var types: Set<HKObjectType> = [HKCategoryType(.sleepAnalysis), HKWorkoutType.workoutType()]
         for quantity in Self.quantities { types.insert(HKQuantityType(quantity)) }
 
-        do {
-            try await store.requestAuthorization(toShare: [], read: types)
-            return true
-        } catch {
-            return false
-        }
+        try await store.requestAuthorization(toShare: [], read: types)
     }
 
     func read(_ days: DateInterval) async throws -> Summary {
