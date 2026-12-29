@@ -88,8 +88,7 @@ struct SecretEditor: View {
             .textInputAutocapitalization(.never)
             #endif
             .autocorrectionDisabled()
-            .navigationTitle(secret == nil ? "New Secret" : "Edit Secret")
-            .toolbarTitleDisplayMode(.inline)
+            .sheetTitle(secret == nil ? "New Secret" : "Edit Secret")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }.disabled(action != nil)

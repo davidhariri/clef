@@ -31,10 +31,11 @@ struct UpdateSettings: View {
 
     var body: some View {
         Section {
-            Toggle("Check for updates automatically", isOn: $checks)
-                .onChange(of: checks) { updater.automaticallyChecksForUpdates = checks }
-        } footer: {
-            Text("Homeward checks once a day and asks before it installs an update.")
+            Toggle(isOn: $checks) {
+                SettingsRow(symbol: "arrow.down.circle", title: Text("Check for updates automatically"),
+                            detail: Text("Once a day. Homeward asks before it installs one."))
+            }
+            .onChange(of: checks) { updater.automaticallyChecksForUpdates = checks }
         }
     }
 }

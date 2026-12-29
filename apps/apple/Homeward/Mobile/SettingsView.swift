@@ -11,9 +11,10 @@ struct SettingsView: View {
                 if let connection = server.connection { details(connection) }
                 if let connection = server.connection, !server.paused {
                     Section {
-                        NavigationLink("Providers") { ProviderSettings(server: server, connection: connection) }
+                        NavigationLink { ProviderSettings(server: server, connection: connection) } label: {
+                            SettingsRow(symbol: "sparkles", title: Text("Providers"), detail: Text("ChatGPT, Claude, Gemini and web search"))
+                        }
                     }
-
                     NotificationSettings()
                 }
 
@@ -31,11 +32,7 @@ struct SettingsView: View {
 
     private func details(_ connection: Connection) -> some View {
         Section {
-            LabeledContent("Status", value: server.status)
-            address(connection)
-            LabeledContent("Access token") {
-                Text("••••••••").accessibilityLabel("Saved")
-            }
+            ServerStatus(server: server, name: connection.server.host() ?? connection.server.absoluteString)
             NavigationLink("Change Server or Token") {
                 ConnectionView(server: connection.server) { next in
                     server.connect(next)
@@ -50,8 +47,6 @@ struct SettingsView: View {
                 Button("Disconnect", action: server.disconnect)
                     .tint(.red)
             }
-        } header: {
-            Text("Server")
         } footer: {
             if let error = server.error {
                 Text(error.localizedDescription).foregroundStyle(.red)
@@ -61,23 +56,6 @@ struct SettingsView: View {
                 Text("Disconnecting affects only this device. Your address and token stay saved.")
             }
         }
-    }
-
-    private func address(_ connection: Connection) -> some View {
-        let value = Text(verbatim: connection.server.absoluteString).foregroundStyle(Color.quiet)
-
-        return ViewThatFits(in: .horizontal) {
-            HStack {
-                Text("Address").fixedSize()
-                Spacer()
-                value.fixedSize()
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Address")
-                value.fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .accessibilityElement(children: .combine)
     }
 }
 #endif

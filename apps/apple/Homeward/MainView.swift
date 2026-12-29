@@ -69,8 +69,6 @@ private struct MainView: View {
             AgentSettingsView(server: server, api: ChatAPI(connection: connection, id: agent.id), agentName: agent.name,
                               path: editor.settingsPath) { settings in
                 server.update(agent.id, tint: settings.tint, shape: settings.shape)
-            } finished: {
-                editor.configuring = nil
             }
         }
         .onChange(of: reduceMotion, initial: true) { chat.reduceMotion = reduceMotion }

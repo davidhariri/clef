@@ -43,12 +43,8 @@ struct LookPicker: View {
             .scrollBounceBehavior(.basedOnSize)
             .background(Color.surface)
             .disabled(saving)
-            #if os(macOS)
-            .toolbarBackground(Color.surface, for: .windowToolbar)
-            .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
-            #endif
-            .navigationTitle("Pick a Look")
-            .toolbarTitleDisplayMode(.inline)
+            .softTopEdge()
+            .sheetTitle("Pick a Look")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }.disabled(saving)

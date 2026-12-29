@@ -75,26 +75,6 @@ extension PlatformFont {
     }
 }
 
-struct SettingsForm<Content: View>: View {
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        Form {
-            #if os(macOS)
-            content
-            #else
-            Group { content }.listRowBackground(Color.card)
-            #endif
-        }
-        .scrollContentBackground(.hidden)
-        .pageBackground()
-        #if os(macOS)
-        .toolbarBackground(Color.surface, for: .windowToolbar)
-        .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
-        #endif
-    }
-}
-
 extension View {
     func homewardStyle() -> some View {
         #if os(macOS)
@@ -121,38 +101,12 @@ extension View {
         #endif
     }
 
-    @ViewBuilder
-    func destructiveText() -> some View {
-        #if os(iOS)
-        modifier(DestructiveText())
-        #else
-        self
-        #endif
-    }
-
     func prominentButton() -> some View {
         buttonStyle(.borderedProminent).tint(Color.ink).foregroundStyle(Color.surface)
-    }
-
-    @ViewBuilder
-    func sheetSize(height: CGFloat = 460) -> some View {
-        #if os(macOS)
-        formStyle(.grouped).frame(width: 480, height: height).homewardSheet()
-        #else
-        self
-        #endif
     }
 }
 
 #if os(iOS)
-private struct DestructiveText: ViewModifier {
-    @Environment(\.isEnabled) private var enabled
-
-    func body(content: Content) -> some View {
-        content.foregroundStyle(enabled ? Color.red : Color.quiet)
-    }
-}
-
 enum NavigationTitles {
     @MainActor static func style() {
         let bar = UINavigationBar.appearance()

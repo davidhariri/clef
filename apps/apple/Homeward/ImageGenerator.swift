@@ -24,8 +24,7 @@ struct ImageGenerator: View {
                     editor
                 }
             }
-            .navigationTitle(result == nil ? "Generate Image" : "Generated Image")
-            .toolbarTitleDisplayMode(.inline)
+            .sheetTitle(result == nil ? "Generate Image" : "Generated Image")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(result == nil ? "Close" : "Done") { dismiss() }

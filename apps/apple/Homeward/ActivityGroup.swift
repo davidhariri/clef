@@ -114,15 +114,40 @@ struct ActivityStats {
         return (Double(ms) / 1000).formatted(.number.precision(.fractionLength(1))) + " s"
     }
 
+    var tokens: String {
+        let counts = [message.input.map { "\(Self.count($0)) in" }, message.output.map { "\(Self.count($0)) out" }]
+        return (counts.compactMap { $0 } + ["\(cache) cached"] + [speed].compactMap { $0 }).joined(separator: " · ")
+    }
+
     var summary: String {
         [speed, latency, "\(cache) cached"].compactMap { $0 }.joined(separator: " · ")
     }
+}
 
-    var details: String {
-        [speed.map { "Output speed: \($0)" }, latency.map { "Turn duration: \($0)" },
-         message.cached.map { "Cached tokens: \($0.formatted()) (\(cache))" },
-         message.input.map { "Input tokens: \($0.formatted())" },
-         message.output.map { "Output tokens: \($0.formatted())" }]
-            .compactMap { $0 }.joined(separator: "\n")
+struct Usage {
+    let calls: Int
+    let input: Int?
+    let output: Int?
+    let cached: Int?
+    let time: String?
+    let speed: String?
+
+    init(_ messages: [Snapshot.Message]) {
+        func total(_ field: KeyPath<Snapshot.Message, Int?>) -> Int? {
+            let values = messages.compactMap { $0[keyPath: field] }
+            return values.isEmpty ? nil : values.reduce(0, +)
+        }
+
+        calls = messages.count
+        input = total(\.input)
+        output = total(\.output)
+        cached = total(\.cached)
+        time = messages.last { $0.turnLatencyMs != nil }.flatMap { ActivityStats(message: $0).latency }
+        speed = messages.last { $0.tokensPerSecond != nil }.flatMap { ActivityStats(message: $0).speed }
+    }
+
+    var cachedShare: Double? {
+        guard let input, input > 0, let cached else { return nil }
+        return Double(cached) / Double(input)
     }
 }
