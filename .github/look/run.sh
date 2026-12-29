@@ -11,7 +11,7 @@ rm $work/sources/HomewardApp.swift
 show() { sips -s format jpeg -s formatOptions 62 -Z ${3:-1100} "$2" --out $work/$1.jpg > /dev/null; echo "PICTURE $1 $(base64 -i $work/$1.jpg | tr -d '\n')"; }
 
 if [ "$1" = ios ]; then
-LOOKS="light:rail light:mention light:unshared light:share light:shared light:member light:settings light:people light:person light:devices light:invite light:adddevice light:join light:signin light:connect light:membersettings dark:chat dark:shared dark:join"
+LOOKS="light:rail,light:chat,light:mention,light:unshared,light:share,light:shared,light:member,light:settings,light:people,light:person,light:devices,light:invite,light:adddevice,light:join,light:signin,light:connect,light:membersettings,dark:chat,dark:shared,dark:join"
 app=build/Build/Products/Debug-iphonesimulator/Homeward.app
 if [ -d $app ]; then
   probe=$work/Look.app; mkdir -p $probe
@@ -23,22 +23,17 @@ P
   within 600 xcrun --sdk iphonesimulator swiftc -Onone -j 3 -parse-as-library -swift-version 6 -target arm64-apple-ios18.0-simulator $(find $work/sources -name '*.swift') .github/look/Look.swift -o $probe/Look 2>&1 | grep -A4 error: | head -60
   stamp compiled; ls $probe
   codesign --force --sign - $probe
-  device=$(xcrun simctl list devices available | grep -m1 "iPhone 17 (" | grep -oE '[0-9A-F-]{36}')
-  within 60 xcrun simctl boot $device; within 300 xcrun simctl bootstatus $device | tail -1; sleep 20; stamp booted
-  within 120 xcrun simctl install $device $probe
-  start() { within 60 xcrun simctl shutdown $device; within 60 xcrun simctl boot $device; within 240 xcrun simctl bootstatus $device | tail -1; sleep 15; within 120 xcrun simctl install $device $probe; stamp started; }
-  take() {
-    within 30 xcrun simctl ui $device appearance $1
-    SIMCTL_CHILD_LOOK=$2 within 40 xcrun simctl launch --terminate-running-process $device app.homeward.look > /dev/null 2>&1
-    sleep ${3:-7}
-    within 40 xcrun simctl io $device screenshot $work/$1-$2.png > /dev/null 2>&1
-    [ -s $work/$1-$2.png ]
-  }
-  for look in $LOOKS; do
-    mode=${look%%:*}; name=${look##*:}
-    take $mode $name || { stamp retry $name; start; take $mode $name 12; } || continue
-    show ios-$mode-$name $work/$mode-$name.png 900
+  mkdir -p /tmp/album
+  for try in 1 2; do
+    killall -9 com.apple.CoreSimulator.CoreSimulatorService; sleep 5
+    device=$(within 60 xcrun simctl create Look com.apple.CoreSimulator.SimDeviceType.iPhone-17)
+    within 60 xcrun simctl boot $device; within 240 xcrun simctl bootstatus $device > /dev/null; stamp booted; sleep 75
+    within 120 xcrun simctl install $device $probe; stamp installed
+    SIMCTL_CHILD_LOOK=$LOOKS within 60 xcrun simctl launch $device app.homeward.look; stamp launched
+    for i in $(seq 40); do [ -e /tmp/album/done ] && break; sleep 5; done
+    ls /tmp/album; [ -e /tmp/album/done ] && break
   done
+  for f in /tmp/album/*.png; do n=$(basename $f .png); show ios-$n $f 900; done
 fi
 
 exit 0

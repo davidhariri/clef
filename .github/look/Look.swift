@@ -7,7 +7,7 @@ struct Demo: Decodable {
     static let shared = try! JSONDecoder().decode(Demo.self, from: Data(contentsOf: URL(filePath: "/tmp/demo.json")))
 }
 
-let screen = ProcessInfo.processInfo.environment["LOOK"] ?? "rail"
+@MainActor var screen = ProcessInfo.processInfo.environment["LOOK"] ?? "rail"
 
 @main
 struct LookApp: App {
@@ -19,17 +19,47 @@ struct LookApp: App {
 
     var body: some Scene {
         WindowGroup {
+            #if os(iOS)
+            Album()
+            #else
             Look().homewardStyle()
-                #if os(macOS)
                 .buttonBorderShape(.capsule)
                 .background(LookWindow())
-                #endif
+            #endif
         }
         #if os(macOS)
         .defaultSize(width: 980, height: 680)
         #endif
     }
 }
+
+#if os(iOS)
+struct Album: View {
+    @State private var name = ""
+
+    var body: some View {
+        ZStack {
+            if !name.isEmpty { Look().homewardStyle().id(name) }
+        }
+        .task {
+            for item in screen.split(separator: ",").map(String.init) {
+                let parts = item.split(separator: ":").map(String.init)
+                let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+                window?.overrideUserInterfaceStyle = parts[0] == "dark" ? .dark : .light
+                screen = parts[1]
+                name = item
+                try? await Task.sleep(for: .seconds(6))
+                guard let window else { print("LOOK FAILED window"); continue }
+                let picture = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+                    window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+                }
+                try? picture.pngData()?.write(to: URL(filePath: "/tmp/album/\(parts[0])-\(parts[1]).png"))
+            }
+            try? Data().write(to: URL(filePath: "/tmp/album/done"))
+        }
+    }
+}
+#endif
 
 #if os(macOS)
 struct LookWindow: NSViewRepresentable {
