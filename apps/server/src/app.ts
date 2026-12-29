@@ -3,6 +3,7 @@ import type { Access } from "./access/index.ts";
 import { handleConnectionRequest } from "./connections/index.ts";
 import { type Conversations, handleConversationRequest } from "./conversations/index.ts";
 import { handleCustomInstructionsRequest } from "./custom-instructions/index.ts";
+import { handleDeviceRequest } from "./devices/index.ts";
 import { sendError, sendJson } from "./http/index.ts";
 import { handleNotificationRequest } from "./notifications/index.ts";
 import type { Providers } from "./providers/index.ts";
@@ -60,6 +61,8 @@ async function handleRequest(
   }
 
   if (await handleConnectionRequest(conversations.connections, request, response)) return;
+
+  if (await handleDeviceRequest(conversations.devices, request, response)) return;
 
   if (await handleSecretRequest(secrets, conversations.has, request, response)) return;
 

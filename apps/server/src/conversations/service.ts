@@ -23,6 +23,7 @@ import {
   installCustomInstructions,
   instructionFiles,
 } from "../custom-instructions/index.ts";
+import { type DeviceManager, openDevices, useDevices } from "../devices/index.ts";
 import { HttpError } from "../http/index.ts";
 import { logWarning } from "../log/index.ts";
 import { type Notifications, notifications } from "../notifications/index.ts";
@@ -66,6 +67,8 @@ import { openTranscript } from "./transcript.ts";
 
 export type { ConversationSummary } from "./catalog.ts";
 
+const deviceMilliseconds = 30_000;
+
 type MessageInput = {
   text: string;
   utcOffsetMinutes: number;
@@ -85,6 +88,7 @@ export type Conversations = {
   routines: ReturnType<typeof routines>;
   customInstructions: CustomInstructions;
   connections: ConnectionRequests;
+  devices: DeviceManager;
   push: Notifications;
   close(): Promise<void>;
   create(key: string, title: string): Promise<ConversationSummary | undefined>;
@@ -196,6 +200,12 @@ export async function openConversations(options: ConversationOptions): Promise<C
   const connectionUse = useConnections(connections, agentOf);
   registry.install(connectionUse);
   registry.install(manageConnections(connections, agentOf));
+  const devices = openDevices(options.dataDirectory, catalog.has, deviceMilliseconds);
+  const deviceUse = useDevices(devices, agentOf, async (read, agent, context) => {
+    const state = await read.snapshot(messageState, Number(agent) as ConversationId, context);
+    return state?.device?.installation?.toLowerCase();
+  });
+  registry.install(deviceUse);
 
   for (const chat of catalog.chats()) {
     const conversation = await catalog.get(String(chat.id));
@@ -246,6 +256,7 @@ export async function openConversations(options: ConversationOptions): Promise<C
     coding.extension,
     webExtension,
     connectionUse,
+    deviceUse,
   ]);
   registry.install(agentMessaging(harness, registry, storage, catalog, mutate, push));
 
@@ -269,6 +280,7 @@ export async function openConversations(options: ConversationOptions): Promise<C
       resume: resumeConnected(harness, catalog, push),
       icon: web.icon,
     },
+    devices,
     push,
     schedule,
     generateImage,
@@ -329,6 +341,7 @@ function createConversations(
   files: InstructionFiles,
   web: WebAccess,
   connections: ConnectionRequests,
+  devices: DeviceManager,
   push: Notifications,
   schedule: Conversations["routines"],
   generateImage: Conversations["generateImage"],
@@ -461,6 +474,7 @@ function createConversations(
       },
     },
     connections,
+    devices,
     push,
     generateImage,
     async close() {
@@ -469,6 +483,7 @@ function createConversations(
       notes.close();
       push.close();
       web.close();
+      devices.close();
       catalog.state.dispose();
       await harness.close(BACKGROUND_CONTEXT);
       pictures.close();
@@ -487,6 +502,7 @@ function createConversations(
         if (result === "removed") {
           pictures.remove(id);
           connections.forget(id);
+          devices.forget(id);
           divideSecrets(
             secrets,
             catalog.chats().map((chat) => String(chat.id)),
