@@ -5,25 +5,26 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>Homeward</title>
         <sparkle:bundleIdentifier>app.clef.chat</sparkle:bundleIdentifier>
         <item>
-            <title>0.1.88</title>
-            <pubDate>Tue, 29 Dec 2026 13:49:21 +0000</pubDate>
-            <sparkle:version>72</sparkle:version>
-            <sparkle:shortVersionString>0.1.88</sparkle:shortVersionString>
+            <title>0.1.89</title>
+            <pubDate>Tue, 29 Dec 2026 18:20:30 +0000</pubDate>
+            <sparkle:version>73</sparkle:version>
+            <sparkle:shortVersionString>0.1.89</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="markdown"><![CDATA[Update the server and Homeward on all your devices together. Older apps don't work fully with this server, and a server can't go back to an older version afterwards.
+            <description sparkle:format="markdown"><![CDATA[Update the server and Homeward on all your devices together. Agents can only read Apple data when both are up to date.
 
-- Homeward for Mac can download and run Gemma 4 itself on a Mac with 24 GB of memory or more. No other app is needed. On Macs with less memory, setup recommends ChatGPT. Ollama still works.
-- Each agent has its own connections, secrets, home folder and Internet switch, in Agent Settings.
-- Settings, Agent Settings and the Nerd Mode details have a new look.
-- Pin agents to the top of the sidebar.
+- Agents can read your location, calendar, reminders and, on iPhone, Health, while Homeward is open. Everything is off until you turn it on for an agent under Agent Settings, Apple data. Agents can't change any of it.
+- Replying to a message now shows the original in a thin outline above your reply.
+- iPhone reply alerts: if setup fails, Homeward now replaces a device key that Apple no longer accepts and tries again by itself. If it still can't finish, Settings shows the reason and a Try Again button.
+- Homeward now offers Gemma 4 only on Macs with 128 GB of memory or more, because it could use over 30 GB to read a longer chat with pictures. If you already downloaded it on a Mac with less, pick another model for its agents in Agent Settings, and remove the download under Settings, Providers to free 9 GB. A fix that brings it back to smaller Macs is in progress.
+- Long chats no longer get stuck when an agent switches to a model with a smaller context.
 
 
 ]]></description>
-            <enclosure url="https://github.com/davidhariri/homeward/releases/download/v0.1.0-alpha.88/Homeward.zip" length="83014913" type="application/octet-stream" sparkle:edSignature="n1BcedYj3waWczfABT0Ce+NGQyvfEkpuLhU9TvVnl7jJT0xxC52S6Nn9sQrQ1t4Ud+gpz5sa2+GMITMana3uCw=="></enclosure>
+            <enclosure url="https://github.com/davidhariri/homeward/releases/download/v0.1.0-alpha.89/Homeward.zip" length="83084472" type="application/octet-stream" sparkle:edSignature="ZYGWoSV+xJiBpSgUw90O47HdeYBcW+FkzKSrpPhjlBLGf4QhKXcB/YjZze3wDFiRv5/gG6F6MJXX76T28IUPAQ=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: Q9odJUK8Pkndc3B8xqtSlf7gVLCUwQ8xcV0S4u1J4cpibxptgdyTJCEY+sf4dlpVRSMYmh2MrtMVRQ17QBgdAA==
-length: 1851
+edSignature: b4z3lfNAWnElHjADCt+L8Cvy1MSrRnr3jm7V4fNc8gdAyJHTlzdfqtev+qouJinma9FAgi6Tr9+9rSZMevOnBg==
+length: 2370
 -->
