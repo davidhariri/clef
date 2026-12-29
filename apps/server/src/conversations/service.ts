@@ -536,7 +536,7 @@ function createConversations({
       content,
       group: group && {
         content,
-        addressed: group.agent || reply?.role === "assistant" || people.all().length === 1,
+        addressed: group.agent || reply?.role === "assistant" || people.members().length === 1,
         text: text.trim() || "Sent an attachment",
         mentions: group.mentions,
       },

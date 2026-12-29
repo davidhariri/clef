@@ -278,6 +278,9 @@ function idle(id: string, more = 0) {
 
 test("a shared agent hears everyone and answers only when mentioned or replied to", async () => {
   const { id, nora, theo } = await kitchen();
+  await server.owner.request("POST", "/people", {
+    name: "Not here yet",
+  });
   expect((await nora.chats()).find((chat: { id: string }) => chat.id === id)).toMatchObject({
     shared: true,
     unread: 0,

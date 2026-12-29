@@ -120,6 +120,10 @@ export function peopleStore(directory: string) {
     all: () => [
       ...people.values(),
     ],
+    members: () =>
+      [
+        ...people.values(),
+      ].filter((person) => person.owner || devices.get(person.id)),
     find: (id: string) => people.get(id),
     add(name: string) {
       const id = randomUUID();
@@ -203,4 +207,4 @@ export function peopleStore(directory: string) {
 }
 
 export type People = ReturnType<typeof peopleStore>;
-export type Directory = Pick<People, "all" | "find">;
+export type Directory = Pick<People, "all" | "find" | "members">;

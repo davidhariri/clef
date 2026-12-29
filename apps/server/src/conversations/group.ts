@@ -34,7 +34,7 @@ export function senderOf(entry: EntryRecord) {
 export function groupOf(people: Directory, you: string): Group {
   return {
     you,
-    people: people.all().map(({ id, name }) => ({
+    people: people.members().map(({ id, name }) => ({
       id,
       name,
     })),

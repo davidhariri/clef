@@ -48,9 +48,12 @@ await ask(nora, kitchen, "@Kitchen add it to the list", "Added. That makes seven
 await ask(owner, kitchen, "@Kitchen what can we cook tonight without it?", "Lemon pasta with butter. You have everything for it, and it takes 20 minutes.", {
   mentions: [{ id: kitchen, name: "Kitchen", offset: 0 }],
 });
+replies.push("👍", "👍");
 const { messages } = await owner.get(`/conversations/${kitchen}`);
 await nora.request("PUT", `/conversations/${kitchen}/messages/${messages.at(-1).id}/reaction`, { reaction: "❤️" });
 await owner.request("PUT", `/conversations/${kitchen}/messages/${messages.at(-1).id}/reaction`, { reaction: "👍" });
+await until(() => replies.length === 0);
+await idle(kitchen);
 await theo.say(kitchen, "yes to pasta");
 await theo.say(kitchen, "I can cook");
 const invited = (await owner.request("POST", "/people", { name: "Ana" })).body;

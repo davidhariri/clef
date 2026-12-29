@@ -11,6 +11,7 @@ rm $work/sources/HomewardApp.swift
 show() { sips -s format jpeg -s formatOptions 62 -Z ${3:-1100} "$2" --out $work/$1.jpg > /dev/null; echo "PICTURE $1 $(base64 -i $work/$1.jpg | tr -d '\n')"; }
 
 if [ "$1" = ios ]; then
+LOOKS="light:rail light:chat light:mention light:unshared light:share light:shared light:member light:settings light:people light:person light:devices light:invite light:adddevice light:join light:signin light:connect light:membersettings dark:chat dark:shared dark:join"
 app=build/Build/Products/Debug-iphonesimulator/Homeward.app
 if [ -d $app ]; then
   probe=$work/Look.app; mkdir -p $probe
@@ -25,13 +26,17 @@ P
   device=$(xcrun simctl list devices available | grep -m1 "iPhone 17 (" | grep -oE '[0-9A-F-]{36}')
   within 60 xcrun simctl boot $device; within 300 xcrun simctl bootstatus $device | tail -1; sleep 20; stamp booted
   within 120 xcrun simctl install $device $probe
-  for look in light:rail light:chat light:mention light:unshared light:share light:shared light:member light:settings light:people light:person light:devices light:invite light:adddevice light:join light:signin light:connect light:membersettings dark:rail dark:chat dark:join; do
+  start() { within 60 xcrun simctl shutdown $device; within 60 xcrun simctl boot $device; within 240 xcrun simctl bootstatus $device | tail -1; sleep 15; within 120 xcrun simctl install $device $probe; stamp started; }
+  take() {
+    within 30 xcrun simctl ui $device appearance $1
+    SIMCTL_CHILD_LOOK=$2 within 40 xcrun simctl launch --terminate-running-process $device app.homeward.look > /dev/null 2>&1
+    sleep ${3:-7}
+    within 40 xcrun simctl io $device screenshot $work/$1-$2.png > /dev/null 2>&1
+    [ -s $work/$1-$2.png ]
+  }
+  for look in $LOOKS; do
     mode=${look%%:*}; name=${look##*:}
-    within 30 xcrun simctl ui $device appearance $mode
-    SIMCTL_CHILD_LOOK=$name within 40 xcrun simctl launch --terminate-running-process $device app.homeward.look > $work/$name.log 2>&1
-    sleep 7
-    within 40 xcrun simctl io $device screenshot $work/$mode-$name.png > /dev/null 2>&1
-    stamp $name
+    take $mode $name || { stamp retry $name; start; take $mode $name 12; } || continue
     show ios-$mode-$name $work/$mode-$name.png 900
   done
 fi
