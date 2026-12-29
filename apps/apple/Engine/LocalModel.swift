@@ -40,6 +40,7 @@ actor LocalModel {
     private static let keptConversations = 2
     private static let mostRefusedCalls = 3
     private static let spareMemory = 512 * 1024 * 1024
+    private static let workingMemory = 4 * 1024 * 1024 * 1024
 
     private let container: ModelContainer
     private let tokenizer: any Tokenizer
@@ -52,6 +53,7 @@ actor LocalModel {
     init(folder: URL, context: Int) async throws {
         Memory.cacheLimit = Self.spareMemory
         let container = try await loadModelContainer(from: folder, using: ModelTokenizerLoader())
+        Memory.memoryLimit = Memory.activeMemory + Self.workingMemory
         let configuration = await container.configuration
         self.container = container
         self.context = context
