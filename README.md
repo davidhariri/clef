@@ -1,6 +1,6 @@
 # Homeward
 
-Homeward runs personal agents on your own computer. Message them from your Mac, iPhone, and iPad. It works with [Ollama](https://ollama.com) and [Tailscale](https://tailscale.com). See [the website](https://davidhariri.github.io/homeward/) for pictures.
+Homeward runs personal agents on your own computer. Message them from your Mac, iPhone, and iPad. It works with [Ollama](https://ollama.com) and [Tailscale](https://tailscale.com). See [the website](https://homeward.dhariri.com/) for pictures.
 
 > [!NOTE]
 > Homeward is an early beta. APIs, storage formats, and setup may change without notice.
