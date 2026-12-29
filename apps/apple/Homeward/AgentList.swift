@@ -260,7 +260,7 @@ struct AgentList: View {
             #if os(macOS)
             .padding(.leading, 8)
             #else
-            .listRowInsets(compact ? EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0) : nil)
+            .padding(.leading, compact ? -16 : 0)
             #endif
     }
 
