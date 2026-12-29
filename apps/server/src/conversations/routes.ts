@@ -6,7 +6,6 @@ import { fileContent } from "./attachments.ts";
 import { type AgentShape, agentShapes, type SettingsChange } from "./catalog.ts";
 import { mentionInput } from "./mentions.ts";
 import { messageId } from "./message-target.ts";
-import type { ModelChoice } from "./model.ts";
 import { imageModel } from "./openai-images.ts";
 import { isReaction } from "./reactions.ts";
 import { routineTimeZone } from "./routine-input.ts";
@@ -385,14 +384,6 @@ async function handleSettings(
   sendJson(response, 200, await conversations.settings(id, change));
 }
 
-const settingsFields = new Set([
-  "tint",
-  "shape",
-  "provider",
-  "model",
-  "thinkingLevel",
-]);
-
 function isTint(value: unknown): value is number | null {
   return (
     value === null ||
@@ -404,51 +395,38 @@ function isShape(value: unknown): value is AgentShape {
   return agentShapes.some((shape) => shape === value);
 }
 
-function modelSelection(body: object): ModelChoice | null | undefined {
-  if (!("provider" in body || "model" in body)) return;
-  if (!("provider" in body && "model" in body)) return null;
-
-  const { provider, model } = body;
-  return typeof provider === "string" && typeof model === "string"
-    ? {
-        provider,
-        model,
-      }
-    : null;
-}
+const settingsFields = new Map<string, (value: unknown) => boolean>(
+  Object.entries({
+    tint: isTint,
+    shape: isShape,
+    internet: (value: unknown) => typeof value === "boolean",
+    thinkingLevel: (value: unknown) => typeof value === "string",
+    provider: (value: unknown) => typeof value === "string",
+    model: (value: unknown) => typeof value === "string",
+  }),
+);
 
 function settingsChange(body: unknown): SettingsChange {
-  const invalid = new HttpError(
-    400,
-    "invalid_settings",
-    "Set tint, shape, thinking level, or a provider and model pair",
-  );
-  if (!body || typeof body !== "object" || Array.isArray(body)) throw invalid;
+  const fields =
+    body && typeof body === "object" && !Array.isArray(body) ? Object.entries(body) : [];
+  const valid = fields.every(([name, value]) => settingsFields.get(name)?.(value));
+  const { provider, model, ...change } = Object.fromEntries(fields);
+  if (!fields.length || !valid || (provider === undefined) !== (model === undefined))
+    throw new HttpError(
+      400,
+      "invalid_settings",
+      "Set tint, shape, internet, thinking level, or a provider and model pair",
+    );
 
-  const change: SettingsChange = {};
-  const keys = Object.keys(body);
-  if (!keys.length || keys.some((key) => !settingsFields.has(key))) throw invalid;
-
-  if ("tint" in body) {
-    if (!isTint(body.tint)) throw invalid;
-    change.tint = body.tint;
-  }
-
-  if ("shape" in body) {
-    if (!isShape(body.shape)) throw invalid;
-    change.shape = body.shape;
-  }
-
-  if ("thinkingLevel" in body) {
-    if (typeof body.thinkingLevel !== "string") throw invalid;
-    change.thinkingLevel = body.thinkingLevel;
-  }
-
-  const selection = modelSelection(body);
-  if (selection === null) throw invalid;
-  if (selection) change.selection = selection;
-
-  return change;
+  return {
+    ...change,
+    ...(provider && {
+      selection: {
+        provider,
+        model,
+      },
+    }),
+  };
 }
 
 function idempotencyKey(request: IncomingMessage): string {

@@ -3,7 +3,7 @@ import SwiftUI
 
 struct ConnectionSettings: View {
     let server: Server
-    let connection: Connection
+    let api: ChatAPI
     @State private var adding = false
     @State private var failure: String?
     #if os(macOS)
@@ -12,7 +12,7 @@ struct ConnectionSettings: View {
 
     var body: some View {
         SettingsForm {
-            if let services = server.connections {
+            if let services = server.connections(of: api.id) {
                 if !services.isEmpty { list(services) }
                 addConnection(first: services.isEmpty)
             } else if let failure {
@@ -29,11 +29,11 @@ struct ConnectionSettings: View {
         .toolbarTitleDisplayMode(.inline)
         .task { await load() }
         .refreshable { await load() }
-        .sheet(isPresented: $adding) { NewConnection(server: server, connection: connection) }
+        .sheet(isPresented: $adding) { NewConnection(server: server, api: api) }
         #if os(macOS)
         .sheet(item: $selected) { service in
             NavigationStack {
-                ConnectionDetails(server: server, connection: connection, service: service)
+                ConnectionDetails(server: server, api: api, service: service)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) { Button("Done") { selected = nil } }
                     }
@@ -48,25 +48,25 @@ struct ConnectionSettings: View {
             ForEach(services) { service in
                 #if os(macOS)
                 HStack {
-                    ConnectionLabel(service: service, connection: connection)
+                    ConnectionLabel(service: service, connection: api.connection)
                     Spacer()
                     status(service)
                     Button("Edit…") { selected = service }.accessibilityLabel("Edit \(service.name)")
                 }
                 #else
                 NavigationLink {
-                    ConnectionDetails(server: server, connection: connection, service: service)
+                    ConnectionDetails(server: server, api: api, service: service)
                 } label: {
                     LabeledContent {
                         status(service)
                     } label: {
-                        ConnectionLabel(service: service, connection: connection)
+                        ConnectionLabel(service: service, connection: api.connection)
                     }
                 }
                 #endif
             }
         } footer: {
-            Text("All your agents share these. They can add, change and remove them. They always check with you before buying anything.")
+            Text("Only this agent can use these. It can add, change and remove them. It always checks with you before buying anything.")
         }
     }
 
@@ -80,7 +80,7 @@ struct ConnectionSettings: View {
             Button("Add Connection") { adding = true }
         } footer: {
             if first {
-                Text("Connections let your agents use other services, such as your tasks or your calendar. You can also just ask an agent to connect one.")
+                Text("Connections let this agent use other services, such as your tasks or your calendar. You can also just ask it to connect one.")
             }
         }
     }
@@ -88,28 +88,10 @@ struct ConnectionSettings: View {
     private func load() async {
         failure = nil
         do {
-            try await server.loadConnections()
+            try await server.loadConnections(of: api.id)
         } catch {
             if !Task.isCancelled { failure = ConnectionError.message(for: error) }
         }
-    }
-}
-
-struct ConnectionsSheet: View {
-    let server: Server
-    let connection: Connection
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            ConnectionSettings(server: server, connection: connection)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { dismiss() }
-                    }
-                }
-        }
-        .sheetSize()
     }
 }
 
@@ -124,7 +106,7 @@ private struct ConnectionLabel: View {
                      source: .connection(connection, service.id))
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: service.name)
-                Text(verbatim: service.origin)
+                Text(verbatim: service.site)
                     .font(.footnote)
                     .foregroundStyle(Color.quiet)
             }
@@ -138,7 +120,7 @@ private struct ConnectionDetails: View {
     private enum Action { case rename, signIn, signOut, remove }
 
     let server: Server
-    let connection: Connection
+    let api: ChatAPI
     let service: AgentConnection
     @Environment(\.dismiss) private var dismiss
     @Environment(\.webAuthenticationSession) private var browser
@@ -148,7 +130,7 @@ private struct ConnectionDetails: View {
     @State private var failure: String?
 
     var body: some View {
-        let current = server.connections?.first { $0.id == service.id } ?? service
+        let current = server.connections(of: api.id)?.first { $0.id == service.id } ?? service
 
         SettingsForm {
             Section {
@@ -163,8 +145,6 @@ private struct ConnectionDetails: View {
                     Text(verbatim: current.url.absoluteString).textSelection(.enabled)
                 }
                 LabeledContent("Status", value: current.status == .signIn ? "Needs sign-in" : current.summary)
-            } footer: {
-                Text(verbatim: current.origin + ". All your agents can use it.")
             }
 
             if current.canSignIn {
@@ -178,8 +158,8 @@ private struct ConnectionDetails: View {
                     }
                 } footer: {
                     Text(signedIn
-                         ? "Your agents can act in this account. Your server keeps the sign-in encrypted."
-                         : "Sign in so your agents can use your account. Homeward never sees your password.")
+                         ? "This agent can act in this account. Your server keeps the sign-in encrypted."
+                         : "Sign in so this agent can use your account. Homeward never sees your password.")
                 }
             }
 
@@ -203,7 +183,7 @@ private struct ConnectionDetails: View {
             Button("Cancel", role: .cancel) {}
             Button("Remove", role: .destructive) { perform(.remove) }
         } message: {
-            Text("None of your agents will be able to use it.")
+            Text("This agent won’t be able to use it.")
         }
         .alert("Couldn’t Change \(current.name)", isPresented: Binding(
             get: { failure != nil }, set: { if !$0 { failure = nil } }
@@ -230,22 +210,22 @@ private struct ConnectionDetails: View {
             defer { action = nil }
             do {
                 try await run(next)
-                await server.refreshConnections()
+                await server.refreshConnections(of: api.id)
                 if next == .remove { dismiss() }
             } catch is CancellationError {
             } catch {
                 failure = ConnectionError.message(for: error)
-                await server.refreshConnections()
+                await server.refreshConnections(of: api.id)
             }
         }
     }
 
     private func run(_ action: Action) async throws {
         switch action {
-        case .rename: try await ChatAPI.changeConnection(connection, .rename(service.id, name))
-        case .signOut: try await ChatAPI.changeConnection(connection, .signOut(service.id))
-        case .remove: try await ChatAPI.changeConnection(connection, .remove(service.id))
-        case .signIn: try await ConnectionSignIn(server: server, connection: connection, browser: browser).signIn(service)
+        case .rename: try await ChatAPI.changeConnection(api.connection, .rename(service.id, name))
+        case .signOut: try await ChatAPI.changeConnection(api.connection, .signOut(service.id))
+        case .remove: try await ChatAPI.changeConnection(api.connection, .remove(service.id))
+        case .signIn: try await ConnectionSignIn(server: server, connection: api.connection, browser: browser, agent: api.id).signIn(service)
         }
     }
 }
@@ -254,7 +234,7 @@ private struct NewConnection: View {
     private enum Field { case name, address }
 
     let server: Server
-    let connection: Connection
+    let api: ChatAPI
     @Environment(\.dismiss) private var dismiss
     @Environment(\.webAuthenticationSession) private var browser
     @FocusState private var focus: Field?
@@ -281,7 +261,7 @@ private struct NewConnection: View {
                         .textInputAutocapitalization(.never)
                         #endif
                 } footer: {
-                    Text("Use the address of a service’s MCP server. If you don’t know it, ask an agent to connect the service for you.")
+                    Text("Use the address of a service’s MCP server. If you don’t know it, ask the agent to connect the service for you.")
                 }
             }
             .disabled(adding != nil)
@@ -324,7 +304,7 @@ private struct NewConnection: View {
         adding = Task {
             defer { adding = nil }
             do {
-                try await ConnectionSignIn(server: server, connection: connection, browser: browser).connect(offer)
+                try await ConnectionSignIn(server: server, connection: api.connection, browser: browser, agent: api.id).connect(offer)
                 dismiss()
             } catch is CancellationError {
                 dismiss()

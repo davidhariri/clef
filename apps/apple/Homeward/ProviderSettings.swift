@@ -81,7 +81,7 @@ struct ProviderSettings: View {
                 .onDisappear(perform: browser.cancel)
         }
         #endif
-        .task { await server.refreshConnections() }
+        .task { await server.refreshConnections(of: nil) }
         .task(id: action) {
             if let action { await perform(action) }
         }

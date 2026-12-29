@@ -11,12 +11,14 @@ const http = globalThis.fetch;
 const token = randomUUID();
 const providerKey = randomBytes(32).toString("hex");
 const route = "/v1/secrets";
+const list = `${route}?agent=1`;
 const labels = {
   collection: "Test accounts",
   name: "SYNTHETIC_SECRET",
 };
 const secret = {
   ...labels,
+  agent: "1",
   value: `  ${randomUUID()} 🌐\n`,
 };
 let directory: string;
@@ -52,7 +54,12 @@ afterEach(async () => {
   });
 });
 
-function request(method = "GET", body?: unknown, url = route, bearer = token) {
+function request(
+  method = "GET",
+  body?: unknown,
+  url = method === "GET" ? list : route,
+  bearer = token,
+) {
   if (!server) throw new Error("Not started");
   return http(new URL(url, server.url), {
     method,
@@ -541,7 +548,7 @@ function shell(command: string): Call {
   ];
 }
 
-const list: Call = [
+const listSecrets: Call = [
   "list_secrets",
   {},
 ];
@@ -551,12 +558,13 @@ test("commands get only the saved secrets they name, and their output hides the 
   await result(
     await request("POST", {
       ...labels,
+      agent: "1",
       name: "other",
       value: "unrelated-value",
     }),
   );
   const { results, everything } = await runTools([
-    list,
+    listSecrets,
     shell(`printf %s "$${variable}" | wc -c; printenv | grep -q unrelated || echo alone`),
     shell(`echo "out:$${variable}"; echo "err:$${variable}" >&2`),
     shell(
@@ -612,7 +620,7 @@ test("commands follow replaced and deleted secrets and never guess between equal
   );
   const shared = await runTools([
     same(""),
-    list,
+    listSecrets,
   ]);
   expect(shared.results[0]).toContain("same");
   expect(shared.results[1]).not.toContain(variable);
@@ -622,7 +630,7 @@ test("commands follow replaced and deleted secrets and never guess between equal
   }
   const empty = await runTools([
     same(""),
-    list,
+    listSecrets,
   ]);
   expect(empty.results[0]).toContain("same");
   expect(empty.results[1]).toContain("No saved secrets");

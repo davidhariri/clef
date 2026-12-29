@@ -1,9 +1,5 @@
-import {
-  defineExtension,
-  defineTool,
-  section,
-  type ToolExecutionApi,
-} from "@earendil-works/pi-durable";
+import { defineExtension, defineTool, section } from "@earendil-works/pi-durable";
+import type { AgentOf } from "../conversations/index.ts";
 import { connectionClient, connectionEndpoint, connectionName } from "./input.ts";
 import type { ConnectionManager } from "./manager.ts";
 import { quoted, text } from "./output.ts";
@@ -51,10 +47,7 @@ export function connectionChange(details: unknown): ConnectionChange | undefined
     : undefined;
 }
 
-export function manageConnections(
-  connections: ConnectionManager,
-  isAgent: (api: Pick<ToolExecutionApi, "conversationId">) => boolean,
-) {
+export function manageConnections(connections: ConnectionManager, agentOf: AgentOf) {
   function result(message: string, change?: ConnectionChange["connection"], name = "") {
     return {
       output: [
@@ -69,9 +62,9 @@ export function manageConnections(
     };
   }
 
-  async function search(query: string | undefined) {
+  async function search(agent: string, query: string | undefined) {
     if (!query?.trim()) throw new Error("Give a query, such as the name of the service.");
-    const { ownSite, directory } = await connections.search(query.trim());
+    const { ownSite, directory } = await connections.search(agent, query.trim());
     return result(
       [
         ownSite.length
@@ -87,14 +80,14 @@ export function manageConnections(
     );
   }
 
-  async function add({ name, url, headers, clientId, clientSecret }: ManageInput, agent: string) {
+  async function add(agent: string, { name, url, headers, clientId, clientSecret }: ManageInput) {
     const connection = await connections.add(
+      agent,
       {
         ...connectionEndpoint(url, headers),
         client: connectionClient(clientId, clientSecret),
       },
       connectionName(name),
-      agent,
     );
     const { status, canSignIn, signedIn } = connection;
     if (status === "signIn")
@@ -106,7 +99,7 @@ export function manageConnections(
     const { tools } = await connections.describe(connection);
     return result(
       [
-        `Connected ${quoted(connection.name)} for all the user's agents. The user sees this in the chat. It has ${tools.length} tools.`,
+        `Connected ${quoted(connection.name)}. The user sees this in the chat. It has ${tools.length} tools.`,
         `Use ${useConnectionName} now if the user's request needs it.`,
         canSignIn && !signedIn
           ? "It works without signing in. Some tools may need it: then offer connection in send_message with signIn true."
@@ -129,9 +122,9 @@ export function manageConnections(
     };
   }
 
-  async function change(input: ManageInput) {
+  async function change(agent: string, input: ManageInput) {
     const { name, newName, clientId } = input;
-    const current = connections.named(name);
+    const current = connections.named(agent, name);
     const endpoint = changedEndpoint(input, current);
     if (newName === undefined && !endpoint)
       throw new Error("Give newName, url, headers or clientId.");
@@ -153,7 +146,7 @@ export function manageConnections(
   const tool = defineTool({
     name: manageConnectionsName,
     description: [
-      "Find, add, change or remove the remote MCP servers that all the user's agents share.",
+      "Find, add, change or remove your remote MCP servers. The user's other agents have their own.",
       "search finds the address of a service: give its website, such as linear.app, or its name. Always search when the user did not give a full address, and never guess one. add needs url and a short plain name, such as Linear, and works at once. change takes the current name with newName, url, headers or clientId. remove takes the name. list shows every connection and whether it needs sign-in.",
       'If a service needs a key instead of sign-in, use a saved secret and pass headers that name its variable, never its value: {"Authorization":"Bearer $GITHUB_TOKEN"}.',
       "If a service refuses Homeward at sign-in, such as with an invalid client error, look in the service's own documentation for an OAuth client ID that it publishes for other MCP clients, and pass it as clientId. If it has none, tell the user to register an OAuth app there with the redirect address https://davidhariri.github.io/homeward/connected/ and give you its client ID. If that app has a client secret, pass clientSecret with the variable of a saved secret, such as $SERVICE_CLIENT_SECRET.",
@@ -210,12 +203,13 @@ export function manageConnections(
     },
     replay: "unsafe",
     executionMode: "sequential",
-    async execute(input: ManageInput, api) {
-      if (input.action === "search") return search(input.query);
+    async execute(input: ManageInput, api, context) {
+      const agent = await agentOf(api, api.conversationId, context);
+      if (input.action === "search") return search(agent, input.query);
       if (input.action === "list")
         return result(
           quoted(
-            connections.list().map(({ name, url, status, signedIn }) => ({
+            connections.list(agent).map(({ name, url, status, signedIn }) => ({
               name,
               url,
               status,
@@ -224,13 +218,14 @@ export function manageConnections(
           ),
         );
 
-      if (!isAgent(api)) throw new Error("Only an agent can change connections.");
-      if (input.action === "add") return add(input, String(api.conversationId));
-      if (input.action === "change") return change(input);
+      if (agent !== String(api.conversationId))
+        throw new Error("Only an agent can change connections.");
+      if (input.action === "add") return add(agent, input);
+      if (input.action === "change") return change(agent, input);
 
-      const connection = connections.named(input.name);
+      const connection = connections.named(agent, input.name);
       connections.remove(connection.id);
-      return result("Removed for all the user's agents.", "disconnect", connection.name);
+      return result("Removed.", "disconnect", connection.name);
     },
   });
 

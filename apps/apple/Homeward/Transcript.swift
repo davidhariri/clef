@@ -4,7 +4,6 @@ struct Transcript: View {
     let chat: ChatSession
     let bottom: CGFloat
     let openAgentSettings: ([AgentSettingsPage]) -> Void
-    let openConnections: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .body) private var readingWidth = transcriptWidth
 
@@ -93,10 +92,10 @@ struct Transcript: View {
                     }
                 } else if message.isSetting {
                     SettingChange(message: message) {
-                        message.isConnectionChange ? openConnections() : openAgentSettings([])
+                        openAgentSettings(message.isConnectionChange ? [.connections] : [])
                     }
                     .task {
-                        if message.isConnectionChange, chat.api != nil { await chat.server.refreshConnections() }
+                        if message.isConnectionChange, let api = chat.api { await chat.server.refreshConnections(of: api.id) }
                     }
                 } else if let sent = message.agent {
                     let agent = chat.server.agent(sent.id)
@@ -147,7 +146,7 @@ struct Transcript: View {
             }
 
             if let offer = message.connection, !outgoing, message.state == "complete" {
-                ConnectionCard(offer: offer, entry: message.id, api: chat.api, server: chat.server)
+                ConnectionCard(offer: offer, entry: message.id, agent: chat.agentID, api: chat.api, server: chat.server)
                     .padding(.trailing, bubbleGutter)
             }
 

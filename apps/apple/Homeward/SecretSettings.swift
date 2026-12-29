@@ -6,7 +6,7 @@ struct SecretSettings: View {
         let secret: SecretMetadata?
     }
 
-    let connection: Connection
+    let api: ChatAPI
     @State private var secrets: [SecretMetadata]?
     @State private var editor: Editor?
     @State private var loading = false
@@ -63,7 +63,7 @@ struct SecretSettings: View {
         .task { await load() }
         .refreshable { await load() }
         .sheet(item: $editor) { editor in
-            SecretEditor(connection: connection, secret: editor.secret, collections: collections) {
+            SecretEditor(api: api, secret: editor.secret, collections: collections) {
                 secrets = $0
             }
         }
@@ -74,9 +74,9 @@ struct SecretSettings: View {
             Button("Add Secret", systemImage: "plus") { editor = Editor(secret: nil) }
         } footer: {
             if secrets?.isEmpty == true {
-                Text("Add your first secret to start a collection. Homeward encrypts values on your server. Your agents can use them in their commands and scripts.")
+                Text("Add your first secret to start a collection. Homeward encrypts values on your server. Only this agent can use them, in its commands and scripts.")
             } else {
-                Text("Your agents can use these secrets in their commands and scripts. Anyone connected can see names, replace values or delete secrets. Homeward never shows saved values.")
+                Text("Only this agent can use these secrets, in its commands and scripts. Anyone connected can see names, replace values or delete secrets. Homeward never shows saved values.")
             }
         }
         .disabled(loading)
@@ -89,7 +89,7 @@ struct SecretSettings: View {
         defer { loading = false }
 
         do {
-            let result = try await ChatAPI.secrets(connection)
+            let result = try await api.secrets()
             try Task.checkCancellation()
             secrets = result
         } catch {

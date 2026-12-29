@@ -4,6 +4,7 @@ import SwiftUI
 struct ConnectionCard: View {
     let offer: ConnectionOffer
     let entry: String
+    let agent: String?
     let api: ChatAPI?
     let server: Server
     @Environment(\.webAuthenticationSession) private var browser
@@ -23,13 +24,13 @@ struct ConnectionCard: View {
             label: "\(finished ? outcome : action) \(offer.name)",
             finished: finished,
             working: working,
-            checking: server.connections == nil && !checked
+            checking: server.connections(of: agent) == nil && !checked
         ) { connect() }
         .disabled(api == nil || working)
         .animation(.easeOut(duration: 0.2), value: finished)
         .task(id: api != nil) {
             guard api != nil else { return }
-            await server.refreshConnections()
+            await server.refreshConnection(at: offer.url, for: agent)
             checked = true
         }
         .alert("Couldn’t Connect \(offer.name)", isPresented: Binding(
@@ -42,7 +43,7 @@ struct ConnectionCard: View {
     }
 
     private var service: AgentConnection? {
-        server.connections?.first { $0.url == offer.url }
+        server.connection(at: offer.url, for: agent)
     }
 
     private var wantsAccount: Bool { offer.signIn == true && service?.canSignIn != false }
@@ -64,7 +65,7 @@ struct ConnectionCard: View {
         Task {
             defer { working = false }
             do {
-                try await ConnectionSignIn(server: server, connection: api.connection, browser: browser, agent: api.id)
+                try await ConnectionSignIn(server: server, connection: api.connection, browser: browser, agent: api.id, continues: true)
                     .connect(offer)
             } catch is CancellationError {
             } catch {

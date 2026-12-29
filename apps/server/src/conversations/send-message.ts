@@ -210,9 +210,9 @@ export function sendMessageTool(
   fetchLinkPictures: FetchLinkPictures,
   savedConnection: ConnectionManager["saved"],
 ) {
-  const savedOffer = (connection: ConnectionOffer | undefined) =>
+  const savedOffer = (agent: string, connection: ConnectionOffer | undefined) =>
     connection && {
-      connection: savedConnection(connection),
+      connection: savedConnection(agent, connection),
     };
 
   return defineTool({
@@ -319,7 +319,7 @@ export function sendMessageTool(
         ],
         details: {
           ...message,
-          ...savedOffer(connection),
+          ...savedOffer(agent, connection),
           ...(picture && {
             picture,
           }),

@@ -214,7 +214,7 @@ async function missingFile(agent: Agent): Promise<Grade> {
 }
 
 async function web(agent: Agent): Promise<Grade> {
-  await agent.server.internet(true);
+  await agent.internet(true);
   try {
     const turn = await agent.say(
       "When was the Fair Isle South lighthouse first lit, and when was it automated? Please look it up online and give me a link to the page you used.",
@@ -239,7 +239,7 @@ async function web(agent: Agent): Promise<Grade> {
         }),
     };
   } finally {
-    await agent.server.internet(false);
+    await agent.internet(false);
   }
 }
 

@@ -122,6 +122,7 @@ struct AgentSettings: Decodable, Equatable, Sendable {
     var provider: Provider
     var model: String
     var thinkingLevel: String?
+    var internet: Bool?
     let models: [Model]
     let imageModel: String?
 
@@ -161,6 +162,7 @@ struct AgentSettings: Decodable, Equatable, Sendable {
         if let thinkingLevel, thinkingLevel != saved.thinkingLevel || selection != saved.selection {
             fields["thinkingLevel"] = thinkingLevel
         }
+        if let internet, internet != saved.internet { fields["internet"] = internet }
 
         return try JSONSerialization.data(withJSONObject: fields)
     }
@@ -177,50 +179,33 @@ struct OpenAIProvider: Decodable, Sendable {
 }
 
 extension ChatAPI {
-    static func internetAccess(_ connection: Connection, change: Bool? = nil) async throws -> Bool {
-        struct Permissions: Codable {
-            let internet: Bool
-        }
-
-        var request = request(connection, path: "v1/permissions")
-        if let change {
-            request.httpMethod = "PATCH"
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try JSONEncoder().encode(Permissions(internet: change))
-        }
-
-        let (data, response) = try await session.data(for: request)
-        try check(response, expected: 200)
-        return try JSONDecoder().decode(Permissions.self, from: data).internet
-    }
-
-    static func secrets(_ connection: Connection, change: SecretChange? = nil) async throws -> [SecretMetadata] {
+    func secrets(change: SecretChange? = nil) async throws -> [SecretMetadata] {
         struct List: Decodable { let secrets: [SecretMetadata] }
         struct Failure: Decodable { let error: SecretError }
 
-        var request = request(connection, path: "v1/secrets", id: change?.id)
+        var request = Self.request(connection, path: "v1/secrets", id: change?.id, agent: change == nil ? id : nil)
         request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
-        if let change { try change.apply(to: &request) }
+        if let change { try change.apply(to: &request, agent: id) }
 
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await Self.session.data(for: request)
         switch (response as? HTTPURLResponse)?.statusCode {
         case 400, 409, 413, 503:
             throw (try? JSONDecoder().decode(Failure.self, from: data).error) ?? SecretError.unavailable
         case 404, 405: throw SecretError.unsupported
-        default: try check(response, expected: 200)
+        default: try Self.check(response, expected: 200)
         }
 
         return try JSONDecoder().decode(List.self, from: data).secrets
     }
 
-    static func connections(_ connection: Connection) async throws -> ConnectionList {
-        let data = try await connectionData(connection, path: "v1/connections")
+    static func connections(_ connection: Connection, agent: String?) async throws -> ConnectionList {
+        let data = try await connectionData(connection, path: "v1/connections", agent: agent)
         return try JSONDecoder().decode(ConnectionList.self, from: data)
     }
 
     @discardableResult
     static func changeConnection(_ connection: Connection, _ change: ConnectionChange) async throws -> AgentConnection? {
-        let data = try await connectionData(connection, path: change.path, change: change)
+        let data = try await connectionData(connection, path: change.path, agent: change.owner, change: change)
         if case .remove = change { return nil }
         return try JSONDecoder().decode(AgentConnection.self, from: data)
     }
@@ -234,11 +219,11 @@ extension ChatAPI {
     }
 
     private static func connectionData(
-        _ connection: Connection, path: String, change: ConnectionChange? = nil
+        _ connection: Connection, path: String, agent: String? = nil, change: ConnectionChange? = nil
     ) async throws -> Data {
         struct Failure: Decodable { let error: ConnectionError }
 
-        var request = request(connection, path: path)
+        var request = request(connection, path: path, agent: agent)
         request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
         if let change {
             request.timeoutInterval = 60

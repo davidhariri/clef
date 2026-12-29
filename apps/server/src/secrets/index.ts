@@ -42,39 +42,37 @@ function secret(body: unknown, hasAgent: (id: string) => boolean, id?: string) {
       id,
       value,
     };
-  if (id || fields !== ("requestedBy" in body ? 4 : 3)) throw invalid();
-  const labels = secretLabels(body);
-  if (!("requestedBy" in body))
-    return {
-      ...labels,
-      value,
-    };
-  const { requestedBy } = body;
-  if (typeof requestedBy !== "string" || !/^[1-9]\d*$/.test(requestedBy) || !hasAgent(requestedBy))
-    throw invalid();
+  if (id || fields !== 4 || !("agent" in body)) throw invalid();
   return {
-    ...labels,
+    ...secretLabels(body),
+    agent: owner(body.agent, hasAgent),
     value,
-    requestedBy,
   };
 }
 
+function owner(agent: unknown, hasAgent: (id: string) => boolean) {
+  if (typeof agent !== "string" || !hasAgent(agent))
+    throw new HttpError(404, "not_found", "Conversation was not found");
+  return agent;
+}
+
 async function operation(
-  store: SecretStore["manage"],
+  store: SecretStore,
   request: IncomingMessage,
   hasAgent: (id: string) => boolean,
-  id?: string,
+  id: string | undefined,
+  agent: string | undefined,
 ) {
-  if (!id && request.method === "GET") return store();
+  if (!id && request.method === "GET") return store.list(owner(agent, hasAgent));
   if (id && request.method === "DELETE")
-    return store({
+    return store.change({
       id,
     });
   if (request.method !== (id ? "PUT" : "POST")) {
     throw new HttpError(405, "method_not_allowed", "Method is not allowed");
   }
 
-  return store(secret(await readJson(request, 32_768), hasAgent, id));
+  return store.change(secret(await readJson(request, 32_768), hasAgent, id));
 }
 
 export async function handleSecretRequest(
@@ -83,14 +81,15 @@ export async function handleSecretRequest(
   request: IncomingMessage,
   response: ServerResponse,
 ) {
-  const route = /^\/v1\/secrets(?:\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}))?$/.exec(
-    request.url ?? "",
-  );
+  const route =
+    /^\/v1\/secrets(?:\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})|\?agent=([1-9]\d*))?$/.exec(
+      request.url ?? "",
+    );
   if (!route) return false;
 
   response.setHeader("cache-control", "no-store");
   sendJson(response, 200, {
-    secrets: await operation(store.manage, request, hasAgent, route[1]),
+    secrets: await operation(store, request, hasAgent, route[1], route[2]),
   });
   return true;
 }

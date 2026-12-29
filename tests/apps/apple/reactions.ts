@@ -45,7 +45,7 @@ const server = Bun.serve({
   port: 0,
   idleTimeout: 60,
   async fetch(request) {
-    const path = new URL(request.url).pathname;
+    const { pathname: path, searchParams } = new URL(request.url);
     if (path === "/v1/conversations")
       return Response.json({
         conversations: [
@@ -83,7 +83,10 @@ const server = Bun.serve({
         return Response.json({
           connections,
         });
-      added.push(await request.json());
+      added.push({
+        ...(await request.json()),
+        owner: searchParams.get("agent"),
+      });
       const connection = {
         ...service,
         id: "11111111-1111-4111-8111-111111111111",
@@ -380,6 +383,7 @@ async function checkConnection(device: string) {
       ...service,
       agent: "1",
       signIn: false,
+      owner: "1",
     },
   ]);
 

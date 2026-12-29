@@ -251,8 +251,8 @@ test("agents can edit files and run a shell with Homeward-owned Pi configuration
   expect(await readFile(join(workspace, "note.txt"), "utf8")).toBe("from edit\nfrom shell\n");
   expect((await readFile(join(workspace, "environment.txt"), "utf8")).trim().split("\n")).toEqual([
     await realpath(workspace),
-    join(directory, "home"),
-    join(directory, "pi"),
+    join(directory, "agents", "1", "home"),
+    join(directory, "agents", "1", "pi"),
     "unset",
     "1",
   ]);

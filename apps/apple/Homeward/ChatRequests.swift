@@ -45,11 +45,12 @@ struct ChatAPI: Sendable, Identifiable {
     let id: String
 
     static func request(
-        _ connection: Connection, path: String = "v1/conversations", id: String? = nil, action: String? = nil
+        _ connection: Connection, path: String = "v1/conversations", id: String? = nil, action: String? = nil, agent: String? = nil
     ) -> URLRequest {
         var url = connection.server.appending(path: path)
         if let id { url.append(component: id) }
         if let action { url.append(component: action) }
+        if let agent { url.append(queryItems: [URLQueryItem(name: "agent", value: agent)]) }
 
         var request = URLRequest(url: url, timeoutInterval: 15)
         request.setValue("Bearer " + connection.token, forHTTPHeaderField: "Authorization")
