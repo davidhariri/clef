@@ -17,7 +17,6 @@ import {
   type Tx,
 } from "@earendil-works/pi-durable";
 import type { Notifications } from "../notifications/index.ts";
-import { offerWeb } from "../web/index.ts";
 import { agentMessageTaskName } from "./agent-messages.ts";
 import {
   endJobs,
@@ -99,7 +98,8 @@ async function createHelper(tx: Tx, agent: ConversationId, name: string, extensi
     instructions,
   });
   (await tx.doc(helperOwner, id)).agent = agent;
-  await offerWeb(tx, id, !(await tx.doc(AgentDoc, agent)).modelTools);
+  const { modelTools } = await tx.doc(AgentDoc, agent);
+  if (modelTools) (await tx.doc(AgentDoc, id)).modelTools = modelTools;
   return {
     name,
     conversation: id,

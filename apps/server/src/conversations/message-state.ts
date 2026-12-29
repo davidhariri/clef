@@ -19,16 +19,44 @@ export type Device = {
   timeZone?: string;
 };
 
-export type MessageState = {
+export type Personal = {
+  readThrough?: number;
+  reactions: Record<string, string | null>;
+};
+
+export type MessageState = Personal & {
+  others?: Record<string, Personal>;
   device?: Device;
   helpers?: HelperProgress;
   waiting?: (AgentReference & {
     job: number;
   })[];
-  readThrough?: number;
   seenThrough: number;
-  reactions: Record<string, string | null>;
 };
+
+export function personal(state: MessageState, creator: string, person: string): Personal {
+  if (person === creator) return state;
+  return (
+    state.others?.[person] ?? {
+      reactions: {},
+    }
+  );
+}
+
+export function changePersonal(
+  state: MessageState,
+  creator: string,
+  person: string,
+  change: (own: Personal) => void,
+) {
+  if (person === creator) return change(state);
+
+  state.others ??= {};
+  state.others[person] ??= {
+    reactions: {},
+  };
+  change(state.others[person]);
+}
 
 export const messageState = defineDoc<MessageState>({
   kind: "clef.messages",

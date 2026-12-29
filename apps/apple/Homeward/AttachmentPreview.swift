@@ -70,7 +70,7 @@ struct TranscriptAttachments: View {
         let columns = count > 1 ? 2 : 1
         let width: CGFloat = count > 1 ? 134 : items.first?.isImage == true ? 194 : 224
 
-        VStack(alignment: message.role == "user" ? .trailing : .leading, spacing: 5) {
+        VStack(alignment: message.isMine ? .trailing : .leading, spacing: 5) {
             ForEach(0..<((count + columns - 1) / columns), id: \.self) { row in
                 let start = row * columns
                 HStack(spacing: 5) {

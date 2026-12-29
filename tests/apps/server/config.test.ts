@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ownAgentSettings } from "./fixtures/settings.ts";
 
 const token = randomUUID();
 let directory: string;
@@ -75,6 +76,7 @@ test("HOMEWARD_MODELS adds only distinct file or environment choices after HOMEW
     thinkingLevel: "off",
     tint: null,
     shape: "home",
+    ...ownAgentSettings,
     internet: false,
     models: [
       local,

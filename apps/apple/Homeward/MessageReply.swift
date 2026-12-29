@@ -10,7 +10,7 @@ struct ReplyFocus: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            Text(message.role == "user" ? "Replying to yourself" : "Replying to \(agentName)")
+            Text(message.isMine ? "Replying to yourself" : "Replying to \(message.author(agent: agentName))")
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(Color.quiet)
                 .lineLimit(1)
@@ -33,7 +33,7 @@ struct ReplyFocus: View {
             ScrollView {
                 MessageBody(message: message, agentName: agentName, tint: tint, draft: draft, api: api, origin: nil)
                     .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: message.role == "user" ? .trailing : .leading)
+                    .frame(maxWidth: .infinity, alignment: message.isMine ? .trailing : .leading)
                     .padding(.horizontal)
                     .padding(.vertical, 8)
             }
@@ -52,20 +52,25 @@ struct QuotedMessage: View {
 
     var body: some View {
         Button(action: jump) {
-            Text(verbatim: snippet)
-                .font(quoteFont)
-                .foregroundStyle(Color.quiet)
-                .lineLimit(2)
-                .multilineTextAlignment(.leading)
-                .padding(quotePadding)
-                .frame(minWidth: targetSize)
-                .overlay {
-                    RoundedRectangle(cornerRadius: quoteRadius, style: .continuous).strokeBorder(Color.quoteLine)
+            VStack(alignment: .leading, spacing: 2) {
+                if let name = original.from?.name {
+                    Text(verbatim: name).font(.caption.weight(.semibold)).lineLimit(1)
                 }
-                .contentShape(Rectangle())
+                Text(verbatim: snippet)
+                    .font(quoteFont)
+                    .foregroundStyle(Color.quiet)
+                    .lineLimit(2)
+            }
+            .multilineTextAlignment(.leading)
+            .padding(quotePadding)
+            .frame(minWidth: targetSize)
+            .overlay {
+                RoundedRectangle(cornerRadius: quoteRadius, style: .continuous).strokeBorder(Color.quoteLine)
+            }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(original.role == "user" ? "You" : agentName): \(snippet)")
+        .accessibilityLabel("\(original.author(agent: agentName)): \(snippet)")
         .accessibilityHint("Jump to original message")
     }
 

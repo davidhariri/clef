@@ -25,7 +25,12 @@ import type { Catalog } from "./catalog.ts";
 import { submitWhenIdle } from "./idle-input.ts";
 import { validAgentId } from "./mentions.ts";
 import { messageState } from "./message-state.ts";
-import { agentAnswerKey, agentMessageKey, messageAgentName } from "./private-input.ts";
+import {
+  agentAnswerKey,
+  agentMessageKey,
+  listAgentsName,
+  messageAgentName,
+} from "./private-input.ts";
 import type { Mutate } from "./service.ts";
 import {
   type AgentReference,
@@ -89,8 +94,8 @@ export function agentMessaging(
   mutate: Mutate,
   push: Notifications,
 ) {
-  function reference(id: string): AgentReference | undefined {
-    const chat = catalog.find(id);
+  function reference(id: string, asker?: string): AgentReference | undefined {
+    const chat = asker === undefined ? catalog.find(id) : catalog.peer(asker, id);
     return (
       chat && {
         id,
@@ -121,7 +126,7 @@ export function agentMessaging(
   ) {
     const from = reference(String(runtime.conversationId));
     const conversation = await catalog.forInput(target.id);
-    if (!from || !conversation) return;
+    if (!from || !conversation || !catalog.peer(from.id, target.id)) return;
 
     const device = (await runtime.snapshot(messageState, conversation.id, context))?.device;
     return submitWhenIdle(
@@ -129,7 +134,7 @@ export function agentMessaging(
       conversation,
       () =>
         mutate(target.id, async () => {
-          if (!(await catalog.forInput(target.id))) return;
+          if (!catalog.peer(from.id, target.id) || !(await catalog.forInput(target.id))) return;
           return conversation.submit(
             {
               type: "input",
@@ -239,7 +244,7 @@ export function agentMessaging(
   }
 
   const list = defineTool({
-    name: "list_agents",
+    name: listAgentsName,
     description: "List the user's other agents by id and name.",
     parameters: {
       type: "object",
@@ -248,13 +253,10 @@ export function agentMessaging(
     },
     replay: "safe",
     async execute(_, api) {
-      const others = catalog
-        .chats()
-        .filter(({ id }) => id !== api.conversationId)
-        .map(({ id, title }) => ({
-          id: String(id),
-          name: title,
-        }));
+      const others = catalog.peers(String(api.conversationId)).map(({ id, title }) => ({
+        id: String(id),
+        name: title,
+      }));
       return {
         output: [
           {
@@ -303,9 +305,9 @@ export function agentMessaging(
       context,
     ) {
       const text = message.trim();
-      const target = validAgentId(id) ? reference(id) : undefined;
-      if (!target) throw new Error("No agent has that id. Use list_agents.");
+      const target = validAgentId(id) ? reference(id, String(api.conversationId)) : undefined;
       if (id === String(api.conversationId)) throw new Error("That is you. Choose another agent.");
+      if (!target) throw new Error("No agent has that id. Use list_agents.");
       if (!text) throw new Error("Write a message.");
 
       const turn = await currentTurn(api, context);

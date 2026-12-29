@@ -31,8 +31,9 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing system boundaries.
 - Bind the server to loopback by default. Remote access requires HTTPS or a loopback SSH tunnel.
 - Do not persist provider credentials without encryption. Keep them out of logs, model context, and workspace files.
 - Deny external network tools by default. Validate and authorize direct and nested tool actions.
-- Give agents the base `read`, `write`, `edit`, and `bash` tools. Run them as the server user from a separate workspace for each agent.
-- Give shell commands a clean environment. Do not pass server secrets to tools. Give a command only the saved user secrets that it names, and hide their values in its output. Treat the client token as authority to act with the server user's operating-system permissions.
+- Give agents the base `read`, `write`, `edit`, and `bash` tools. Run them from a separate workspace for each agent, behind the wall that keeps agents apart. Do not add a tool or a script that runs outside it.
+- Give shell commands a clean environment. Do not pass server secrets to tools. Give a command only the saved user secrets that it names, and hide their values in its output. Treat the owner's token as authority to act with the server user's operating-system permissions.
+- Check that the person who asks may see the agent, on every route. Answer as if a private agent of someone else does not exist.
 - Keep Homeward's Pi and MCP configuration under the Homeward directory. Do not load another Pi installation's user configuration.
 - Run model-written JavaScript only in Pi Codemode's restricted runtime.
 - Bound output and resource use before enabling code execution.

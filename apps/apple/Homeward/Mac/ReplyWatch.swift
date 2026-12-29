@@ -36,7 +36,7 @@ final class ReplyWatch {
 
         let settled = server.agents.filter { $0.status != "responding" }
         let changed = settled.filter { agent in activity[agent.id].map { $0 < agent.activity ?? 0 } ?? false }
-        for agent in changed { await announce(agent, after: activity[agent.id] ?? 0) }
+        for agent in changed where agent.alerts != false { await announce(agent, after: activity[agent.id] ?? 0) }
         for agent in settled { activity[agent.id] = agent.activity ?? 0 }
         for agent in server.agents where activity[agent.id] == nil { activity[agent.id] = agent.activity ?? 0 }
     }
@@ -45,12 +45,13 @@ final class ReplyWatch {
         let center = UNUserNotificationCenter.current()
         guard let connection, await center.notificationSettings().authorizationStatus == .authorized,
               let snapshot = try? await ChatAPI(connection: connection, id: agent.id).snapshot(),
-              let reply = snapshot.messages.last(where: \.isChat), reply.isFinalReply, reply.state == "complete",
+              let reply = snapshot.messages.last(where: \.isChat), reply.isFinalReply || reply.from != nil, reply.state == "complete",
               let entry = Double(reply.id), entry > previous else { return }
 
         let content = UNMutableNotificationContent()
         content.title = agent.name
-        content.body = reply.text.isEmpty ? "Sent you a picture" : String(AttributedString.reply(reply.text).characters)
+        let text = reply.text.isEmpty ? "Sent a picture" : String(AttributedString.reply(reply.text).characters)
+        content.body = reply.from.map { "\($0.name): \(text)" } ?? text
         content.sound = .default
         content.threadIdentifier = agent.id
         content.userInfo = ["conversationId": agent.id]

@@ -60,12 +60,12 @@ final class MessageDraft {
         highlighted = min(max(highlighted + step, 0), count - 1)
     }
 
-    func suggestions(from agents: [Conversation]) -> [Conversation] {
+    func suggestions(from choices: [MentionChoice]) -> [MentionChoice] {
         guard let query else { return [] }
 
-        return agents.filter { agent in
-            !mentions.contains { $0.id == agent.id }
-                && (query.search.isEmpty || agent.name.localizedStandardContains(query.search))
+        return choices.filter { choice in
+            !mentions.contains { $0.id == choice.id }
+                && (query.search.isEmpty || choice.name.localizedStandardContains(query.search))
         }
     }
 
@@ -79,11 +79,11 @@ final class MessageDraft {
         text = value
     }
 
-    func select(_ agent: Conversation, for query: MentionQuery) {
-        guard self.query == query, !mentions.contains(where: { $0.id == agent.id }) else { return }
+    func select(_ choice: MentionChoice, for query: MentionQuery) {
+        guard self.query == query, !mentions.contains(where: { $0.id == choice.id }) else { return }
 
-        let mention = AgentMention(id: agent.id, name: agent.name, offset: query.range.location)
-        let completion = query.completion(for: mention.reference, in: text)
+        let mention = AgentMention(id: choice.id, name: choice.name, offset: query.range.location, numbered: choice.numbered)
+        let completion = query.completion(for: mention, in: text)
         let value = (text as NSString).replacingCharacters(in: completion.range, with: completion.replacement)
 
         edit(value, replacing: completion.range)
@@ -105,8 +105,8 @@ final class MessageDraft {
         return item.message.displayID
     }
 
-    func send(option: String, to api: ChatAPI) throws {
-        pending.append(try Outgoing(option, replyTo: nil, files: [], mentions: []))
+    func send(option: String, replyTo: String?, to api: ChatAPI) throws {
+        pending.append(try Outgoing(option, replyTo: replyTo, files: [], mentions: []))
         sendNext(to: api)
     }
 
@@ -173,7 +173,8 @@ struct MessageComposer: View {
     let draft: MessageDraft
     let api: ChatAPI?
     let waiting: Bool
-    let agents: [Conversation]
+    let choices: [MentionChoice]
+    let groupAgent: String?
     let tint: AgentColor
     @Binding var motion: ComposerMotion
     @ScaledMetric(relativeTo: .body) private var suggestionHeight = 32
@@ -209,7 +210,7 @@ struct MessageComposer: View {
 
     @ViewBuilder
     private func suggestions(_ query: MentionQuery) -> some View {
-        let matches = draft.suggestions(from: agents)
+        let matches = draft.suggestions(from: choices)
 
         if !matches.isEmpty {
             let height = max(targetSize, suggestionHeight)
@@ -217,8 +218,9 @@ struct MessageComposer: View {
 
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    ForEach(Array(matches.enumerated()), id: \.element.id) { index, agent in
-                        suggestion(agent, query: query, height: height, numbered: matches.contains { $0.id != agent.id && $0.name == agent.name })
+                    ForEach(Array(matches.enumerated()), id: \.element.id) { index, choice in
+                        suggestion(choice, query: query, height: height,
+                                   numbered: choice.numbered && matches.contains { $0.id != choice.id && $0.name == choice.name })
                             #if os(macOS)
                             .foregroundStyle(index == draft.highlighted ? Color(.alternateSelectedControlTextColor) : Color.ink)
                             .background(index == draft.highlighted ? Color(.selectedContentBackgroundColor) : .clear,
@@ -235,40 +237,47 @@ struct MessageComposer: View {
         }
     }
 
-    private func suggestion(_ agent: Conversation, query: MentionQuery, height: CGFloat, numbered: Bool) -> some View {
+    private func suggestion(_ choice: MentionChoice, query: MentionQuery, height: CGFloat, numbered: Bool) -> some View {
         Button {
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { draft.select(agent, for: query) }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { draft.select(choice, for: query) }
         } label: {
             HStack(spacing: suggestionSpacing) {
-                AgentAvatar(agent: agent, size: suggestionAvatar)
+                if let agent = choice.agent {
+                    AgentAvatar(agent: agent, size: suggestionAvatar)
+                } else {
+                    PersonAvatar(name: choice.name, size: suggestionAvatar - 4).padding(2)
+                }
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text(verbatim: agent.name).lineLimit(1)
+                    Text(verbatim: choice.name).lineLimit(1)
                     if numbered {
-                        Text(verbatim: agent.id)
+                        Text(verbatim: choice.id)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .fixedSize()
                     }
                 }
                 Spacer(minLength: 0)
+                if let detail = choice.detail {
+                    Text(verbatim: detail).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                }
             }
             .padding(suggestionPadding)
             .frame(height: height)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityHint("Mention this agent")
+        .accessibilityHint(choice.agent == nil ? "Mentions this person" : "Mentions this agent")
     }
 
     private func field(enabled: Bool) -> some View {
         HStack(alignment: .bottom, spacing: 4) {
             AttachmentMenu(attachments: draft.attachments)
 
-            MessageField(draft: draft, text: draft.text, replyID: draft.reply?.id, agents: agents, submit: submit)
+            MessageField(draft: draft, text: draft.text, replyID: draft.reply?.id, choices: choices, submit: submit)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { editorFrame = $0 }
                 .overlay(alignment: .topLeading) {
                     if draft.text.isEmpty {
-                        Text(prompt).foregroundStyle(.placeholder)
+                        Text(prompt).foregroundStyle(.placeholder).lineLimit(1)
                             .transition(.asymmetric(insertion: .opacity, removal: .identity))
                             .allowsHitTesting(false)
                             .accessibilityHidden(true)
@@ -291,7 +300,8 @@ struct MessageComposer: View {
 
     private var prompt: LocalizedStringKey {
         if waiting { return "Waiting to reconnect…" }
-        return draft.reply == nil ? "Message" : "Reply"
+        if draft.reply != nil { return "Reply" }
+        return groupAgent.map { "Message or ask @\($0)" } ?? "Message"
     }
 
     private var canSend: Bool {

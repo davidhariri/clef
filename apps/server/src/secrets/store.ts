@@ -64,10 +64,14 @@ function readCatalog(db: DatabaseSync, key: Buffer): Entry[] {
   return JSON.parse(unseal(key, catalog, data)) as Entry[];
 }
 
+export function secretChanged() {
+  return new HttpError(409, "secret_changed", "Reload secrets before making changes");
+}
+
 function removeEntry(entries: Entry[], id: string) {
   const index = entries.findIndex((entry) => entry.id === id);
   const entry = entries[index];
-  if (!entry) throw new HttpError(409, "secret_changed", "Reload secrets before making changes");
+  if (!entry) throw secretChanged();
 
   entries.splice(index, 1);
   return entry;
@@ -261,6 +265,7 @@ export function secretStore(directory: string, providerKey?: string) {
     forCommand,
     vault,
     list,
+    agentOf: (id: string) => access().find((entry) => entry.id === id)?.agent,
     change(change: Change) {
       let agent: string | undefined;
       access((entries, key) => {

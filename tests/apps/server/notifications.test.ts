@@ -57,7 +57,14 @@ test("follow-ups keep the first installation across retries, acknowledgment and 
           return id === sameAnswer.id ? sameAnswer : answered(id);
         },
       },
-      () => true,
+      {
+        has: () => true,
+        isShared: () => false,
+        alerted: () => [
+          "owner",
+        ],
+        badge: async () => 0,
+      },
       async () => ({
         title: "Agent",
         body: "Answer",
@@ -65,17 +72,31 @@ test("follow-ups keep the first installation across retries, acknowledgment and 
     );
   let push = open();
   try {
-    push.register(sender, handle, null);
-    push.register(other, "b".repeat(86), null);
-    push.watch(origin, sender);
-    push.watch(origin, other);
+    push.register(
+      {
+        person: "owner",
+      },
+      sender,
+      handle,
+      null,
+    );
+    push.register(
+      {
+        person: "owner",
+      },
+      other,
+      "b".repeat(86),
+      null,
+    );
+    push.watch(origin, "1", sender);
+    push.watch(origin, "1", other);
     await Bun.sleep(0);
     expect(calls).toHaveLength(1);
     expect(calls[0]?.headers.get("authorization")).toBe(`Bearer ${handle}`);
     push.close();
 
     push = open();
-    push.watch(origin, other);
+    push.watch(origin, "1", other);
     push.watchFollowUp(followUp, origin.id);
     push.close();
 
@@ -94,11 +115,25 @@ test("follow-ups keep the first installation across retries, acknowledgment and 
     expect(calls).toHaveLength(2);
 
     push.watchFollowUp(answered(5), origin.id);
-    push.register(sender, null, null);
+    push.register(
+      {
+        person: "owner",
+      },
+      sender,
+      null,
+      null,
+    );
     await Bun.sleep(0);
     expect(calls).toHaveLength(2);
 
-    push.register(sender, handle, null);
+    push.register(
+      {
+        person: "owner",
+      },
+      sender,
+      handle,
+      null,
+    );
     push.watchFollowUp(
       {
         ...fromReporter,

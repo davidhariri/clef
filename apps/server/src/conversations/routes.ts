@@ -3,14 +3,14 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { HttpError, readJson, sendEmpty, sendJson } from "../http/index.ts";
 import { installationID } from "../notifications/index.ts";
 import { fileContent } from "./attachments.ts";
-import { type AgentShape, agentShapes, type SettingsChange } from "./catalog.ts";
+import { type AgentShape, agentShapes } from "./catalog.ts";
 import { mentionInput } from "./mentions.ts";
 import { messageId } from "./message-target.ts";
 import { imageModel } from "./openai-images.ts";
+import type { PersonalConversations as Conversations } from "./personal.ts";
 import { isReaction } from "./reactions.ts";
 import { routineTimeZone } from "./routine-input.ts";
 import { handleRoutineRequest } from "./routine-routes.ts";
-import type { Conversations } from "./service.ts";
 import type { ConversationSnapshot, NerdMode } from "./snapshot.ts";
 
 const conversationPath =
@@ -429,18 +429,24 @@ function isShape(value: unknown): value is AgentShape {
   return agentShapes.some((shape) => shape === value);
 }
 
+function isSwitch(value: unknown) {
+  return typeof value === "boolean";
+}
+
 const settingsFields = new Map<string, (value: unknown) => boolean>(
   Object.entries({
     tint: isTint,
     shape: isShape,
-    internet: (value: unknown) => typeof value === "boolean",
+    internet: isSwitch,
+    shared: isSwitch,
+    alerts: isSwitch,
     thinkingLevel: (value: unknown) => typeof value === "string",
     provider: (value: unknown) => typeof value === "string",
     model: (value: unknown) => typeof value === "string",
   }),
 );
 
-function settingsChange(body: unknown): SettingsChange {
+function settingsChange(body: unknown): NonNullable<Parameters<Conversations["settings"]>[1]> {
   const fields =
     body && typeof body === "object" && !Array.isArray(body) ? Object.entries(body) : [];
   const valid = fields.every(([name, value]) => settingsFields.get(name)?.(value));
@@ -449,7 +455,7 @@ function settingsChange(body: unknown): SettingsChange {
     throw new HttpError(
       400,
       "invalid_settings",
-      "Set tint, shape, internet, thinking level, or a provider and model pair",
+      "Set tint, shape, internet, shared, alerts, thinking level, or a provider and model pair",
     );
 
   return {

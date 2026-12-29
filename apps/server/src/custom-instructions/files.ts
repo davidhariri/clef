@@ -3,6 +3,7 @@ import {
   closeSync,
   constants,
   fchmodSync,
+  fchownSync,
   fstatSync,
   lstatSync,
   mkdirSync,
@@ -11,7 +12,6 @@ import {
   renameSync,
   type Stats,
   unlinkSync,
-  writeFileSync,
   writeSync,
 } from "node:fs";
 import { open } from "node:fs/promises";
@@ -43,6 +43,20 @@ function checkDirectory(path: string, create: boolean) {
     });
   } else if (!stat?.isDirectory()) {
     throw invalidFile();
+  }
+}
+
+function matchOwner(file: number, path: string) {
+  const { uid, gid } = lstatSync(dirname(path));
+  if (process.getuid?.() === 0) fchownSync(file, uid, gid);
+}
+
+function createFile(path: string) {
+  const file = openSync(path, "wx", 0o600);
+  try {
+    matchOwner(file, path);
+  } finally {
+    closeSync(file);
   }
 }
 
@@ -106,10 +120,7 @@ export function instructionFiles(directory: string) {
     const path = pathFor(id, true);
     const target = inspect(path);
     if (!target) {
-      writeFileSync(path, "", {
-        flag: "wx",
-        mode: 0o600,
-      });
+      createFile(path);
     } else if (mode !== "existing") {
       if (!target.isFile() || target.size !== 0 || target.nlink !== 1) {
         throw invalidFile();
@@ -179,6 +190,7 @@ export function instructionFiles(directory: string) {
     try {
       try {
         await file.writeFile(text);
+        matchOwner(file.fd, temporary);
         await file.sync();
       } finally {
         await file.close();

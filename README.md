@@ -12,7 +12,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the system design.
 The Mac app includes the server. [Download it](https://github.com/davidhariri/homeward/releases), move it to Applications, open it, choose **On this Mac**, then download the model that Homeward recommends for your Mac or sign in with ChatGPT. You need a Mac with Apple silicon and macOS 26 or later. Homeward tells you when there is a new version. To check now, choose **Homeward → Check for Updates…**.
 
 > [!WARNING]
-> Your agents can use your files and run commands as you.
+> Your own agents can use your files and run commands as you. They can't read your saved passwords and keys, open other apps, or see each other's files. Agents of people you invite, and shared agents, can't use your files at all.
 
 If your Mac has enough memory, Homeward recommends a model that runs on it. The model is private and free, and no other app is needed. If your Mac has too little memory, Homeward recommends ChatGPT. An Ollama model works too. To download or remove a model later, open **Settings → Providers**. Update Homeward on all your devices first, because older versions cannot open **Agent Settings** when one of these models is listed.
 
@@ -148,9 +148,23 @@ On a hardware keyboard, press Return to send or Shift-Return for a new line. Com
 
 In **Settings → Server**, check the connection status or choose **Change Server or Token**. Homeward checks new details before replacing the saved connection. **Disconnect** pauses this device only. The address and token stay in Keychain so you can **Reconnect** without entering them again.
 
+### Invite other people
+
+Family or friends can use the agents on your Mac with their own iPhone, iPad, or Mac.
+
+1. On the Mac, choose **File → Connect iPhone or iPad…** once, so other devices can reach the server. Each person also needs access to your Tailscale network, for example through a [shared machine](https://tailscale.com/kb/1084/sharing).
+2. In **Settings → People**, choose **Add Person** and enter a name.
+3. Let them scan the code in Homeward, or send them the link. It works once, for seven days.
+
+Each person gets their own private agents. Nobody else can open them in Homeward, not even you. The person who runs the Mac can still read what is saved on it. To share an agent, open its settings and turn on **Shared**. It moves to **Shared** in everyone’s list and becomes a group chat. The agent reads along and answers when someone mentions it or replies to it. It uses its own connections and secrets, so everyone in the chat can benefit from them. Only the person who made it can change it.
+
+Everyone uses the providers that you connected. If you remove a person, their private agents are deleted and their shared agents become yours.
+
+This needs the server in the Mac app. A server on Linux is for one person.
+
 ### Sign in with ChatGPT
 
-Use an eligible ChatGPT plan instead of an OpenAI API key. Every device with access to this server can connect or disconnect the account and use its plan. Only share the server token with devices you trust.
+Use an eligible ChatGPT plan instead of an OpenAI API key. Only the owner of the server can connect or disconnect the account. OpenAI doesn't let you share an account with other people, so use an API key or a model on the Mac if you invite someone.
 
 1. On the server, generate a separate random 32-byte key once, for example with `openssl rand -hex 32`. Keep it in a secret manager, separate from your data and backups. Do not reuse your server token.
 2. Start Homeward with that same key in `HOMEWARD_PROVIDER_KEY` on every restart. Omit `OPENAI_API_KEY`: if set, it manages OpenAI instead and disables app sign-in. You can keep Ollama as the default.
@@ -203,7 +217,7 @@ Agents shared their connections, secrets, Internet access, and home directory in
 
 Tap the agent’s name, open **Instructions**, enter guidance, then tap **Save**. To remove it, delete the text and tap **Save**. Changes apply to this agent’s next model request, not one already in progress.
 
-Homeward creates an empty `agents/<id>/AGENTS.md` for each agent. Renaming the agent does not move this file. Homeward saves the text there, under the server’s config directory (normally `~/.config/homeward/`), not in iCloud. It reads the file again for each request, so edits on the server do not require a restart. Use up to 8,192 bytes of UTF-8 text. If an agent writes more, it gets only the start and is told to shorten the file. The selected model receives these instructions. Do not include secrets. Local tools have the server user’s filesystem access, so the file is not a security boundary.
+Homeward creates an empty `agents/<id>/AGENTS.md` for each agent. Renaming the agent does not move this file. Homeward saves the text there, under the server’s config directory (normally `~/.config/homeward/`), not in iCloud. It reads the file again for each request, so edits on the server do not require a restart. Use up to 8,192 bytes of UTF-8 text. If an agent writes more, it gets only the start and is told to shorten the file. The selected model receives these instructions. Do not include secrets. The agent can also change this file itself.
 
 You can also ask in your own words, such as “keep answers short from now on” or “forget that”. The agent edits this file itself and does not ask first. It also saves things worth remembering, such as your tastes, so open **Agent Settings → Instructions** to see or change what it keeps. Only you can change its color, model, or thinking level, in Agent Settings.
 
@@ -219,9 +233,9 @@ You or the agent can add a check script that runs before each run. It can keep a
 
 Every agent can read, write, and edit files and run Bash commands. Its starting directory is `agents/<id>/workspace` under the Homeward config directory. Each agent has a separate workspace, and renaming it does not move the directory.
 
-These tools run with the operating-system permissions of the Homeward server process. The workspace is a starting directory, not a sandbox. An agent can use absolute paths or shell commands to reach other files available to the server user. Treat the Homeward client token like remote access to that user account.
+With the Mac app, each agent runs behind a wall. Your private agents can use your files and programs, but not your Keychain, `~/.ssh` and similar key folders, login items, other apps, or the files of another agent. Agents of other people, and shared agents, can use only their own folder and the tools installed on the Mac. On Linux there is no wall, and on a Mac without the app it is off unless you set `HOMEWARD_SEPARATE_AGENTS=1`. Agents can then reach every file that the server user can. Treat the Homeward client token like remote access to that user account.
 
-Shell commands do not inherit the server environment, so Homeward does not pass its token or model provider keys to them. Homeward also gives each agent its own home directory and `PI_CODING_AGENT_DIR` under `agents/<id>`. If one agent signs in to a command-line tool, the others are not signed in. An installed Pi CLI therefore uses Homeward’s Pi and MCP configuration instead of the server user’s existing Pi configuration. This separation does not prevent a shell command from accessing files or services that the operating-system account can access in other ways.
+Shell commands do not inherit the server environment, so Homeward does not pass its token or model provider keys to them. Homeward also gives each agent its own home directory and `PI_CODING_AGENT_DIR` under `agents/<id>`. If one agent signs in to a command-line tool, the others are not signed in. An installed Pi CLI therefore uses Homeward’s Pi and MCP configuration instead of the server user’s existing Pi configuration.
 
 ### Optional Internet access
 

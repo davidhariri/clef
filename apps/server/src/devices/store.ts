@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { ownerId } from "../people/index.ts";
 
 export const capabilities = [
   "location",
@@ -22,6 +23,11 @@ export type Device = {
   kind: DeviceKind;
 };
 
+export type SignedIn = {
+  person: string;
+  device?: string | undefined;
+};
+
 const tables = `PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
 PRAGMA trusted_schema = OFF;
@@ -40,9 +46,17 @@ CREATE TABLE IF NOT EXISTS grants (
 export function deviceStore(directory: string) {
   const db = new DatabaseSync(join(directory, "devices.sqlite"));
   db.exec(tables);
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('devices') WHERE name = 'person'").get()) {
+    db.exec(`ALTER TABLE devices ADD COLUMN person TEXT NOT NULL DEFAULT '${ownerId}'`);
+    db.exec("ALTER TABLE devices ADD COLUMN signedIn TEXT");
+  }
 
-  const save = db.prepare(`INSERT INTO devices (installation, name, kind) VALUES (?, ?, ?)
-    ON CONFLICT (installation) DO UPDATE SET name = excluded.name, kind = excluded.kind`);
+  const save = db.prepare(`INSERT INTO devices (installation, name, kind, person, signedIn)
+    VALUES (?, ?, ?, ?, ?) ON CONFLICT (installation) DO UPDATE SET
+    name = excluded.name, kind = excluded.kind, signedIn = excluded.signedIn`);
+  const removeOthers = db.prepare("DELETE FROM devices WHERE installation = ? AND person <> ?");
+  const signOut = db.prepare("DELETE FROM devices WHERE signedIn = ?");
+  const personOf = db.prepare("SELECT person FROM devices WHERE installation = ?");
   const removeUnused = db.prepare(
     "DELETE FROM devices WHERE installation NOT IN (SELECT installation FROM grants)",
   );
@@ -67,9 +81,15 @@ export function deviceStore(directory: string) {
   }
 
   return {
-    allow(device: Device, agent: string, allowed: readonly Capability[]) {
+    allow(
+      { person, device: signedIn }: SignedIn,
+      device: Device,
+      agent: string,
+      allowed: readonly Capability[],
+    ) {
       transaction(() => {
-        save.run(device.installation, device.name, device.kind);
+        removeOthers.run(device.installation, person);
+        save.run(device.installation, device.name, device.kind, person, signedIn ?? null);
         revoke.run(device.installation, agent);
         for (const capability of allowed) grant.run(device.installation, agent, capability);
         removeUnused.run();
@@ -82,6 +102,13 @@ export function deviceStore(directory: string) {
       return agentGrants.all(agent) as (Device & {
         capability: Capability;
       })[];
+    },
+    belongsTo(installation: string, person: string) {
+      const device = personOf.get(installation);
+      return !device || device.person === person;
+    },
+    signedOut(device: string) {
+      signOut.run(device);
     },
     forget(agent: string) {
       transaction(() => {

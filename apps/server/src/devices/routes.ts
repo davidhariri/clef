@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { HttpError, readJson, sendEmpty, sendJson } from "../http/index.ts";
+import type { Viewer } from "../people/index.ts";
 import { type Answer, type DeviceManager, failures } from "./manager.ts";
 import { type Capability, capabilities, type Device, deviceKinds } from "./store.ts";
 
@@ -56,22 +57,33 @@ function answerInput(value: unknown): Answer {
 
 async function handleAgent(
   devices: DeviceManager,
+  viewer: Viewer,
   installation: string,
   agent: string,
   request: IncomingMessage,
   response: ServerResponse,
 ) {
-  if (!devices.isAgent(agent)) throw new HttpError(404, "not_found", "Conversation was not found");
+  viewer.require("manage", agent);
 
   if (request.method === "PUT") {
     const { device, allowed } = deviceInput(installation, await readJson(request));
-    devices.allow(device, agent, allowed);
+    devices.allow(
+      {
+        person: viewer.person.id,
+        device: viewer.device,
+      },
+      device,
+      agent,
+      allowed,
+    );
   } else if (request.method !== "GET") {
     throw methodNotAllowed();
   }
 
   sendJson(response, 200, {
-    capabilities: devices.allowed(installation, agent),
+    capabilities: devices.belongsTo(installation, viewer.person.id)
+      ? devices.allowed(installation, agent)
+      : [],
   });
 }
 
@@ -111,6 +123,7 @@ function streamRequests(
 
 export async function handleDeviceRequest(
   devices: DeviceManager,
+  viewer: Viewer,
   request: IncomingMessage,
   response: ServerResponse,
 ) {
@@ -119,6 +132,9 @@ export async function handleDeviceRequest(
   if (!route || !installation) return false;
 
   const [, , agent, events, asked] = route;
+  if (!agent && !devices.belongsTo(installation, viewer.person.id))
+    throw new HttpError(404, "not_found", "Device was not found");
+
   if (events) {
     streamRequests(devices, installation, request, response);
     return true;
@@ -126,7 +142,7 @@ export async function handleDeviceRequest(
 
   response.setHeader("cache-control", "no-store");
   if (agent) {
-    await handleAgent(devices, installation, agent, request, response);
+    await handleAgent(devices, viewer, installation, agent, request, response);
     return true;
   }
 

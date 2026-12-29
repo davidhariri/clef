@@ -4,8 +4,17 @@ struct RootView: View {
     static let window = "chat"
 
     let server: Server
+    @State private var joining: ServerCode?
 
     var body: some View {
+        content
+            .onOpenURL { joining = ServerCode($0.absoluteString) }
+            .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
+            .sheet(item: $joining) { JoinView(code: $0, current: server.connection, joined: server.move).homewardSheet() }
+    }
+
+    @ViewBuilder
+    private var content: some View {
         if let connection = server.connection {
             MainView(server: server, connection: connection)
                 .id(connection)
@@ -61,7 +70,7 @@ private struct MainView: View {
         #if os(macOS)
         .focusedSceneValue(chat)
         .focusedSceneValue(editor)
-        .sheet(isPresented: $editor.pairing) { PhonePairing(connection: connection) }
+        .sheet(isPresented: $editor.pairing) { PhonePairing(server: server, connection: connection) }
         #else
         .sheet(isPresented: $showingSettings) { SettingsView(server: server) }
         #endif
@@ -85,6 +94,7 @@ private struct MainView: View {
             try? ShareAccess(connection: connection, installation: notifications.installation).save()
             #endif
             await connection.remember()
+            try? await server.refreshPeople()
         }
         .task(id: active) {
             if active { await notifications.connect(connection) }

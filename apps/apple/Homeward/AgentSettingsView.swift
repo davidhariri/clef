@@ -21,6 +21,7 @@ struct AgentSettingsView: View {
     let api: ChatAPI
     let agentName: String
     let changed: (AgentSettings) -> Void
+    private let managed: Bool
     @Environment(\.dismiss) private var dismiss
     @State private var path: [AgentSettingsPage]
     @State private var saved: AgentSettings?
@@ -39,7 +40,8 @@ struct AgentSettingsView: View {
         self.api = api
         self.agentName = agentName
         self.changed = changed
-        _path = State(initialValue: path)
+        managed = server.agent(api.id)?.isManaged != false
+        _path = State(initialValue: managed ? path : [])
     }
 
     var body: some View {
@@ -47,9 +49,20 @@ struct AgentSettingsView: View {
             SettingsForm {
                 Section { header.bareRow() }
 
-                if let saved {
+                if let saved, saved.canManage == false {
+                    SharedAgentDetails(server: server, api: api, agentName: agentName, settings: current(saved)) {
+                        Task { try? await server.refresh() }
+                        dismiss()
+                    }
+                } else if let saved {
                     let settings = Binding { pending ?? saved } set: { request($0) }
 
+                    if saved.isShared || saved.canShare == true {
+                        AgentSharing(server: server, api: api, agentName: agentName, settings: current(saved)) {
+                            changed($0)
+                            Task { try? await server.refresh() }
+                        }
+                    }
                     Section { modelChoices(settings, saved: saved) }
                     Section {
                         SettingsLink(value: AgentSettingsPage.instructions) {
@@ -73,7 +86,7 @@ struct AgentSettingsView: View {
                 }
             }
             .disabled(saving)
-            .navigationTitle("Agent Settings")
+            .navigationTitle(saved?.canManage == false ? agentName : "Agent Settings")
             .toolbarTitleDisplayMode(.inline)
             #if os(macOS)
             .toolbar(removing: .title)
@@ -100,7 +113,7 @@ struct AgentSettingsView: View {
             }
             .task { await load() }
             .task(id: path.isEmpty) {
-                if path.isEmpty { await loadDetails() }
+                if path.isEmpty, managed { await loadDetails() }
             }
             .task(id: saving) {
                 if saving { await save() }
@@ -114,26 +127,34 @@ struct AgentSettingsView: View {
         let look = saved?.look ?? server.agent(api.id)?.look ?? AgentLook()
 
         return VStack(spacing: 8) {
-            Button { pickingLook = true } label: {
-                AgentIcon(look: look, size: 84)
-                    .overlay(alignment: .bottomTrailing) {
-                        Image(systemName: "pencil")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(Color.ink)
-                            .frame(width: 28, height: 28)
-                            .modifier(GlassCircle())
-                    }
-                    .contentShape(Rectangle())
+            if managed {
+                Button { pickingLook = true } label: {
+                    AgentIcon(look: look, size: 84)
+                        .overlay(alignment: .bottomTrailing) {
+                            Image(systemName: "pencil")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(Color.ink)
+                                .frame(width: 28, height: 28)
+                                .modifier(GlassCircle())
+                        }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(saved == nil)
+                .accessibilityLabel("Change look")
+                .accessibilityValue("\(look.color.label) \(look.shape.label)")
+            } else {
+                AgentIcon(look: look, size: 84).accessibilityHidden(true)
             }
-            .buttonStyle(.plain)
-            .disabled(saved == nil)
-            .accessibilityLabel("Change look")
-            .accessibilityValue("\(look.color.label) \(look.shape.label)")
 
             Text(verbatim: agentName)
                 .font(.title2.weight(.semibold))
                 .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
+
+            if !managed, let creator = saved?.creator {
+                Text("Shared by \(creator.name)").font(settingsDetail).foregroundStyle(Color.quiet)
+            }
         }
         .frame(maxWidth: .infinity)
         .sheet(isPresented: $pickingLook) {
@@ -181,6 +202,10 @@ struct AgentSettingsView: View {
                 Text("Exa receives searches. Sites this agent reads can see your server’s IP address.")
             }
         }
+    }
+
+    private func current(_ loaded: AgentSettings) -> Binding<AgentSettings> {
+        Binding { saved ?? loaded } set: { saved = $0 }
     }
 
     private var connections: String {
@@ -278,6 +303,7 @@ struct AgentSettingsView: View {
     private func load() async {
         guard saved == nil else { return }
         loadFailed = false
+        try? await server.refreshPeople()
 
         do {
             let settings = try await api.settings()

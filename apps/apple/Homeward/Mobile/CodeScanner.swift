@@ -14,7 +14,7 @@ struct ScanCode: View {
                     scanning = true
                 }
             } footer: {
-                Text("In Homeward on your Mac, choose File → Connect iPhone or iPad…, then scan the code.")
+                Text("Scan the code from someone who invited you. For your own Mac, choose File → Connect iPhone or iPad… there first.")
             }
             .sheet(isPresented: $scanning) {
                 NavigationStack {

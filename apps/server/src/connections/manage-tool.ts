@@ -1,4 +1,10 @@
-import { defineExtension, defineTool, section } from "@earendil-works/pi-durable";
+import type { Context } from "@earendil-works/chord";
+import {
+  defineExtension,
+  defineTool,
+  section,
+  type ToolExecutionApi,
+} from "@earendil-works/pi-durable";
 import type { AgentOf } from "../conversations/index.ts";
 import { connectionClient, connectionEndpoint, connectionName } from "./input.ts";
 import type { ConnectionManager } from "./manager.ts";
@@ -47,7 +53,18 @@ export function connectionChange(details: unknown): ConnectionChange | undefined
     : undefined;
 }
 
-export function manageConnections(connections: ConnectionManager, agentOf: AgentOf) {
+export type MayManage = (
+  api: ToolExecutionApi,
+  agent: string,
+  url: unknown,
+  context: Context,
+) => Promise<boolean>;
+
+export function manageConnections(
+  connections: ConnectionManager,
+  agentOf: AgentOf,
+  mayManage: MayManage,
+) {
   function result(message: string, change?: ConnectionChange["connection"], name = "") {
     return {
       output: [
@@ -220,6 +237,8 @@ export function manageConnections(connections: ConnectionManager, agentOf: Agent
 
       if (agent !== String(api.conversationId))
         throw new Error("Only an agent can change connections.");
+      if (!(await mayManage(api, agent, input.url, context)))
+        throw new Error("Only the person who made this agent can change its connections.");
       if (input.action === "add") return add(agent, input);
       if (input.action === "change") return change(agent, input);
 

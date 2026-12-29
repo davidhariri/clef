@@ -2,6 +2,7 @@ export { type ConnectionOffer, connectionOffer, connectionSite } from "./input.t
 export {
   type ConnectionChange,
   connectionChange,
+  type MayManage,
   manageConnections,
   manageConnectionsName,
 } from "./manage-tool.ts";
