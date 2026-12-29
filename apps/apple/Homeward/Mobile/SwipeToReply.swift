@@ -24,7 +24,7 @@ struct SwipeToReply: ViewModifier {
                     Image(systemName: "arrowshape.turn.up.left.fill")
                         .foregroundStyle(distance >= threshold ? Color.brand : .secondary)
                         .frame(width: 36, height: 36)
-                        .background(.quaternary, in: Circle())
+                        .background(Color.incomingBubble, in: Circle())
                         .scaleEffect(reduceMotion ? 1 : min(1, distance / threshold))
                         .offset(x: shift)
                         .opacity(min(1, distance / threshold))

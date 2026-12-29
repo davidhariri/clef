@@ -52,25 +52,20 @@ struct QuotedMessage: View {
 
     var body: some View {
         Button(action: jump) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: original.role == "user" ? "You" : agentName)
-                    .font(.caption.weight(.semibold))
-                    .lineLimit(1)
-                Text(verbatim: snippet)
-                    .font(.subheadline)
-                    .foregroundStyle(Color.quiet)
-                    .lineLimit(2)
-            }
-            .multilineTextAlignment(.leading)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .frame(minWidth: targetSize, minHeight: targetSize)
-            .background(.quaternary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(alignment: .leading) {
-                Capsule().fill(Color.brand).frame(width: 3).padding(.vertical, 9)
-            }
+            Text(verbatim: snippet)
+                .font(quoteFont)
+                .foregroundStyle(Color.quiet)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+                .padding(quotePadding)
+                .frame(minWidth: targetSize)
+                .overlay {
+                    RoundedRectangle(cornerRadius: quoteRadius, style: .continuous).strokeBorder(Color.quoteLine)
+                }
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("\(original.role == "user" ? "You" : agentName): \(snippet)")
         .accessibilityHint("Jump to original message")
     }
 
