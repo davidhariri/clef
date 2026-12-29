@@ -146,9 +146,9 @@ final class ReplyNotifications {
 
     @discardableResult
     private func setSubscription(_ current: Connection, handle: String?, previewKey: Data? = nil) -> Task<Void, Error> {
-        let task = Task { [subscription, id] in
+        let task = Task { [subscription, installation] in
             _ = await subscription?.result
-            try await ChatAPI.subscribe(current, installation: id, handle: handle, previewKey: previewKey)
+            try await ChatAPI.subscribe(current, installation: installation, handle: handle, previewKey: previewKey)
         }
         subscription = task
         return task
@@ -163,7 +163,7 @@ final class ReplyNotifications {
             do {
                 let handle = try await PushRelay.shared.register(token)
                 try Task.checkCancellation()
-                let key = try? PreviewKey.register(connection, installation: id)
+                let key = try? PreviewKey.register(connection, installation: installation)
                 try await setSubscription(connection, handle: handle.handle, previewKey: key).value
                 try Task.checkCancellation()
                 readyUntil = key == nil ? 0 : handle.expiresAt
