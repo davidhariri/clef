@@ -50,6 +50,14 @@ export function sendJson(response: ServerResponse, statusCode: number, value: un
   response.end(JSON.stringify(value));
 }
 
+export function sendEvent(response: ServerResponse, name: string, value: unknown): boolean {
+  const data = JSON.stringify(value).replace(
+    /[\u0085\u2028\u2029]/g,
+    (lineBreak) => `\\u${lineBreak.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+  return response.write(`event: ${name}\ndata: ${data}\n\n`);
+}
+
 export function sendIcon(response: ServerResponse, bytes: Buffer): void {
   response.writeHead(200, {
     "content-type": bytes[0] === 0 ? "image/x-icon" : "image/png",

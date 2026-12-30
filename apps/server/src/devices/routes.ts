@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { HttpError, readJson, sendEmpty, sendJson } from "../http/index.ts";
+import { HttpError, readJson, sendEmpty, sendEvent, sendJson } from "../http/index.ts";
 import type { Viewer } from "../people/index.ts";
 import { type Answer, type DeviceManager, failures } from "./manager.ts";
 import { type Capability, capabilities, type Device, deviceKinds } from "./store.ts";
@@ -108,7 +108,7 @@ function streamRequests(
   }, heartbeatMilliseconds);
   const release = devices.listen(installation, {
     send(asked) {
-      response.write(`event: request\ndata: ${JSON.stringify(asked)}\n\n`);
+      sendEvent(response, "request", asked);
     },
     end() {
       clearInterval(heartbeat);
