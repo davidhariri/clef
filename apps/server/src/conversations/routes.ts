@@ -1,6 +1,6 @@
 import { once } from "node:events";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { HttpError, readJson, sendEmpty, sendJson } from "../http/index.ts";
+import { HttpError, readJson, sendEmpty, sendEvent, sendJson } from "../http/index.ts";
 import { installationID } from "../notifications/index.ts";
 import { fileContent } from "./attachments.ts";
 import { type AgentShape, agentShapes } from "./catalog.ts";
@@ -648,7 +648,7 @@ async function writeSnapshot(
   response: ServerResponse,
   snapshot: ConversationSnapshot,
 ): Promise<void> {
-  const accepted = response.write(`event: snapshot\ndata: ${JSON.stringify(snapshot)}\n\n`);
+  const accepted = sendEvent(response, "snapshot", snapshot);
 
   if (!accepted) {
     const pending = new AbortController();

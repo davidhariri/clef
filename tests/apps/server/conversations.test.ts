@@ -110,6 +110,29 @@ async function stream(id: string, query = "") {
   return reader;
 }
 
+test("a chat with unusual line breaks reaches the app in one line", async () => {
+  await start();
+  const { id } = await create();
+  const text = "First\u2028Second\u2029Third\u0085Fourth";
+  expect((await message(id, text, randomUUID())).ok).toBe(true);
+  const reader = (await request(`/${id}/events`)).body?.getReader();
+  const event = new TextDecoder().decode((await reader?.read())?.value);
+  await reader?.cancel();
+  const [name, data = "", ...rest] = event.split(/\r\n|[\n\v\f\r\u0085\u2028\u2029]/);
+  expect([
+    name,
+    rest,
+  ]).toEqual([
+    "event: snapshot",
+    [
+      "",
+      "",
+    ],
+  ]);
+  const { messages } = JSON.parse(data.slice("data: ".length));
+  expect(messages.map((item: { text: string }) => item.text)).toContain(text);
+});
+
 async function expectMissing(id: string) {
   const route = `/${id}`;
   for (const response of await Promise.all([
