@@ -5,21 +5,20 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>Homeward</title>
         <sparkle:bundleIdentifier>app.clef.chat</sparkle:bundleIdentifier>
         <item>
-            <title>0.1.93</title>
-            <pubDate>Tue, 29 Dec 2026 23:21:36 +0000</pubDate>
-            <sparkle:version>77</sparkle:version>
-            <sparkle:shortVersionString>0.1.93</sparkle:shortVersionString>
+            <title>0.1.94</title>
+            <pubDate>Wed, 30 Dec 2026 13:21:49 +0000</pubDate>
+            <sparkle:version>78</sparkle:version>
+            <sparkle:shortVersionString>0.1.94</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="markdown"><![CDATA[- A server can now start new agents with a model that Homeward runs itself, instead of Ollama or OpenAI. For example, set `HOMEWARD_MODEL=local/qwen4-35b-a3b` in `config.env` and restart Homeward on that Mac.
-- Nothing changed in the iPhone and iPad app.
+            <description sparkle:format="markdown"><![CDATA[- Fixed chats that never loaded and showed "Can't reach server" after you sent pasted text with an unusual line break in it. The fix is in the server, so update Homeward on the Mac that runs it.
 
 
 ]]></description>
-            <enclosure url="https://github.com/davidhariri/homeward/releases/download/v0.1.0-alpha.93/Homeward.zip" length="83631083" type="application/octet-stream" sparkle:edSignature="1HTxMuBpHC/UO392zUPZZJN8w8p6H2//s+Hi1vXn4gjUubjvKgCpOmvRDnjCI5k18vEfLKWVEQRzxpnI5fs5BQ=="></enclosure>
+            <enclosure url="https://github.com/davidhariri/homeward/releases/download/v0.1.0-alpha.94/Homeward.zip" length="83450354" type="application/octet-stream" sparkle:edSignature="ppwTiV51IitOOiZZPX80kZPG0fFQqfpnHtFM1xRdqRLyi1P9EiVGW8191z06nWiUul1+ErJbtvZNGXr21C+LCg=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: qlnagzCcF9aZLEQDrXO9zN6lXH2Rjy2kcVdEFHnFy66wxONNw9yQvo5n3UW1F+GNd4WK7AWroT4sK29tlr0QDA==
-length: 1540
+edSignature: EQpsE+jClTO8FFUSZ4e7vApdYa3JsMsRxslokOfag25E2bBZnHv+xumCITNLSPajkzwIgI5ZLXJi0xqpUTXNAg==
+length: 1480
 -->
